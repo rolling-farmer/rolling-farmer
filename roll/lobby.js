@@ -7,8 +7,8 @@
   const A = G.Assets;
   const W = 144, H = 296;
   const YARD_Y = 228;            // 마당이 시작되는 줄 (울타리 바로 아래). 마당 높이 68
-  const SUN = [72, 62];          // 로고 뒤 빛줄기 가운데
-  const MILL = { x: 18, y: YARD_Y - 10, h: 30 };   // 풍차 탑 밑동과 높이
+  const SUN = [72, 78];          // 로고 뒤 빛줄기 가운데
+  const MILL = { x: 15, y: YARD_Y - 10, h: 26 };   // 풍차 탑 밑동과 높이 (날개가 버튼 밑으로 덜 들어가게 낮고 왼쪽에)
   const HUB = [MILL.x, MILL.y - MILL.h - 2];  // 날개 축
 
   const canvas = document.getElementById('lobby');
@@ -124,9 +124,10 @@
       makeAnimal('chicken', 124, YARD_Y + 52, 96, 136),
     ];
     trees = [
-      { key: 'deco.pine', fw: 28, x: 112, y: YARD_Y - 10, ph: 0 },
-      { key: 'deco.tree', fw: 32, x: 128, y: YARD_Y - 6, ph: 1.3 },
-      { key: 'deco.pine', fw: 28, x: 141, y: YARD_Y - 13, ph: 2.1 },
+      // 오른쪽 숲은 버튼 오른쪽 끝(x 112) 밖으로
+      { key: 'deco.pine', fw: 28, x: 121, y: YARD_Y - 10, ph: 0 },
+      { key: 'deco.tree', fw: 32, x: 135, y: YARD_Y - 5, ph: 1.3 },
+      { key: 'deco.pine', fw: 28, x: 146, y: YARD_Y - 14, ph: 2.1 },
       { key: 'deco.tree', fw: 32, x: 38, y: YARD_Y - 7, ph: 0.7 },
     ];
     vfx = []; hearts = [];
