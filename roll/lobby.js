@@ -7,7 +7,7 @@
   const A = G.Assets;
   const W = 144, H = 296;
   const YARD_Y = 228;            // 마당이 시작되는 줄 (울타리 바로 아래). 마당 높이 68
-  const SUN = [72, 78];          // 로고 뒤 빛줄기 가운데
+  const SUN = [72, 95];          // 로고 뒤 빛줄기 가운데
   const MILL = { x: 15, y: YARD_Y - 10, h: 26 };   // 풍차 탑 밑동과 높이 (날개가 버튼 밑으로 덜 들어가게 낮고 왼쪽에)
   const HUB = [MILL.x, MILL.y - MILL.h - 2];  // 날개 축
 

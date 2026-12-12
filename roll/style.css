@@ -209,7 +209,7 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 
 /* 로고: 글자마다 진한 테두리 층 위에 그라데이션 층을 겹치고, 통통 튄다 */
 .logo {
-  top: calc(var(--u) * 52); left: 0; right: 0; margin: 0;
+  top: calc(var(--u) * 70); left: 0; right: 0; margin: 0;
   display: flex; flex-direction: column; align-items: center; line-height: 1; font-weight: 900;
   pointer-events: none;
   animation: logoIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both, logoFloat 3.4s 0.7s ease-in-out infinite;
@@ -244,7 +244,7 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 
 /* 가운데 버튼: 같은 크기 셋을 세로로 */
 .lmenu {
-  top: calc(var(--u) * 116); left: 50%; transform: translateX(-50%); width: calc(var(--u) * 80);
+  top: calc(var(--u) * 134); left: 50%; transform: translateX(-50%); width: calc(var(--u) * 80);
   display: flex; flex-direction: column; gap: calc(var(--u) * 5);
   animation: menuIn 0.5s 0.35s ease-out both;
 }
