@@ -6,9 +6,9 @@
 (function () {
   const A = G.Assets;
   const W = 144, H = 296;
-  const YARD_Y = 200;            // 마당이 시작되는 줄 (울타리 바로 아래)
-  const SUN = [72, 46];          // 로고 뒤 빛줄기 가운데
-  const MILL = { x: 18, y: 190, h: 30 };   // 풍차 탑 밑동과 높이
+  const YARD_Y = 228;            // 마당이 시작되는 줄 (울타리 바로 아래). 마당 높이 68
+  const SUN = [72, 62];          // 로고 뒤 빛줄기 가운데
+  const MILL = { x: 18, y: YARD_Y - 10, h: 30 };   // 풍차 탑 밑동과 높이
   const HUB = [MILL.x, MILL.y - MILL.h - 2];  // 날개 축
 
   const canvas = document.getElementById('lobby');
@@ -55,12 +55,12 @@
     const tile = tileFn(x);
     // 먼 언덕, 가까운 언덕
     for (let px = 0; px < W; px++) {
-      const y1 = hillY(px, 160, 7, 0.045, 0.6);
+      const y1 = hillY(px, YARD_Y - 40, 7, 0.045, 0.6);
       x.fillStyle = '#a9dc7c'; x.fillRect(px, y1, 1, YARD_Y - y1);
       x.fillStyle = '#c4ea98'; x.fillRect(px, y1, 1, 1);
     }
     for (let px = 0; px < W; px++) {
-      const y2 = hillY(px, 178, 5, 0.07, 2.2);
+      const y2 = hillY(px, YARD_Y - 22, 5, 0.07, 2.2);
       x.fillStyle = '#76c24f'; x.fillRect(px, y2, 1, YARD_Y - y2);
       x.fillStyle = '#9ad66a'; x.fillRect(px, y2, 1, 1);
       if (px % 7 === 3) { x.fillStyle = '#64ad43'; x.fillRect(px, y2 + 4 + (px % 5), 1, 1); }
@@ -93,7 +93,7 @@
       for (let tx = 0; tx < W; tx += 16)
         r.chance(0.7) ? tile(1, 1, tx, ty) : tile(r.int(1, 6), 2, tx, ty);
     // 흙길 (울타리 문 → 아래로)
-    for (const [tx, ty] of [[48, YARD_Y], [48, YARD_Y + 16], [48, YARD_Y + 32], [64, YARD_Y + 32], [64, YARD_Y + 48], [64, YARD_Y + 64], [64, YARD_Y + 80]])
+    for (const [tx, ty] of [[48, YARD_Y], [48, YARD_Y + 16], [64, YARD_Y + 16], [64, YARD_Y + 32], [64, YARD_Y + 48], [64, YARD_Y + 64]])
       tile(3, 1, tx, ty);
     // 밭 흙
     for (const p of PLOTS) x.drawImage(A.img.soil, p.x - 8, p.y - 6);
@@ -102,8 +102,8 @@
 
   // ---------------------------------------------------------------- 움직이는 것들
   const PLOTS = [
-    { x: 98, y: 230 }, { x: 114, y: 230 }, { x: 130, y: 230 },
-    { x: 98, y: 248 }, { x: 114, y: 248 }, { x: 130, y: 248 },
+    { x: 98, y: YARD_Y + 20 }, { x: 114, y: YARD_Y + 20 }, { x: 130, y: YARD_Y + 20 },
+    { x: 98, y: YARD_Y + 36 }, { x: 114, y: YARD_Y + 36 }, { x: 130, y: YARD_Y + 36 },
   ];
   const CROP_TYPES = Object.keys(G.CROPS);
   let crops = [], clouds = [], birds = [], animals = [], trees = [], vfx = [], hearts = [];
@@ -116,21 +116,21 @@
     for (let i = 0; i < 7; i++) clouds.push(makeCloud(rand(-20, W + 20)));
     birds = [];
     animals = [
-      makeAnimal('sheep', 30, 222, 16, 60),
-      makeAnimal('sheep', 52, 236, 20, 70),
-      makeAnimal('cow', 26, 262, 14, 50),
-      makeAnimal('pig', 86, 282, 70, 120),
-      makeAnimal('chicken', 92, 266, 74, 132),
-      makeAnimal('chicken', 120, 274, 80, 136),
+      makeAnimal('sheep', 26, YARD_Y + 14, 14, 40),
+      makeAnimal('sheep', 34, YARD_Y + 30, 18, 44),
+      makeAnimal('cow', 22, YARD_Y + 50, 14, 42),
+      makeAnimal('pig', 84, YARD_Y + 54, 76, 112),
+      makeAnimal('chicken', 98, YARD_Y + 47, 84, 132),
+      makeAnimal('chicken', 124, YARD_Y + 52, 96, 136),
     ];
     trees = [
-      { key: 'deco.pine', fw: 28, x: 112, y: 190, ph: 0 },
-      { key: 'deco.tree', fw: 32, x: 128, y: 194, ph: 1.3 },
-      { key: 'deco.pine', fw: 28, x: 141, y: 187, ph: 2.1 },
-      { key: 'deco.tree', fw: 32, x: 38, y: 193, ph: 0.7 },
+      { key: 'deco.pine', fw: 28, x: 112, y: YARD_Y - 10, ph: 0 },
+      { key: 'deco.tree', fw: 32, x: 128, y: YARD_Y - 6, ph: 1.3 },
+      { key: 'deco.pine', fw: 28, x: 141, y: YARD_Y - 13, ph: 2.1 },
+      { key: 'deco.tree', fw: 32, x: 38, y: YARD_Y - 7, ph: 0.7 },
     ];
     vfx = []; hearts = [];
-    farmer = { x: 40, y: 252, facing: 1, state: 'idle', st: 1.5, anim: 'idle', at: 0, task: null, vx: 0, vy: 0 };
+    farmer = { x: 56, y: YARD_Y + 30, facing: 1, state: 'idle', st: 1.5, anim: 'idle', at: 0, task: null, vx: 0, vy: 0 };
     goblin = null;
     goblinT = rand(5, 8);
   }
@@ -144,7 +144,7 @@
       parts.push({ dx: px, dy: -r * 0.5 + rand(-1, 1), r });
       px += r * rand(1.1, 1.5);
     }
-    return { x, y: rand(10, 150), w: px, parts, sp: big ? rand(4, 6) : rand(2, 3.5), far: !big };
+    return { x, y: rand(10, YARD_Y - 50), w: px, parts, sp: big ? rand(4, 6) : rand(2, 3.5), far: !big };
   }
 
   function makeAnimal(type, x, y, x0, x1) {
@@ -170,7 +170,7 @@
       farmer.tx = c.x - 13; farmer.ty = c.y + 3;
     } else {
       farmer.task = null;
-      farmer.tx = rand(22, 82); farmer.ty = rand(214, 272);
+      farmer.tx = rand(22, 82); farmer.ty = rand(YARD_Y + 12, H - 16);
     }
     setState('walk');
   }
@@ -324,7 +324,7 @@
     birdT -= dt;
     if (birdT <= 0) {
       birdT = rand(8, 16);
-      const n = 2 + Math.floor(rng() * 3), y = rand(90, 140), dir = rng() < 0.5 ? 1 : -1;
+      const n = 2 + Math.floor(rng() * 3), y = rand(20, YARD_Y - 60), dir = rng() < 0.5 ? 1 : -1;
       for (let i = 0; i < n; i++) birds.push({ x: dir > 0 ? -10 - i * 7 : W + 10 + i * 7, y: y + (i % 2) * 4 - i, vx: dir * rand(16, 20), ph: rng() * 6 });
     }
     for (const b of birds) b.x += b.vx * dt;
@@ -376,8 +376,8 @@
     }
     ctx.restore();
     // 해 (로고 뒤로 살짝)
-    disc(cx, cy, 26, 'rgba(255,240,170,0.25)');
-    disc(cx, cy, 19, 'rgba(255,236,150,0.35)');
+    disc(cx, cy, 33, 'rgba(255,240,170,0.25)');
+    disc(cx, cy, 24, 'rgba(255,236,150,0.35)');
   }
 
   function disc(cx, cy, r, color) {
@@ -579,5 +579,6 @@
                    goblin: goblin && { state: goblin.state, x: Math.round(goblin.x), y: Math.round(goblin.y) },
                    crops: crops.map(c => c.taken ? 'X' : c.stage).join('') }),
     goblinNow: () => { goblinT = 0; },
+    step: (dt, n) => { for (let i = 0; i < (n || 1); i++) { t += dt; updateWorld(dt); } draw(); },
   };
 })();
