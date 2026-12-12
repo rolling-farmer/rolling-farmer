@@ -6,7 +6,8 @@ window.G = window.G || {};
   const VX = '../assets/vfx/Spritesheets/';
   const CHAR_FW = 96, CHAR_FH = 64, CHAR_AX = 48, CHAR_AY = 39;
 
-  const HUMAN_ANIMS = { idle: ['IDLE', 'idle', 9], roll: ['ROLL', 'roll', 10], death: ['DEATH', 'death', 13], hurt: ['HURT', 'hurt', 8] };
+  const HUMAN_ANIMS = { idle: ['IDLE', 'idle', 9], roll: ['ROLL', 'roll', 10], death: ['DEATH', 'death', 13], hurt: ['HURT', 'hurt', 8],
+                        walk: ['WALKING', 'walk', 8], water: ['WATERING', 'watering', 5], jump: ['JUMP', 'jump', 9] };
   const HAIRS = ['shorthair', 'longhair', 'curlyhair', 'bowlhair', 'mophair', 'spikeyhair'];
   const GOBLIN_ANIMS = { idle: 'spr_idle_strip9', walk: 'spr_walk_strip8', hurt: 'spr_hurt_strip8', death: 'spr_death_strip13' };
   const SKELETON_ANIMS = { idle: 'skeleton_idle_strip6', walk: 'skeleton_walk_strip8', hurt: 'skeleton_hurt_strip7', death: 'skeleton_death_strip10' };
@@ -43,7 +44,16 @@ window.G = window.G || {};
   manifest['hand.open'] = SS + 'UI/hand_open_01.png';
   manifest['hand.closed'] = SS + 'UI/hand_closed_01.png';
   manifest.crate = SS + 'Elements/Crops/crate_base.png';
-  for (const a of ['sheep_01', 'cow', 'chicken_01']) manifest[`animal.${a.replace('_01', '')}`] = `${SS}Elements/Animals/spr_deco_${a}_strip4.png`;
+  for (const a of ['sheep_01', 'cow', 'chicken_01', 'pig_01', 'duck_01']) manifest[`animal.${a.replace('_01', '')}`] = `${SS}Elements/Animals/spr_deco_${a}_strip4.png`;
+  // 타이틀 마당
+  manifest['goblin.carry'] = `${SS}Characters/Goblin/PNG/spr_carry_strip8.png`;
+  manifest['goblin.run'] = `${SS}Characters/Goblin/PNG/spr_run_strip8.png`;
+  manifest['deco.windmill'] = `${SS}Elements/Other/spr_deco_windmill_strip9.png`;
+  manifest['deco.tree'] = `${SS}Elements/Plants/spr_deco_tree_01_strip4.png`;
+  manifest['deco.pine'] = `${SS}Elements/Plants/spr_deco_tree_02_strip4.png`;
+  manifest['deco.mushroom'] = `${SS}Elements/Plants/spr_deco_mushroom_red_01_strip4.png`;
+  manifest['icon.love'] = SS + 'UI/expression_love.png';
+  manifest['icon.basket'] = SS + 'UI/basket.png';
 
   const img = {};
   const sheets = { goblin: {}, skeleton: {} };

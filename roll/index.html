@@ -34,17 +34,22 @@
   </div>
 
   <div id="menu" class="overlay hidden">
-    <div class="title">굴러라<br>농부</div>
-    <canvas id="titleFarmer" width="40" height="30"></canvas>
-    <div id="titleName"></div>
-    <div class="buttons col">
-      <button id="btnStages" class="big">스테이지</button>
-      <button id="btnCloset" class="ghost">내 농부 <span id="menuCoins" class="coins"></span></button>
+    <canvas id="lobby" width="144" height="296"></canvas>
+    <div class="ltop">
+      <button id="lobbyMe" class="me"><img id="lobbyFace" alt=""><span id="titleName"></span></button>
+      <span id="lobbyStars" class="pill"></span>
+      <button id="lobbyCoins" class="pill"></button>
     </div>
-    <div id="bests" class="small"></div>
-    <a class="switch" href="../">← 다른 프로토타입</a>
+    <h1 class="logo" aria-label="굴러라 농부"><span class="l1"></span><span class="l2"></span></h1>
+    <div class="lmenu">
+      <button id="btnStages" class="start">게임 시작</button>
+      <div class="row">
+        <button id="btnShop" class="sq"><img id="shopIcon" alt=""><span>상점</span></button>
+        <button id="btnChar" class="sq"><img id="charIcon" alt=""><span>캐릭터</span></button>
+      </div>
+    </div>
+    <a class="switch" href="../">다른 프로토타입</a>
   </div>
-
   <div id="stages" class="overlay hidden">
     <div class="chapter"><span id="chapterName"></span><span id="chapterStars"></span></div>
     <div id="stageGrid"></div>
@@ -107,6 +112,7 @@
 <script src="waves.js"></script>
 <script src="save.js"></script>
 <script src="game.js"></script>
+<script src="lobby.js"></script>
 <script src="screens.js"></script>
 </body>
 </html>

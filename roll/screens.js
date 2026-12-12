@@ -1,4 +1,4 @@
-// 굴러라 농부 — 화면 전환: 타이틀, 내 농부(만들기·꾸미기·필살기), 스테이지 선택, 결과
+// 굴러라 농부 — 화면 전환: 타이틀(로비), 내 농부 만들기 · 캐릭터 · 상점, 스테이지 선택, 결과
 // 전투 자체는 game.js (G.game) 가 맡는다.
 // 스테이지는 누르면 바로 시작한다. 목표·별 조건을 미리 글로 설명하지 않고, 해 보면서 알게 한다.
 (function () {
@@ -93,7 +93,6 @@
     previews.push(p);
     return p;
   }
-  const titlePreview = makePreview($('titleFarmer'), false);
   const lookPreview = makePreview($('lookCanvas'), true);
 
   let lastFrame = performance.now();
@@ -104,16 +103,27 @@
     requestAnimationFrame(loop);
   })(lastFrame);
 
-  // ---------------------------------------------------------------- 타이틀
+  // ---------------------------------------------------------------- 타이틀 (로비)
+  // 배경(하늘·마당)은 lobby.js. 여기서는 위 정보 줄과 가운데 버튼만 채운다.
+  const logoLine = (el, text, from) => {
+    el.innerHTML = [...text].map((ch, i) => `<i data-t="${ch}" style="--i:${from + i}">${ch}</i>`).join('');
+  };
+  logoLine(document.querySelector('.logo .l1'), '굴러라', 0);
+  logoLine(document.querySelector('.logo .l2'), '농부', 3);
+
   function title() {
     G.game.toMenu();
     show('menu');
-    const look = Save.look();
-    titlePreview.set(look, 'idle');
-    $('titleName').textContent = Save.made() ? look.name : '';
-    $('menuCoins').innerHTML = Save.made() ? coinHtml(Save.coins()) : '';
-    $('btnCloset').classList.toggle('dot', canBuySomething());
-    $('bests').innerHTML = `★ <b>${Save.totalStars()}</b>/${G.STAGES.length * 3}`;
+    const made = Save.made(), look = Save.look();
+    G.Lobby.show(look);
+    $('lobbyMe').classList.toggle('hidden', !made);
+    $('lobbyFace').src = A.portrait(look);
+    $('titleName').textContent = made ? look.name : '';
+    $('lobbyStars').innerHTML = `<i>★</i>${Save.totalStars()}`;
+    $('lobbyCoins').innerHTML = `<img src="${A.coinIcon()}" alt="">${Save.coins().toLocaleString()}`;
+    $('shopIcon').src = A.img['icon.basket'].src;
+    $('charIcon').src = A.portrait(look);
+    $('btnShop').classList.toggle('dot', canBuySomething());
   }
 
   function play() {
@@ -121,24 +131,41 @@
     if (Save.made()) stages();
     else openCloset('create');
   }
+  const openChar = () => { S.init(); openCloset(Save.made() ? 'edit' : 'create'); };
+  const openShop = () => { S.init(); openCloset(Save.made() ? 'shop' : 'create'); };
 
-  // ---------------------------------------------------------------- 내 농부: 만들기·꾸미기·필살기
-  // 만들기: 처음 한 번. 공짜 꾸미기만 보이고, 이름을 정한다.
-  // 꾸미기: 가진 것은 누르면 바로 입고, 안 가진 것은 입어 본 뒤 코인으로 산다.
-  // 필살기: 연 것 중 하나를 들고 간다. 설명 없이 이름·아이콘만 — 써 보면 안다.
-  function openCloset(mode) {
+  // ---------------------------------------------------------------- 내 농부: 만들기 · 캐릭터 · 상점
+  // create (만들기): 처음 한 번. 공짜 꾸미기만 보이고, 이름을 정한다.
+  // edit (캐릭터): 가진 꾸미기를 갈아입고, 필살기를 장착한다. 칸 끝의 바구니를 누르면 상점으로.
+  //                필살기는 설명 없이 이름·아이콘만 — 써 보면 안다.
+  // shop (상점): 코인으로 사는 꾸미기. 입어 보고 사면 바로 입는다.
+  const unowned = part => PARTS[part].items.filter(o => !Save.owns(part, o.id));
+
+  function openCloset(mode, tab) {
     const saved = Save.look();
     if (!saved.name) saved.name = randomName();
-    closet = { mode, saved, look: Object.assign({}, saved), tab: 'hair' };
+    if (!tab && mode === 'shop') {   // 상점은 지금 살 수 있는 게 있는 칸부터
+      const c = Save.coins();
+      tab = G.LOOK_ORDER.find(p => p !== 'skin' && unowned(p).some(o => o.price <= c));
+    }
+    closet = { mode, saved, look: Object.assign({}, saved), tab: tab || 'hair' };
     G.game.toMenu();
     show('closet');
     $('lookName').value = saved.name;
     renderCloset();
   }
 
-  const tabsFor = () => closet.mode === 'create' ? G.LOOK_ORDER.filter(p => p !== 'trail') : [...G.LOOK_ORDER, 'skill'];
+  const tabsFor = () => ({
+    create: G.LOOK_ORDER.filter(p => p !== 'trail'),
+    edit: [...G.LOOK_ORDER, 'skill'],
+    shop: G.LOOK_ORDER.filter(p => p !== 'skin'),   // 피부는 전부 공짜
+  })[closet.mode];
   const tabLabel = p => p === 'skill' ? '필살기' : PARTS[p].label;
-  const itemsFor = part => PARTS[part].items.filter(o => closet.mode === 'edit' || o.price === 0);
+  const itemsFor = part => PARTS[part].items.filter(o => ({
+    create: o.price === 0,
+    edit: Save.owns(part, o.id),
+    shop: o.price > 0,
+  })[closet.mode]);
 
   function swatch(part, o) {
     const r = o.ramp;
@@ -178,11 +205,12 @@
   }
 
   function renderCloset() {
-    const c = closet, part = c.tab, mine = c.mode === 'edit';
-    $('closetTitle').textContent = mine ? '내 농부' : '내 농부 만들기';
+    const c = closet, part = c.tab, mine = c.mode !== 'create', shop = c.mode === 'shop';
+    $('closetTitle').textContent = { create: '내 농부 만들기', edit: '캐릭터', shop: '상점' }[c.mode];
     $('closetCoins').innerHTML = mine ? coinHtml(Save.coins()) : '';
     $('btnDice').classList.toggle('hidden', mine);
     $('btnClosetBack').classList.toggle('hidden', !mine && !Save.made());
+    document.querySelector('#closet .cname').classList.toggle('hidden', shop);
     // 모습이 바뀔 때만 다시 그린다 (필살기 탭에서 터뜨린 이펙트가 안 지워지게)
     const mode = part === 'trail' ? 'roll' : 'idle', key = JSON.stringify(c.look) + mode;
     if (lookPreview.key !== key) { lookPreview.set(c.look, mode); lookPreview.key = key; }
@@ -194,11 +222,18 @@
     $('lookGrid').className = 'cgrid ' + part;
     $('lookGrid').innerHTML = itemsFor(part).map(o => {
       const own = Save.owns(part, o.id), on = c.look[part] === o.id, worn = c.saved[part] === o.id;
-      const tag = own ? (worn ? '<span class="tag worn">입는 중</span>' : '') : `<span class="tag price"><img src="${A.coinIcon()}" alt="">${o.price}</span>`;
+      const tag = own ? (worn ? '<span class="tag worn">입는 중</span>' : shop ? '<span class="tag have">보유</span>' : '')
+        : `<span class="tag price"><img src="${A.coinIcon()}" alt="">${o.price}</span>`;
       return `<button class="it${on ? ' on' : ''}${own ? '' : ' shop'}" data-id="${o.id}">${itemFace(part, o)}` +
         `${o.name ? `<span class="nm">${o.name}</span>` : ''}${tag}</button>`;
-    }).join('');
-    for (const b of $('lookGrid').querySelectorAll('.it')) b.addEventListener('click', () => pickItem(b.dataset.id));
+    }).join('') +
+      // 캐릭터 화면: 아직 안 가진 게 있으면 칸 끝에 상점 바구니
+      (c.mode === 'edit' && unowned(part).length
+        ? `<button class="it more" data-more="1"><img src="${A.img['icon.basket'].src}" alt=""><span class="nm">상점</span></button>` : '');
+    for (const b of $('lookGrid').querySelectorAll('.it')) {
+      if (b.dataset.more) b.addEventListener('click', () => { closetBack(true); openCloset('shop', part); });
+      else b.addEventListener('click', () => pickItem(b.dataset.id));
+    }
 
     // 아래 버튼: 만들기 → 시작, 안 가진 걸 입어 보는 중 → 사기, 그 밖 → 완료
     const btn = $('btnLook'), cur = G.lookItem(part, c.look[part]), own = Save.owns(part, cur.id);
@@ -206,7 +241,7 @@
     let note = '';
     if (!mine) {
       btn.textContent = '이 모습으로 시작!';
-      note = '더 많은 머리·옷·구르기 효과는 코인으로 열 수 있어요';
+      note = '더 많은 꾸미기는 상점에서 코인으로 살 수 있어요';
     } else if (!own) {
       const poor = Save.coins() < cur.price;
       btn.innerHTML = poor ? `코인이 모자라요` : `<img src="${A.coinIcon()}" alt="">${cur.price} 사기`;
@@ -231,7 +266,7 @@
     c.look[part] = id;
     if (Save.owns(part, id)) {
       c.saved[part] = id;
-      if (c.mode === 'edit') Save.setLook(c.saved);
+      if (c.mode !== 'create') Save.setLook(c.saved);
       S.jump();
     }
     renderCloset();
@@ -260,12 +295,11 @@
     title();
   }
 
-  function closetBack() {
-    if (closet.mode === 'edit') {
-      closet.saved.name = $('lookName').value.trim() || closet.saved.name;
-      Save.setLook(closet.saved);
-    }
-    title();
+  // stay: 저장만 하고 화면은 안 바꾼다 (캐릭터 → 상점으로 건너갈 때)
+  function closetBack(stay) {
+    if (closet.mode === 'edit') closet.saved.name = $('lookName').value.trim() || closet.saved.name;
+    if (closet.mode !== 'create') Save.setLook(closet.saved);
+    if (stay !== true) title();
   }
 
   function rollDice() {
@@ -338,7 +372,7 @@
     if (canBuySomething()) cards.push(`<button id="btnResCloset" class="unlock shopnote"><img src="${A.portrait(Save.look())}" alt=""><div><b>살 수 있는 꾸미기가 있어요</b></div></button>`);
     $('resUnlock').innerHTML = cards.join('');
     const rc = $('btnResCloset');
-    if (rc) rc.addEventListener('click', () => openCloset('edit'));
+    if (rc) rc.addEventListener('click', () => openCloset('shop'));
 
     const hasNext = r.win && r.stage + 1 < G.STAGES.length;
     $('btnNext').classList.toggle('hidden', !hasNext);
@@ -361,7 +395,7 @@
     if (current === 'menu' && ok) { play(); return true; }
     if (current === 'closet') {
       if (ok) { closetAction(); return true; }
-      if (k === 'Escape' && closet.mode === 'edit') { closetBack(); return true; }
+      if (k === 'Escape' && closet.mode !== 'create') { closetBack(); return true; }
     }
     if (current === 'stages' && k === 'Escape') { title(); return true; }
     if (current === 'result') {
@@ -372,8 +406,11 @@
   }
 
   $('btnStages').addEventListener('click', play);
-  $('btnCloset').addEventListener('click', () => { S.init(); openCloset(Save.made() ? 'edit' : 'create'); });
-  $('btnClosetBack').addEventListener('click', closetBack);
+  $('btnShop').addEventListener('click', openShop);
+  $('btnChar').addEventListener('click', openChar);
+  $('lobbyMe').addEventListener('click', openChar);
+  $('lobbyCoins').addEventListener('click', openShop);
+  $('btnClosetBack').addEventListener('click', () => closetBack());
   $('btnLook').addEventListener('click', closetAction);
   $('btnDice').addEventListener('click', rollDice);
   $('btnStagesBack').addEventListener('click', title);
