@@ -1,0 +1,83 @@
+// 효과음. 에셋 팩에 사운드가 없어서 WebAudio로 즉석 합성한다 (프로토타입용).
+window.G = window.G || {};
+
+G.Sound = (function () {
+  let ctx = null, master = null, noiseBuf = null;
+  let muted = localStorage.getItem('fm.muted') === '1';
+
+  function init() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.5;
+      master.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.6, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+  }
+
+  function setMuted(m) {
+    muted = m;
+    localStorage.setItem('fm.muted', m ? '1' : '0');
+    if (master) master.gain.value = m ? 0 : 0.5;
+  }
+
+  function env(g, t0, attack, decay, vol) {
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + decay);
+  }
+
+  function tone(freq, dur, type, vol, freqEnd, delay) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime + (delay || 0);
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(freq, t);
+    if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    env(g, t, 0.005, dur, vol || 0.1);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  function noise(dur, vol, filterType, freq, delay) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime + (delay || 0);
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf;
+    f.type = filterType || 'bandpass';
+    f.frequency.value = freq || 1500;
+    env(g, t, 0.003, dur, vol || 0.2);
+    s.connect(f); f.connect(g); g.connect(master);
+    s.start(t); s.stop(t + dur + 0.05);
+  }
+
+  return {
+    init, setMuted, isMuted: () => muted,
+    hit(combo) {
+      const f = 260 * Math.pow(2, Math.min(combo, 36) / 24);
+      noise(0.06, 0.28, 'bandpass', 2200);
+      tone(f, 0.07, 'square', 0.07, f * 0.6);
+    },
+    heavy() { noise(0.12, 0.35, 'lowpass', 900); tone(140, 0.12, 'triangle', 0.18, 60); },
+    // 파고 또 파고: 삽질(단단할수록 높고 딱딱한 소리), 부서짐, 동전
+    dig(hard) { noise(0.06, 0.22, 'lowpass', 450 + hard * 280); tone(80 + hard * 25, 0.05, 'triangle', 0.08, 55); },
+    crumble() { noise(0.16, 0.2, 'lowpass', 1100); },
+    coin() { tone(1318, 0.05, 'square', 0.045); tone(1760, 0.08, 'square', 0.045, null, 0.05); },
+    whiff() { noise(0.14, 0.12, 'highpass', 1800); tone(220, 0.12, 'triangle', 0.06, 110); },
+    hurt() { tone(180, 0.28, 'sawtooth', 0.14, 50); noise(0.2, 0.25, 'lowpass', 700); },
+    jump() { tone(320, 0.16, 'square', 0.05, 760); },
+    boom() { noise(0.55, 0.55, 'lowpass', 500); tone(110, 0.45, 'sine', 0.45, 35); },
+    zap() { noise(0.18, 0.25, 'highpass', 3000); tone(900, 0.12, 'sawtooth', 0.05, 300); },
+    wind() { noise(0.35, 0.18, 'bandpass', 600); },
+    fever() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.12, 'square', 0.08, null, i * 0.07)); },
+    harvest() { [784, 988, 1318].forEach((f, i) => tone(f, 0.1, 'triangle', 0.1, null, i * 0.06)); },
+    milestone() { [659, 784, 988].forEach((f, i) => tone(f, 0.09, 'square', 0.06, null, i * 0.05)); },
+    newEnemy() { tone(440, 0.08, 'square', 0.05, null, 0); tone(660, 0.1, 'square', 0.05, null, 0.08); },
+    gameover() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.22, 'triangle', 0.12, null, i * 0.16)); },
+  };
+})();

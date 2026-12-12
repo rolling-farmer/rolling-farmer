@@ -1,0 +1,42 @@
+/* 굴러라 농부 — 농부 무쌍 스타일(../musa/style.css) 위에 세로 화면용으로 덮어쓴다 */
+
+#hearts { top: calc(var(--u) * 3); left: calc(var(--u) * 4); font-size: max(14px, calc(var(--u) * 9)); }
+#score { top: calc(var(--u) * 2.5); font-size: max(16px, calc(var(--u) * 10)); }
+#waveInfo {
+  top: calc(var(--u) * 3); right: calc(var(--u) * 4); text-align: right; line-height: 1.15;
+}
+#waveN { font-size: max(12px, calc(var(--u) * 6.5)); font-weight: 900; color: #ffe066; }
+#groundN { font-size: max(9px, calc(var(--u) * 4.2)); font-weight: 700; opacity: 0.9; }
+#groundN.slick { color: #8fd0ff; }
+#groundN.mud { color: #e0a36a; }
+
+#shotCombo {
+  top: 30%; left: 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; line-height: 1;
+  opacity: 0; transition: opacity 0.2s;
+}
+#shotCombo.show { opacity: 1; }
+#shotCombo .n { font-size: max(22px, calc(var(--u) * 18)); font-weight: 900; color: #ffe066; }
+#shotCombo .l { font-size: max(10px, calc(var(--u) * 5)); font-weight: 800; letter-spacing: 0.2em; color: #ffe9a8; }
+#shotCombo.bump .n { animation: bump 0.16s ease-out; }
+
+#banner { top: 40%; font-size: max(15px, calc(var(--u) * 9)); text-align: center; white-space: normal; width: 92%; }
+#banner .small { display: block; font-size: 0.6em; margin-top: 0.3em; }
+#tip { top: calc(var(--u) * 15); bottom: auto; white-space: normal; width: 90%; text-align: center; }
+#aimHint {
+  bottom: calc(var(--u) * 4); left: 50%; transform: translateX(-50%);
+  font-size: max(10px, calc(var(--u) * 4.5)); font-weight: 700; white-space: nowrap; opacity: 0;
+  transition: opacity 0.3s;
+}
+#aimHint.show { opacity: 0.75; }
+
+.overlay { font-size: max(11px, calc(var(--u) * 4.6)); }
+.overlay .title { font-size: max(30px, calc(var(--u) * 19)); line-height: 1.05; }
+.overlay .small-title { font-size: max(24px, calc(var(--u) * 14)); }
+.buttons.col { flex-direction: column; align-items: stretch; }
+.howto { font-size: 0.95em; }
+#legend { grid-template-columns: auto; gap: 0.1em; text-align: center; }
+#legend .tip { margin-bottom: 0.25em; }
+#btnMute { top: auto; bottom: calc(var(--u) * 3); left: calc(var(--u) * 3); }
+.switch { color: #ffe9a8; font-weight: 700; text-decoration: none; opacity: 0.85; }
+.switch:hover { text-decoration: underline; }

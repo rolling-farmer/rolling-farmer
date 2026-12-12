@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>굴러라 농부 — 프로토타입</title>
+<link rel="stylesheet" href="../musa/style.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="screen" width="144" height="256"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="hearts"></div>
+    <div id="score">0</div>
+    <div id="waveInfo"><div id="waveN"></div><div id="groundN"></div></div>
+    <div id="shotCombo"><span class="n">0</span><span class="l">HIT</span></div>
+    <div id="floaters"></div>
+    <div id="banner"></div>
+    <div id="tip"></div>
+    <div id="aimHint">아무 데나 끌어서 당겼다 놓기</div>
+    <div id="flash"></div>
+  </div>
+
+  <div id="loading" class="overlay">
+    <div class="title">굴러라 농부</div>
+    <div id="loadText">에셋 불러오는 중…</div>
+  </div>
+
+  <div id="menu" class="overlay hidden">
+    <div class="title">굴러라<br>농부</div>
+    <div class="sub">PROTOTYPE · 구르기 알까기</div>
+    <div class="buttons col">
+      <button id="btnEndless">무한 모드</button>
+      <button id="btnDaily">오늘의 밭</button>
+    </div>
+    <div id="bests" class="small"></div>
+    <div class="howto">
+      화면 <b>아무 데나 끌어서</b> 당겼다 놓으면 농부가 굴러가요.<br>
+      적이 <b>아래 방어선</b>을 넘으면 작물을 뺏겨요.<br>
+      다 자란 작물을 <b>밟으면 능력 발동</b>, 적을 <b>연못에 빠뜨리면</b> 즉사!
+    </div>
+    <div id="legend"></div>
+    <a class="switch" href="../">← 다른 프로토타입</a>
+  </div>
+
+  <div id="over" class="overlay hidden">
+    <div class="title small-title">작물을<br>다 뺏겼다!</div>
+    <div id="overStats"></div>
+    <div class="buttons col">
+      <button id="btnRetry">다시 하기 <span class="key">Space</span></button>
+      <button id="btnTitle" class="ghost">타이틀</button>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="title small-title">일시정지</div>
+    <div class="small">탭하거나 아무 키나 눌러 계속</div>
+  </div>
+
+  <button id="btnMute" title="소리 (M)"></button>
+</div>
+
+<script src="../musa/rng.js"></script>
+<script src="../musa/audio.js"></script>
+<script src="config.js"></script>
+<script src="assets.js"></script>
+<script src="waves.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
