@@ -326,16 +326,24 @@
     G.game.toMenu();
     show('stages');
     $('chapterName').textContent = `${G.CHAPTER.n}장 · ${G.CHAPTER.name}`;
-    $('chapterStars').innerHTML = `<i>★</i> ${Save.totalStars()}/${G.STAGES.length * 3}`;
+    $('chapterStars').innerHTML = `<i>★</i>${Save.totalStars()}/${G.STAGES.length * 3}`;
+    // 지금 할 칸: 열렸는데 아직 못 깬 첫 칸, 다 깼으면 열린 마지막 칸. 내 농부가 그 앞에 선다.
     const nextOpen = G.STAGES.findIndex((_, i) => Save.stageOpen(i) && !Save.cleared(i));
-    $('stageGrid').innerHTML = G.STAGES.map((s, i) => {
+    let cur = nextOpen;
+    if (cur < 0) for (let i = G.STAGES.length - 1; i >= 0 && cur < 0; i--) if (Save.stageOpen(i)) cur = i;
+    G.StageMap.show(Save.look(), Math.max(0, cur));
+    // 칸은 지도 위 길에 얹는 버튼
+    const P = G.StageMap.NODES, mark = A.img['icon.indicator'].src;
+    $('stageNodes').innerHTML = G.STAGES.map((s, i) => {
       const open = Save.stageOpen(i), n = Save.stars(i);
       const ic = { boss: 'boss', rescue: 'chicken', survive: 'timer' }[s.goal];
       const tag = ic ? `<img class="tag ${s.goal}" src="${A.icon(ic)}" alt="">` : '';
-      return `<button class="st${open ? '' : ' locked'}${i === nextOpen ? ' next' : ''}" data-i="${i}"${open ? '' : ' disabled'}>` +
-        `${tag}<b>${i + 1}</b><span class="stars">${starRow(n)}</span></button>`;
+      const cls = ['node', open ? '' : 'locked', i === nextOpen ? 'next' : '', s.goal === 'boss' ? 'boss' : ''].filter(Boolean).join(' ');
+      return `<button class="${cls}" data-i="${i}" style="left:calc(var(--u) * ${P[i][0]});top:calc(var(--u) * ${P[i][1]})"${open ? '' : ' disabled'}>` +
+        `${i === nextOpen ? `<img class="mark" src="${mark}" alt="">` : ''}${tag}<b>${i + 1}</b>` +
+        `${open ? `<span class="stars">${starRow(n)}</span>` : ''}</button>`;
     }).join('');
-    for (const b of $('stageGrid').querySelectorAll('.st:not(.locked)'))
+    for (const b of $('stageNodes').querySelectorAll('.node:not(.locked)'))
       b.addEventListener('click', () => { S.init(); go(+b.dataset.i); });
   }
 

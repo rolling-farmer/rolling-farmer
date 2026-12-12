@@ -4,7 +4,7 @@
 // 가끔 고블린이 다 익은 작물을 훔쳐 가면 농부가 굴러가서 튕겨 낸다.
 // 마당을 누르면 농부가 그쪽으로 구르고, 동물을 누르면 하트가 뜬다.
 (function () {
-  const A = G.Assets;
+  const A = G.Assets, S = G.Scene;
   const W = 144, H = 296;
   const YARD_Y = 228;            // 마당이 시작되는 줄 (울타리 바로 아래). 마당 높이 68
   const SUN = [72, 95];          // 로고 뒤 빛줄기 가운데
@@ -24,47 +24,18 @@
   const pick = arr => arr[Math.floor(rng() * arr.length)];
 
   // ---------------------------------------------------------------- 배경 (한 번만)
-  function tileFn(x) {
-    const T = A.img.tiles;
-    return (col, row, dx, dy) => x.drawImage(T, col * 16, row * 16, 16, 16, dx, dy, 16, 16);
-  }
-  function makeCanvas() {
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const x = c.getContext('2d');
-    x.imageSmoothingEnabled = false;
-    return [c, x];
-  }
-
   function buildSky() {
-    const [c, x] = makeCanvas();
-    // 위는 진하고 지평선으로 갈수록 옅은 하늘
-    const g = x.createLinearGradient(0, 0, 0, YARD_Y);
-    g.addColorStop(0, '#3a95e6');
-    g.addColorStop(0.55, '#6fc2f7');
-    g.addColorStop(1, '#c6eafc');
-    x.fillStyle = g;
-    x.fillRect(0, 0, W, YARD_Y);
+    const [c, x] = S.makeCanvas(W, H);
+    S.sky(x, W, YARD_Y);
     return c;
   }
 
-  function hillY(x, base, amp, f, ph) { return Math.round(base + Math.sin(x * f + ph) * amp + Math.sin(x * f * 2.3 + ph * 1.7) * amp * 0.35); }
+  const GATE_X = 56;   // 울타리 문 (길이 들어오는 자리)
 
   function buildLand() {
-    const [c, x] = makeCanvas();
-    const tile = tileFn(x);
-    // 먼 언덕, 가까운 언덕
-    for (let px = 0; px < W; px++) {
-      const y1 = hillY(px, YARD_Y - 40, 7, 0.045, 0.6);
-      x.fillStyle = '#a9dc7c'; x.fillRect(px, y1, 1, YARD_Y - y1);
-      x.fillStyle = '#c4ea98'; x.fillRect(px, y1, 1, 1);
-    }
-    for (let px = 0; px < W; px++) {
-      const y2 = hillY(px, YARD_Y - 22, 5, 0.07, 2.2);
-      x.fillStyle = '#76c24f'; x.fillRect(px, y2, 1, YARD_Y - y2);
-      x.fillStyle = '#9ad66a'; x.fillRect(px, y2, 1, 1);
-      if (px % 7 === 3) { x.fillStyle = '#64ad43'; x.fillRect(px, y2 + 4 + (px % 5), 1, 1); }
-    }
+    const [c, x] = S.makeCanvas(W, H);
+    const tile = S.tileFn(x);
+    S.hills(x, W, YARD_Y, YARD_Y - 40, YARD_Y - 22);
     // 풍차 탑 (날개는 따로 돈다)
     const mx = MILL.x, my = MILL.y, th = MILL.h;
     for (let k = 0; k < th; k++) {
@@ -85,16 +56,19 @@
       x.fillStyle = k < 2 ? '#a3311f' : '#d9472e'; x.fillRect(mx - half, yy, half * 2, 1);
       x.fillStyle = '#f07a52'; if (half > 1) x.fillRect(mx - half + 1, yy, 1, 1);
     }
-    // 울타리
-    for (let tx = 0; tx < W; tx += 16) tile(39, 2, tx, YARD_Y - 12);
     // 마당 풀
-    const r = G.makeRng(4242);
-    for (let ty = YARD_Y; ty < H; ty += 16)
-      for (let tx = 0; tx < W; tx += 16)
-        r.chance(0.7) ? tile(1, 1, tx, ty) : tile(r.int(1, 6), 2, tx, ty);
-    // 흙길 (울타리 문 → 아래로)
-    for (const [tx, ty] of [[48, YARD_Y], [48, YARD_Y + 16], [64, YARD_Y + 16], [64, YARD_Y + 32], [64, YARD_Y + 48], [64, YARD_Y + 64]])
-      tile(3, 1, tx, ty);
+    S.grass(x, 0, YARD_Y, W, H - YARD_Y, 4242);
+    // 흙길: 아래에서 올라와 울타리 문을 지나 언덕 너머로 가늘어지고, 중간에 밭으로 가는 샛길
+    S.paintPath(x, [
+      { pts: [[64, H + 12], [67, YARD_Y + 54], [63, YARD_Y + 34], [58, YARD_Y + 14], [GATE_X, YARD_Y - 2], [GATE_X - 1, YARD_Y - 16]], width: 15, fade: 16 },
+      { pts: [[62, YARD_Y + 24], [74, YARD_Y + 28], [88, YARD_Y + 28]], width: 9, wobble: 0.8, fade: 8 },
+    ], { seed: 11 });
+    // 울타리: 문 자리만 비우고 양쪽 끝은 기둥으로 마무리
+    const gate = Math.floor(GATE_X / 16) * 16;
+    for (let tx = 0; tx < W; tx += 16) {
+      if (tx === gate) continue;
+      tile(tx === gate - 16 ? 42 : tx === gate + 16 ? 38 : 39, 2, tx, YARD_Y - 12);
+    }
     // 밭 흙
     for (const p of PLOTS) x.drawImage(A.img.soil, p.x - 8, p.y - 6);
     return c;
@@ -113,15 +87,15 @@
     t = 0;
     crops = PLOTS.map((p, i) => ({ x: p.x, y: p.y, type: CROP_TYPES[i % CROP_TYPES.length], stage: [5, 3, 5, 2, 4, 1][i], growT: rand(4, 9) }));
     clouds = [];
-    for (let i = 0; i < 7; i++) clouds.push(makeCloud(rand(-20, W + 20)));
+    for (let i = 0; i < 7; i++) clouds.push(S.makeCloud(rand, rand(-20, W + 20), 10, YARD_Y - 50));
     birds = [];
     animals = [
-      makeAnimal('sheep', 26, YARD_Y + 14, 14, 40),
-      makeAnimal('sheep', 34, YARD_Y + 30, 18, 44),
-      makeAnimal('cow', 22, YARD_Y + 50, 14, 42),
-      makeAnimal('pig', 84, YARD_Y + 54, 76, 112),
-      makeAnimal('chicken', 98, YARD_Y + 47, 84, 132),
-      makeAnimal('chicken', 124, YARD_Y + 52, 96, 136),
+      S.makeAnimal(rand, 'sheep', 26, YARD_Y + 14, 14, 40),
+      S.makeAnimal(rand, 'sheep', 34, YARD_Y + 30, 18, 44),
+      S.makeAnimal(rand, 'cow', 22, YARD_Y + 50, 14, 42),
+      S.makeAnimal(rand, 'pig', 84, YARD_Y + 54, 76, 112),
+      S.makeAnimal(rand, 'chicken', 98, YARD_Y + 47, 84, 132),
+      S.makeAnimal(rand, 'chicken', 124, YARD_Y + 52, 96, 136),
     ];
     trees = [
       // 오른쪽 숲은 버튼 오른쪽 끝(x 112) 밖으로
@@ -134,23 +108,6 @@
     farmer = { x: 56, y: YARD_Y + 30, facing: 1, state: 'idle', st: 1.5, anim: 'idle', at: 0, task: null, vx: 0, vy: 0 };
     goblin = null;
     goblinT = rand(5, 8);
-  }
-
-  function makeCloud(x) {
-    const big = rng() < 0.45;
-    const n = big ? 4 : 3, parts = [];
-    let px = 0;
-    for (let i = 0; i < n; i++) {
-      const r = big ? rand(5, 9) : rand(3, 6);
-      parts.push({ dx: px, dy: -r * 0.5 + rand(-1, 1), r });
-      px += r * rand(1.1, 1.5);
-    }
-    return { x, y: rand(10, YARD_Y - 50), w: px, parts, sp: big ? rand(4, 6) : rand(2, 3.5), far: !big };
-  }
-
-  function makeAnimal(type, x, y, x0, x1) {
-    return { type, x, y, x0, x1, tx: x, facing: rng() < 0.5 ? -1 : 1, wait: rand(0.5, 3), at: rand(0, 2), hop: 0,
-             sp: type === 'chicken' ? 12 : type === 'pig' ? 8 : 5 };
   }
 
   function addVfx(name, x, y, o) {
@@ -318,16 +275,9 @@
 
   // ---------------------------------------------------------------- 그 밖의 것들
   function updateWorld(dt) {
-    for (const c of clouds) {
-      c.x += c.sp * dt;
-      if (c.x > W + 10) Object.assign(c, makeCloud(-c.w - rand(5, 30)));
-    }
+    S.moveClouds(clouds, dt, W, rand, 10, YARD_Y - 50);
     birdT -= dt;
-    if (birdT <= 0) {
-      birdT = rand(8, 16);
-      const n = 2 + Math.floor(rng() * 3), y = rand(20, YARD_Y - 60), dir = rng() < 0.5 ? 1 : -1;
-      for (let i = 0; i < n; i++) birds.push({ x: dir > 0 ? -10 - i * 7 : W + 10 + i * 7, y: y + (i % 2) * 4 - i, vx: dir * rand(16, 20), ph: rng() * 6 });
-    }
+    if (birdT <= 0) { birdT = rand(8, 16); birds.push(...S.flock(rand, W, 20, YARD_Y - 60)); }
     for (const b of birds) b.x += b.vx * dt;
     birds = birds.filter(b => b.x > -60 && b.x < W + 60);
 
@@ -338,15 +288,7 @@
       if (c.growT <= 0) { c.stage++; c.growT = rand(6, 11); }
     }
 
-    for (const a of animals) {
-      a.at += dt;
-      if (a.hop > 0) a.hop -= dt;
-      if (a.wait > 0) { a.wait -= dt; if (a.wait <= 0) a.tx = rand(a.x0, a.x1); continue; }
-      const dx = a.tx - a.x;
-      if (Math.abs(dx) < 0.6) { a.wait = rand(1.5, 5); continue; }
-      a.facing = dx > 0 ? 1 : -1;
-      a.x += Math.sign(dx) * a.sp * dt;
-    }
+    for (const a of animals) S.moveAnimal(a, dt, rand);
 
     millSpin = Math.max(0, millSpin - dt);
     for (const h of hearts) h.t += dt;
@@ -377,61 +319,8 @@
     }
     ctx.restore();
     // 해 (로고 뒤로 살짝)
-    disc(cx, cy, 33, 'rgba(255,240,170,0.25)');
-    disc(cx, cy, 24, 'rgba(255,236,150,0.35)');
-  }
-
-  function disc(cx, cy, r, color) {
-    ctx.fillStyle = color;
-    for (let dy = -r; dy <= r; dy++) {
-      const w = Math.floor(Math.sqrt(r * r - dy * dy) + 0.5);
-      ctx.fillRect(Math.round(cx) - w, Math.round(cy) + dy, w * 2, 1);
-    }
-  }
-
-  function drawCloud(c) {
-    const x0 = Math.round(c.x), y0 = Math.round(c.y);
-    // 그림자 → 몸통 → 밝은 윗면 순서로 원을 겹친다
-    for (const p of c.parts) disc(x0 + p.dx, y0 + p.dy + 1, p.r, c.far ? '#cfe9fb' : '#d4ebfb');
-    ctx.fillStyle = c.far ? '#cfe9fb' : '#d4ebfb';
-    ctx.fillRect(x0 - 2, y0, Math.round(c.w) + 2, 3);
-    for (const p of c.parts) disc(x0 + p.dx, y0 + p.dy - 1, p.r - 1, c.far ? '#f2f9ff' : '#ffffff');
-  }
-
-  function drawBird(b) {
-    const up = Math.sin(t * 14 + b.ph) > 0;
-    const x = Math.round(b.x), y = Math.round(b.y);
-    ctx.fillStyle = '#3d5678';
-    if (up) { ctx.fillRect(x - 2, y - 1, 1, 1); ctx.fillRect(x - 1, y, 1, 1); ctx.fillRect(x, y, 1, 1); ctx.fillRect(x + 1, y - 1, 1, 1); }
-    else { ctx.fillRect(x - 2, y, 2, 1); ctx.fillRect(x, y, 2, 1); ctx.fillRect(x - 1, y + 1, 2, 1); }
-  }
-
-  function strip(key, fw, frame, x, y, flip, alpha) {
-    const im = A.img[key];
-    const fh = im.height;
-    if (alpha != null) ctx.globalAlpha = alpha;
-    if (flip) {
-      ctx.save();
-      ctx.translate(Math.round(x) + fw, Math.round(y));
-      ctx.scale(-1, 1);
-      ctx.drawImage(im, frame * fw, 0, fw, fh, 0, 0, fw, fh);
-      ctx.restore();
-    } else ctx.drawImage(im, frame * fw, 0, fw, fh, Math.round(x), Math.round(y), fw, fh);
-    ctx.globalAlpha = 1;
-  }
-
-  function drawChar(im, frame, x, y, flip, rot) {
-    ctx.save();
-    ctx.translate(Math.round(x), Math.round(y));
-    if (rot) ctx.rotate(rot);
-    ctx.scale(flip ? -1 : 1, 1);
-    ctx.drawImage(im, frame * A.CHAR_FW, 0, A.CHAR_FW, A.CHAR_FH, -A.CHAR_AX, -A.CHAR_AY, A.CHAR_FW, A.CHAR_FH);
-    ctx.restore();
-  }
-
-  function shadow(x, y, w) {
-    ctx.fillStyle = 'rgba(40,60,20,0.28)';
-    ctx.fillRect(Math.round(x - w / 2), Math.round(y), w, 2);
+    S.disc(ctx, cx, cy, 33, 'rgba(255,240,170,0.25)');
+    S.disc(ctx, cx, cy, 24, 'rgba(255,236,150,0.35)');
   }
 
   function drawCrop(c) {
@@ -445,21 +334,13 @@
     }
   }
 
-  function drawAnimal(a) {
-    const key = `animal.${a.type}`, moving = a.wait <= 0;
-    const fr = Math.floor(a.at * (moving ? 8 : 4)) % 4;
-    const hop = a.hop > 0 ? Math.round(Math.sin((0.5 - a.hop) / 0.5 * Math.PI) * 5) : 0;
-    shadow(a.x, a.y - 1, a.type === 'chicken' ? 6 : 10);
-    strip(key, 32, fr, a.x - 16, a.y - 24 - hop, a.facing > 0);
-  }
-
   function drawFarmer() {
     const f = farmer, sh = sheets[f.anim];
     const fps = FARMER_FPS[f.anim] || 8;
     let fr = Math.floor(f.at * fps);
     fr = f.anim === 'jump' ? Math.min(fr, sh.n - 1) : fr % sh.n;
-    shadow(f.x, f.y + 5, 10);
-    drawChar(sh.img, fr, f.x, f.y + 6, f.facing < 0);
+    S.shadow(ctx, f.x, f.y + 5, 10);
+    S.drawChar(ctx, sh.img, fr, f.x, f.y + 6, f.facing < 0);
     if (f.state === 'alert') {
       const ic = A.img['icon.alert'];
       ctx.drawImage(ic, Math.round(f.x - ic.width / 2), Math.round(f.y - 20 - Math.abs(Math.sin(t * 12)) * 2));
@@ -474,8 +355,8 @@
     else if (g.state === 'grab') { const s = A.sheets.goblin.none.idle; im = s.img; n = s.n; }
     else { const s = A.sheets.goblin.none.walk; im = s.img; n = s.n; }
     const fr = g.state === 'fly' ? Math.min(n - 1, Math.floor(g.at * fps)) : Math.floor(g.at * fps) % n;
-    if (g.state !== 'fly') shadow(g.x, g.y + 5, 10);
-    drawChar(im, fr, g.x, g.y + 6, g.facing < 0, g.state === 'fly' ? g.rot : 0);
+    if (g.state !== 'fly') S.shadow(ctx, g.x, g.y + 5, 10);
+    S.drawChar(ctx, im, fr, g.x, g.y + 6, g.facing < 0, g.state === 'fly' ? g.rot : 0);
     if (g.has) {   // 머리 위로 든 작물
       const ci = A.img[`crop.${g.has}.5`];
       ctx.drawImage(ci, Math.round(g.x - ci.width / 2), Math.round(g.y - 14 - ci.height + Math.round(Math.sin(g.at * 18))));
@@ -494,35 +375,27 @@
   function draw() {
     ctx.drawImage(sky, 0, 0);
     drawRays();
-    for (const c of clouds) if (c.far) drawCloud(c);
-    for (const b of birds) drawBird(b);
-    for (const c of clouds) if (!c.far) drawCloud(c);
+    for (const c of clouds) if (c.far) S.drawCloud(ctx, c);
+    for (const b of birds) S.drawBird(ctx, b, t);
+    for (const c of clouds) if (!c.far) S.drawCloud(ctx, c);
     ctx.drawImage(land, 0, 0);
     // 풍차 날개 (원본이 큰 탑용이라 반으로 줄여 그린다)
     const mill = A.img['deco.windmill'];
     const mfr = Math.floor(t * (millSpin > 0 ? 30 : 7)) % 9;
     ctx.drawImage(mill, mfr * 112, 0, 112, 112, HUB[0] - 28, HUB[1] - 28, 56, 56);
-    for (const tr of trees) {
-      const im = A.img[tr.key], fr = Math.floor(t * 3 + tr.ph) % 4;
-      ctx.drawImage(im, fr * tr.fw, 0, tr.fw, im.height, Math.round(tr.x - tr.fw / 2), Math.round(tr.y - im.height), tr.fw, im.height);
-    }
+    for (const tr of trees) S.drawTree(ctx, tr, t);
     // 마당: 뒤에서 앞으로 (y 순)
     drawVfx(true);
     const things = [
       ...crops.map(c => ({ y: c.y, d: () => drawCrop(c) })),
-      ...animals.map(a => ({ y: a.y, d: () => drawAnimal(a) })),
+      ...animals.map(a => ({ y: a.y, d: () => S.drawAnimal(ctx, a) })),
       { y: farmer.y + 4, d: drawFarmer },
     ];
     if (goblin && goblin.state !== 'fly') things.push({ y: goblin.y + 4, d: drawGoblin });
     things.sort((a, b) => a.y - b.y).forEach(o => o.d());
     if (goblin && goblin.state === 'fly') drawGoblin();
     drawVfx(false);
-    const love = A.img['icon.love'];
-    for (const h of hearts) {
-      ctx.globalAlpha = Math.min(1, (1.2 - h.t) * 3);
-      ctx.drawImage(love, Math.round(h.x - love.width / 2), Math.round(h.y - h.t * 10));
-    }
-    ctx.globalAlpha = 1;
+    S.drawHearts(ctx, hearts);
   }
 
   // ---------------------------------------------------------------- 입력: 마당 누르기
@@ -534,13 +407,7 @@
     if (!sky) return;
     const [x, y] = toLogical(e);
     // 동물: 깡충 + 하트
-    for (const a of animals) {
-      if (Math.hypot(a.x - x, a.y - 8 - y) < 11) {
-        a.hop = 0.5; a.wait = Math.max(a.wait, 0.6);
-        hearts.push({ x: a.x, y: a.y - 22, t: 0 });
-        return;
-      }
-    }
+    if (S.poke(animals, hearts, x, y)) return;
     // 풍차: 빙글빙글
     if (Math.hypot(x - HUB[0], y - HUB[1]) < 20) { millSpin = 2.5; return; }
     // 마당: 농부가 굴러간다

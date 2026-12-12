@@ -54,6 +54,7 @@ window.G = window.G || {};
   manifest['deco.mushroom'] = `${SS}Elements/Plants/spr_deco_mushroom_red_01_strip4.png`;
   manifest['icon.love'] = SS + 'UI/expression_love.png';
   manifest['icon.basket'] = SS + 'UI/basket.png';
+  manifest['icon.indicator'] = SS + 'UI/indicator.png';
 
   const img = {};
   const sheets = { goblin: {}, skeleton: {} };

@@ -49,9 +49,13 @@
     <a class="switch" href="../">다른 프로토타입</a>
   </div>
   <div id="stages" class="overlay hidden">
-    <div class="chapter"><span id="chapterName"></span><span id="chapterStars"></span></div>
-    <div id="stageGrid"></div>
-    <button id="btnStagesBack" class="ghost">← 타이틀</button>
+    <canvas id="stageMap" width="144" height="296"></canvas>
+    <div id="stageNodes"></div>
+    <div class="mtop">
+      <button id="btnStagesBack" class="ghost back" aria-label="타이틀로">←</button>
+      <div class="sign"><span id="chapterName"></span></div>
+      <span id="chapterStars" class="pill"></span>
+    </div>
   </div>
 
   <div id="closet" class="overlay hidden">
@@ -110,7 +114,9 @@
 <script src="waves.js"></script>
 <script src="save.js"></script>
 <script src="game.js"></script>
+<script src="scene.js"></script>
 <script src="lobby.js"></script>
+<script src="stagemap.js"></script>
 <script src="screens.js"></script>
 </body>
 </html>
