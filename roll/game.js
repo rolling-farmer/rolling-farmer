@@ -1,6 +1,7 @@
-// 굴러라 농부 — 게임 루프, 물리, 렌더링, 입력
+// 굴러라 농부 — 전투: 게임 루프, 물리, 렌더링, 입력, 전투 HUD
+// 화면 전환(타이틀·스테이지 선택·출전 준비·결과)은 screens.js 가 맡는다.
 (function () {
-  const C = G.CFG, A = G.Assets, DEFS = G.ENEMY_DEFS, S = G.Sound;
+  const C = G.CFG, A = G.Assets, DEFS = G.ENEMY_DEFS, S = G.Sound, SK = G.SKILLS;
 
   const params = new URLSearchParams(location.search);
   const DEBUG = params.has('debug');
@@ -13,20 +14,20 @@
   const $ = id => document.getElementById(id);
   const stage = $('stage');
   const ui = {
-    hud: $('hud'), hearts: $('hearts'), score: $('score'), waveN: $('waveN'), groundN: $('groundN'),
-    shot: $('shotCombo'), shotN: $('shotCombo').querySelector('.n'), banner: $('banner'), tip: $('tip'),
-    aimHint: $('aimHint'), flash: $('flash'), floaters: $('floaters'),
-    loading: $('loading'), loadText: $('loadText'), menu: $('menu'), over: $('over'), overStats: $('overStats'),
-    pause: $('pause'), bests: $('bests'), legend: $('legend'), mute: $('btnMute'), daily: $('btnDaily'),
+    hud: $('hud'), score: $('score'), stageN: $('stageN'), goalN: $('goalN'), starGoal: $('starGoal'),
+    shot: $('shotCombo'), shotN: $('shotCombo').querySelector('.n'), banner: $('banner'),
+    flash: $('flash'), floaters: $('floaters'), boss: $('bossBar'), bossFill: $('bossFill'),
+    dock: $('dock'), dockBtn: $('dockSkill'), dockCoinN: $('dockCoinN'), dockCoins: $('dockCoins'),
+    hand: $('tutHand'),
+    loading: $('loading'), loadText: $('loadText'), over: $('over'), overStats: $('overStats'),
+    pause: $('pause'), mute: $('btnMute'),
   };
-  const TINT_COLOR = { goblin: '#6cbf3c', blue: '#3d8bff', gold: '#ffd23a', skeleton: '#e8e8e8' };
-  const chipColor = d => d.tint ? TINT_COLOR[d.tint] : (d.sheet === 'skeleton' ? TINT_COLOR.skeleton : TINT_COLOR.goblin);
 
-  let state = 'loading';   // loading | title | play | over
+  let state = 'loading';   // loading | menu | play | result
   let paused = false;
   let run = null;
-  let fieldBg = null;      // 잔디·울타리·마당 (고정)
-  let waveLayer = null;    // 연못·바위 (웨이브마다)
+  let fieldBg = null;      // 잔디·울타리·마당·패널 바닥 (고정)
+  let waveLayer = null;    // 연못·바위·지면 (웨이브마다)
   let time = 0;
   let aim = null;          // 드래그 중인 조준
 
@@ -38,7 +39,7 @@
     stage.style.width = C.W * s + 'px';
     stage.style.height = C.H * s + 'px';
     stage.style.setProperty('--u', s + 'px');
-    stage.classList.toggle('compact', C.H * s < 420);
+    stage.classList.toggle('compact', C.H * s < 460);
   }
   addEventListener('resize', resize);
   resize();
@@ -64,12 +65,12 @@
     const x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
     const tile = tileFn(x);
-    for (let ty = 0; ty < C.H; ty += 16)
+    for (let ty = 0; ty < C.PANEL_Y; ty += 16)
       for (let tx = 0; tx < C.W; tx += 16)
         rng.chance(0.72) ? tile(1, 1, tx, ty) : tile(rng.int(1, 6), 2, tx, ty);
     // 마당 (방어선 아래)
     for (let tx = 0; tx < C.W; tx += 16)
-      for (const ty of [C.STEAL_Y, C.STEAL_Y + 16])
+      for (const ty of [C.STEAL_Y, C.STEAL_Y + 16, C.STEAL_Y + 32])
         rng.chance(0.55) ? tile(3, 1, tx, ty) : tile(rng.pick([9, 10, 11]), 7, tx, ty);
     // 방어선
     x.fillStyle = 'rgba(70,110,40,0.6)';
@@ -78,9 +79,14 @@
       x.fillStyle = '#c0392b'; x.fillRect(gx, C.STEAL_Y, 3, 1);
     }
     // 울타리
-    for (let ty = 18; ty < C.H; ty += 16) { tile(40, 3, 0, ty); tile(40, 3, C.W - 16, ty); }
+    for (let ty = 18; ty < C.B; ty += 16) { tile(40, 3, 0, ty); tile(40, 3, C.W - 16, ty); }
     for (let tx = 0; tx < C.W; tx += 16) { tile(39, 2, tx, 18); tile(39, 2, tx, C.B - 1); }
     for (const [cx, cy] of [[0, 18], [C.W - 16, 18], [0, C.B - 1], [C.W - 16, C.B - 1]]) tile(40, 2, cx, cy);
+    // 파티 패널 바닥
+    x.fillStyle = '#2a1d12';
+    x.fillRect(0, C.PANEL_Y, C.W, C.H - C.PANEL_Y);
+    x.fillStyle = '#3b2a1e';
+    x.fillRect(0, C.PANEL_Y + 1, C.W, C.H - C.PANEL_Y - 1);
     return c;
   }
 
@@ -122,65 +128,115 @@
   // ---------------------------------------------------------------- 런·웨이브
   function bestKey(mode, seed) { return mode === 'daily' ? `roll.best.daily.${seed}` : 'roll.best.endless'; }
   function getBest(mode, seed) { return parseInt(localStorage.getItem(bestKey(mode, seed)) || '0', 10); }
+  const stageLabel = () => `${G.CHAPTER.n}-${run.stageIdx + 1}`;
 
-  let enemyId = 0;
+  let uid = 0;
   function makeEnemy(spec) {
     const def = DEFS[spec.type];
-    const hp = def.hp + (spec.hpBonus || 0);
-    return { id: ++enemyId, type: spec.type, def, x: spec.x, y: spec.y, vx: 0, vy: 0, r: def.r, m: def.mass,
+    const hp = (spec.hp || def.hp) + (spec.hpBonus || 0);
+    return { kind: 'enemy', id: ++uid, type: spec.type, def, x: spec.x, y: spec.y, vx: 0, vy: 0, r: def.r, m: def.mass,
              hp, maxHp: hp, hitCD: 0, hurtT: 0, dead: false, deathT: 0, facing: 1, animT: Math.random() * 2 };
   }
 
-  function startRun(mode, seed) {
+  function makeAnimal(a) {
+    const d = G.ANIMALS[a.type];
+    return { kind: 'animal', id: ++uid, type: a.type, x: a.x, y: a.y, vx: 0, vy: 0, r: d.r, m: d.mass || 99,
+             hp: a.hp || d.hp || 0, maxHp: a.hp || d.hp || 0, hitCD: 0, hitT: 0, mooT: 0, broken: false,
+             animT: Math.random() * 2, facing: Math.random() < 0.5 ? -1 : 1 };
+  }
+
+  // 내 농부 한 명. look = 꾸민 모습, skillKey = 이번에 들고 간 필살기
+  function makeFarmer(look, skillKey) {
+    return { kind: 'farmer', x: C.FARMER_X, y: C.FARMER_Y, vx: 0, vy: 0, r: C.FARMER_R, m: 1,
+             facing: 1, fire: false, inPond: false, animT: 0, look, sheets: A.farmerSheets(look),
+             trail: G.lookItem('trail', look.trail).vfx || null, name: look.name || '농부',
+             skillKey, gauge: C.GAUGE_START, armed: false, skill: null, bounces: 0, pierced: null, quakeDone: true, chainLeft: 0 };
+  }
+
+  // cfg: { mode: 'stage', stage: 번호, skill } | { mode: 'endless' | 'daily', seed }
+  function startRun(cfg) {
     S.init();
+    const st = cfg.mode === 'stage' ? G.STAGES[cfg.stage] : null;
+    const seed = st ? 7001 + cfg.stage * 977 : cfg.seed;
     run = {
-      mode, seed, gen: G.WaveGen(seed), rng: G.makeRng((seed ^ 0xabcdef) >>> 0),
-      wave: 0, hp: C.MAX_HP, score: 0, kills: 0, drowned: 0, bestShot: 0, shots: 0, shotsThisWave: 0,
+      mode: cfg.mode, stageIdx: cfg.stage, stage: st, goal: st ? st.goal : 'endless', seed,
+      gen: G.WaveGen(seed), rng: G.makeRng((seed ^ 0xabcdef) >>> 0),
+      wave: 0, turn: 0, score: 0, kills: 0, drowned: 0, bestShot: 0, shots: 0, shotsThisWave: 0,
       phase: 'aim', ground: 'normal',
-      farmer: { x: C.START[0], y: C.START[1], vx: 0, vy: 0, r: C.FARMER_R, m: 1, facing: 1, fire: false, inPond: false,
-                anim: 'idle', animT: 0, hair: A.HAIRS[Math.floor(Math.random() * A.HAIRS.length)] },
-      enemies: [], rocks: [], ponds: [], crops: [], projectiles: [], vfx: [],
+      farmer: makeFarmer(G.Save.look(), cfg.skill || G.Save.skill()),
+      coins: 0, coinsShown: 0, coinFx: [], coinSndT: 0,
+      lives: C.LIFE_XS.map(x => ({ x, y: C.LIFE_Y, alive: true, t: 9, stolenT: null })), livesLost: 0,
+      enemies: [], rocks: [], ponds: [], crops: [], animals: [], chickens: [], projectiles: [], vfx: [],
+      cagesTotal: 0, cagesBroken: 0, boss: null, extraShot: false,
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
-      hitstop: 0, shake: 0, seen: new Set(),
+      hitstop: 0, shake: 0, seen: new Set(), hand: null, tutSkill: false, result: null,
     };
     fieldBg = buildField(seed);
     state = 'play';
     paused = false;
     aim = null;
-    ui.menu.classList.add('hidden');
+    G.Screens.hideAll();
     ui.over.classList.add('hidden');
     ui.pause.classList.add('hidden');
     ui.hud.classList.remove('hidden');
+    ui.dock.classList.remove('hidden');
     ui.mute.classList.add('hidden');
+    ui.boss.classList.add('hidden');
+    ui.floaters.innerHTML = '';   // 지난 판에서 결과 화면에 가려 멈춰 있던 글자들
+    buildDock();
     nextWave();
   }
 
   function nextWave() {
     run.wave++;
     run.shotsThisWave = 0;
-    const f = run.farmer;
-    const w = run.gen.make(run.wave, [f.x, f.y]);
+    run.extraShot = false;
+    const spec = run.stage ? run.stage.waves[run.wave - 1] : null;
+    const w = run.gen.make(run.wave, [[run.farmer.x, run.farmer.y]], spec);
     run.enemies = w.enemies.map(makeEnemy);
     run.rocks = w.rocks;
     run.ponds = w.ponds;
     run.crops = w.crops;
     run.ground = w.ground;
-    run.formation = w.formation;
+    run.animals = w.animals.map(makeAnimal);
+    run.chickens = [];
     run.projectiles = [];
+    run.cagesTotal += run.animals.filter(a => a.type === 'cage').length;
+    run.boss = run.enemies.find(e => e.def.boss) || null;
     waveLayer = buildWaveLayer();
+    resolveOverlaps();
     for (const e of run.enemies) addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 2, { front: false });
-    const g = G.GROUNDS[run.ground];
-    banner(`웨이브 ${run.wave}`, '#ffe066', `${w.formation.name}${g.desc ? ' · ' + g.name + ' (' + g.desc + ')' : ''}`);
+
+    // 시작 배너는 이름만. 목표·지면은 글로 알려 주지 않고 플레이로 알게 한다.
+    if (run.stage) {
+      const total = run.stage.waves.length;
+      if (run.wave === 1) banner(stageLabel(), '#ffe066', run.stage.name);
+      else if (run.boss) banner('두목 등장!', '#ff7a5a', '');
+      else banner(`${run.wave}/${total}`, '#ffe066', '');
+    } else {
+      banner(`웨이브 ${run.wave}`, '#ffe066', '');
+    }
+    if (run.boss) { ui.boss.classList.remove('hidden'); updateBossBar(); }
+
+    // 처음 보는 적: 설명 대신 머리 위에 "!" 가 잠깐 뜬다. 어떤 녀석인지는 맞아 보며 알게 된다.
     const fresh = [...new Set(run.enemies.map(e => e.type))].filter(t => !run.seen.has(t));
     fresh.forEach(t => run.seen.add(t));
-    const show = fresh.filter(t => t !== 'goblin');
+    const show = fresh.filter(t => t !== 'goblin' && !G.Save.tut('seen.' + t));
     if (show.length) {
-      const d = DEFS[show[0]];
-      tip(`<span class="chip" style="background:${chipColor(d)}"></span><b>${d.name}</b> — ${d.tip}`);
+      for (const e of run.enemies) if (show.includes(e.type)) e.alertT = 99;   // 첫 발을 쏠 때까지
+      show.forEach(t => G.Save.setTut('seen.' + t));
       S.newEnemy();
     }
     run.phase = 'aim';
+    onTurnStart();
     updateHud(true);
+  }
+
+  // ---------------------------------------------------------------- 차례
+  // 차례가 시작될 때: 1-1 첫 발에만 당기는 손 모양을 보여 준다 (글 없음)
+  function onTurnStart() {
+    if (!run.stage || !run.stage.tutorial) return;
+    if (run.shots === 0) run.hand = { mode: 'drag' };
   }
 
   // ---------------------------------------------------------------- 연출 유틸
@@ -211,14 +267,6 @@
     ui.banner.classList.add('show');
   }
 
-  let tipTimer = 0;
-  function tip(html) {
-    ui.tip.innerHTML = html;
-    ui.tip.classList.add('show');
-    clearTimeout(tipTimer);
-    tipTimer = setTimeout(() => ui.tip.classList.remove('show'), 3200);
-  }
-
   function flashRed() {
     ui.flash.classList.remove('go');
     void ui.flash.offsetWidth;
@@ -235,44 +283,84 @@
   function launchWith(dx, dy, power) {
     const f = run.farmer;
     const len = Math.hypot(dx, dy) || 1;
-    const sp = C.MAX_SPEED * (0.2 + 0.8 * power);
+    f.skill = f.armed ? f.skillKey : null;
+    f.armed = false;
+    let sp = C.MAX_SPEED * (0.2 + 0.8 * power);
+    if (f.skill === 'blaze') sp = C.MAX_SPEED * 1.15;
     f.vx = dx / len * sp;
     f.vy = dy / len * sp;
-    f.fire = false;
+    f.fire = f.skill === 'blaze';
+    f.bounces = 0;
+    f.pierced = new Set();
+    f.quakeDone = f.skill !== 'quake';
+    f.chainLeft = f.skill === 'chain' ? 6 : 0;
     run.phase = 'roll';
     run.rollT = 0; run.stillT = 0; run.shotCombo = 0;
     run.shots++; run.shotsThisWave++;
+    for (const e of run.enemies) if (e.alertT > 0.4) e.alertT = 0.4;
+    if (f.skill) castSkill(f);
     addVfx('Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false });
     S.jump();
+    run.hand = null;
+    updateDock();
+    updateHud(true);
+  }
+
+  function castSkill(f) {
+    f.gauge = 0;
+    banner(`${SK[f.skill].name}!`, '#ffb23d', '');
+    addVfx('Magic/Buff Up', f.x, f.y - 6);
+    S.fever();
+    if (f.skill === 'again') run.extraShot = true;
+    if (f.skill === 'bloom') {
+      for (const c of run.crops) if (c.stage < 5) { c.stage = 5; addVfx('Pickups and UI/Item Glow', c.x, c.y - 6, { alpha: 0.9 }); }
+      reviveLife();
+      S.harvest();
+    }
   }
 
   function releaseAim() {
     const p = pullVec();
     aim = null;
-    if (!p || p.len < C.MIN_PULL || run.phase !== 'aim') return;
+    if (!p || p.len < C.MIN_PULL || run.phase !== 'aim') {
+      if (run.stage && run.stage.tutorial && run.shots === 0) onTurnStart();   // 튜토리얼 다시 보여주기
+      return;
+    }
     launchWith(p.dx, p.dy, p.power);
   }
 
   // ---------------------------------------------------------------- 물리
   const alive = () => run.enemies.filter(e => !e.dead);
   const speedOf = b => Math.hypot(b.vx, b.vy);
+  const cows = () => run.animals.filter(a => a.type === 'cow');
+  const sheeps = () => run.animals.filter(a => a.type === 'sheep');
+  const cages = () => run.animals.filter(a => a.type === 'cage' && !a.broken);
+  const livesLeft = () => run.lives.filter(l => l.alive).length;
+  const noop = () => {};
 
   function inPond(b) {
     for (const p of run.ponds) if (Math.hypot(b.x - p.x, b.y - p.y) < p.r - 2) return p;
     return null;
   }
 
+  function nearestEnemy(x, y) {
+    let best = null, bd = 1e9;
+    for (const e of alive()) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
+    return best;
+  }
+
   function integrate(b, h) {
     const sp = speedOf(b);
     if (sp > 0) {
-      let mult = G.GROUNDS[run.ground].friction * (b === run.farmer ? 1 : C.ENEMY_FRICTION_MULT);
+      let mult = G.GROUNDS[run.ground].friction *
+        (b.kind === 'farmer' ? 1 : b.kind === 'animal' ? C.COW_FRICTION_MULT : C.ENEMY_FRICTION_MULT);
       if (inPond(b)) mult *= C.POND_FRICTION_MULT;
       if (run.rollT > C.LATE_ROLL) mult *= 1 + (run.rollT - C.LATE_ROLL) * 2;   // 오래 구르면 점점 멈추게
       const ns = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * mult * h);
       b.vx *= ns / sp; b.vy *= ns / sp;
     }
     b.x += b.vx * h; b.y += b.vy * h;
-    const bottom = b === run.farmer ? C.B : C.STEAL_Y;   // 적은 굴려도 방어선을 넘지 않는다 (걸어서만 넘음)
+    const bottom = b.kind === 'farmer' ? C.B : C.STEAL_Y;   // 적·동물은 굴려도 방어선을 넘지 않는다 (적은 걸어서만 넘음)
     if (b.x - b.r < C.L) { b.x = C.L + b.r; if (b.vx < 0) { const i = -b.vx; b.vx = i * C.E_WALL; wallHit(b, i); } }
     if (b.x + b.r > C.R) { b.x = C.R - b.r; if (b.vx > 0) { const i = b.vx; b.vx = -i * C.E_WALL; wallHit(b, i); } }
     if (b.y - b.r < C.T) { b.y = C.T + b.r; if (b.vy < 0) { const i = -b.vy; b.vy = i * C.E_WALL; wallHit(b, i); } }
@@ -280,8 +368,8 @@
   }
 
   function wallHit(b, impact) {
-    if (b !== run.farmer) {
-      // 벽꿍: 세게 날아가 울타리·바위에 부딪힌 적은 1 데미지
+    if (b.kind === 'enemy') {
+      // 벽꿍: 세게 날아가 울타리·바위·농부에 부딪힌 적은 1 데미지
       if (!b.dead && impact >= C.WALL_SLAM_SPEED && b.hitCD <= 0) {
         b.hitCD = 0.15;
         addVfx('Hit Sparks/Punch Impact', b.x, b.y - 3);
@@ -292,11 +380,25 @@
       }
       return;
     }
-    const sp = speedOf(b);
-    if (sp > 70 && run.wallSndT <= 0) {
+    if (b.kind === 'animal') {
+      if (impact > 90) addVfx('Smoke and Dust/Landing Dust', b.x, b.y + 2, { front: false, alpha: 0.7 });
+      return;
+    }
+    // 농부
+    if (impact > 40 && b === run.farmer && run.phase === 'roll') onFarmerBounce(b);
+    if (speedOf(b) > 70 && run.wallSndT <= 0) {
       run.wallSndT = 0.08;
       addVfx('Smoke and Dust/Landing Dust', b.x, b.y + 2, { front: false, alpha: 0.8 });
       S.whiff();
+    }
+  }
+
+  // 번개 튕김 필살기: 튕길 때마다 가까운 적에게 벼락
+  function onFarmerBounce(f) {
+    f.bounces++;
+    if (f.chainLeft > 0) {
+      const t = nearestEnemy(f.x, f.y);
+      if (t) { f.chainLeft--; strike(t); S.zap(); }
     }
   }
 
@@ -316,25 +418,69 @@
     }
   }
 
-  function collideStatic(b, s) {
+  // 움직이지 않는 것(바위·양·닭장)에 부딪힘. e = 반발 계수 (양은 1보다 커서 더 빨라진다)
+  function collideStatic(b, s, e, onHit) {
     const dx = b.x - s.x, dy = b.y - s.y, d = Math.hypot(dx, dy), min = b.r + s.r;
     if (d >= min || d === 0) return;
     const nx = dx / d, ny = dy / d;
     b.x = s.x + nx * min; b.y = s.y + ny * min;
     const vn = b.vx * nx + b.vy * ny;
-    if (vn < 0) { b.vx -= (1 + C.E_WALL) * vn * nx; b.vy -= (1 + C.E_WALL) * vn * ny; wallHit(b, -vn); }
+    if (vn < 0) {
+      b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny;
+      const cap = C.MAX_SPEED * 1.15, sp = speedOf(b);
+      if (sp > cap) { b.vx *= cap / sp; b.vy *= cap / sp; }
+      wallHit(b, -vn);
+      if (onHit) onHit(-vn, b);
+    }
+  }
+
+  function farmerHitDamage(f, impact) {
+    const heavy = impact >= C.HEAVY_HIT_SPEED;
+    return { dmg: 1 + (heavy ? 1 : 0) + (f.fire ? 1 : 0), heavy, crit: false };
   }
 
   function onFarmerHit(e, impact, mx, my) {
     if (impact < 25 || e.hitCD > 0 || e.dead) return;
     e.hitCD = 0.12;
-    const heavy = impact >= C.HEAVY_HIT_SPEED;
-    const dmg = 1 + (heavy ? 1 : 0) + (run.farmer.fire ? 1 : 0);
-    addVfx(run.farmer.fire ? 'Hit Sparks/Fire Hit' : heavy ? 'Hit Sparks/Heavy Hit' : 'Hit Sparks/Hit Spark', mx, my - 3);
-    hitstop(heavy ? 0.06 : 0.035);
-    shake(heavy ? 3 : 1.2);
-    if (heavy) S.heavy();
-    damage(e, dmg);
+    const f = run.farmer;
+    let { dmg, heavy, crit } = farmerHitDamage(f, impact);
+    let cls = crit ? 'boom' : dmg > 1 ? 'gold' : '';
+    if (e.def.boss) {
+      // 두목의 방패: 앞(아래)에서 받으면 1, 옆은 2배, 뒤(위)는 3배
+      const ny = (f.y - e.y) / (Math.hypot(f.x - e.x, f.y - e.y) || 1);
+      if (ny > 0.5) {
+        floater('방패!', mx, my - 14, 'miss');
+        addVfx('Hit Sparks/Blunt Thud', mx, my - 3);
+        S.whiff(); hitstop(0.04); shake(1.5);
+        damage(e, 1);
+        return;
+      }
+      const back = ny < -0.3;
+      dmg *= back ? 3 : 2;
+      floater(back ? '뒤통수!' : '옆구리!', e.x, e.y - 34, 'boom');
+      heavy = true; cls = 'boom';
+    }
+    addVfx(f.fire ? 'Hit Sparks/Fire Hit' : heavy || crit ? 'Hit Sparks/Heavy Hit' : 'Hit Sparks/Hit Spark', mx, my - 3);
+    if (crit) addVfx('Hit Sparks/Critical Star', mx, my - 8);
+    hitstop(heavy || crit ? 0.06 : 0.035);
+    shake(heavy || crit ? 3 : 1.2);
+    if (heavy || crit) S.heavy();
+    damage(e, dmg, cls);
+  }
+
+  // 뚫고 가기 필살기: 적에게 막히지 않고 뚫고 지나가며 옆으로 밀쳐 낸다
+  function pierceHit(f, e) {
+    if (e.dead || f.pierced.has(e.id)) return;
+    if (Math.hypot(e.x - f.x, e.y - f.y) >= f.r + e.r) return;
+    f.pierced.add(e.id);
+    const sp = speedOf(f) || 1, ux = f.vx / sp, uy = f.vy / sp;
+    let px = -uy, py = ux;
+    if ((e.x - f.x) * px + (e.y - f.y) * py < 0) { px = -px; py = -py; }
+    e.vx += (px * 150 + ux * 60) / e.m;
+    e.vy += (py * 150 + uy * 60) / e.m;
+    f.vx *= 0.94; f.vy *= 0.94;
+    e.hitCD = 0;
+    onFarmerHit(e, Math.max(sp, 120), e.x, e.y);
   }
 
   function onClash(a, b, impact, mx, my) {
@@ -346,15 +492,121 @@
     damage(b, 1);
   }
 
-  function damage(e, dmg) {
+  function onCowHit(c, e, impact, mx, my) {
+    if (impact < C.COW_HIT_SPEED || e.dead || e.hitCD > 0) return;
+    e.hitCD = 0.12;
+    addVfx('Hit Sparks/Blunt Thud', mx, my - 3);
+    hitstop(0.04);
+    shake(2);
+    if (c.mooT <= 0) { floater('음메!', c.x, c.y - 16, 'gold'); c.mooT = 1.2; }
+    damage(e, impact > 200 ? 2 : 1);
+  }
+
+  function onSheepHit(sh, b, impact) {
+    if (impact < 30) return;
+    sh.hitT = 0.3;
+    addVfx('Hit Sparks/Blunt Thud', sh.x, sh.y - 4, { alpha: 0.7 });
+    if (sh.mooT <= 0) { floater('메에~', sh.x, sh.y - 16, 'good'); sh.mooT = 1.5; }
+    S.jump();
+  }
+
+  function onCageHit(cg, b, impact) {
+    if (cg.broken || cg.hitCD > 0) return;
+    let dmg = 0;
+    if (b.kind === 'farmer' && impact > 25) dmg = farmerHitDamage(b, impact).dmg;
+    else if (b.kind === 'enemy' && impact > C.WALL_SLAM_SPEED * 0.8) dmg = 1;
+    else if (b.kind === 'animal' && impact > C.COW_HIT_SPEED) dmg = 1;
+    if (dmg) damageCage(cg, dmg);
+  }
+
+  function damageCage(cg, dmg) {
+    if (cg.broken) return;
+    cg.hitCD = 0.12;
+    cg.hitT = 0.25;
+    cg.hp -= dmg;
+    addVfx('Hit Sparks/Punch Impact', cg.x, cg.y - 4);
+    floater(String(dmg), cg.x, cg.y - 14);
+    S.hit(1);
+    hitstop(0.03);
+    shake(1.5);
+    if (run.phase === 'roll') chargeGauge();
+    if (cg.hp <= 0) breakCage(cg);
+  }
+
+  function breakCage(cg) {
+    cg.broken = true;
+    run.cagesBroken++;
+    run.score += 150;
+    addVfx('Smoke and Dust/Smoke Puff', cg.x, cg.y - 3);
+    addVfx('Pickups and UI/Star Burst', cg.x, cg.y - 8);
+    floater('구출!', cg.x, cg.y - 18, 'good');
+    dropCoins(cg.x, cg.y - 6, G.COINS.cage);
+    S.harvest();
+    const dir = cg.x < (C.L + C.R) / 2 ? -1 : 1;
+    run.chickens.push({ x: cg.x, y: cg.y, vx: dir * 70, vy: -25, t: 0, facing: dir });
+    updateHud(true);
+  }
+
+  function chargeGauge() {
+    const f = run.farmer;
+    const was = f.gauge >= 100;
+    f.gauge = Math.min(100, f.gauge + C.GAUGE_PER_HIT);
+    if (!was && f.gauge >= 100) { addVfx('Pickups and UI/Level Up', f.x, f.y - 10); S.milestone(); }
+    updateDock();
+  }
+
+  // 코인: 그 자리에서 튀어 올랐다가 아래 패널의 코인 칸으로 날아간다
+  function dropCoins(x, y, value) {
+    run.coins += value;
+    const n = Math.min(value, 6);
+    for (let i = 0; i < n; i++) {
+      const v = Math.floor(value / n) + (i < value % n ? 1 : 0);
+      const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.45 + (Math.random() - 0.5) * 0.3;
+      const sp = 55 + Math.random() * 25;
+      run.coinFx.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: -i * 0.04, v, fly: false });
+    }
+  }
+
+  function updateCoins(dt) {
+    run.coinSndT -= dt;
+    const [tx, ty] = coinTarget();
+    for (const c of run.coinFx) {
+      c.t += dt;
+      if (c.t < 0) continue;
+      if (!c.fly) {
+        c.vy += 220 * dt;
+        c.x += c.vx * dt; c.y += c.vy * dt;
+        if (c.t > 0.45) { c.fly = true; c.ft = 0; c.sx = c.x; c.sy = c.y; }
+      } else {
+        c.ft += dt;
+        const k = Math.min(1, c.ft / 0.45), e = k * k;
+        c.x = c.sx + (tx - c.sx) * e;
+        c.y = c.sy + (ty - c.sy) * e - Math.sin(k * Math.PI) * 14;
+        if (k >= 1) {
+          c.done = true;
+          run.coinsShown += c.v;
+          ui.dockCoinN.textContent = run.coinsShown;
+          ui.dockCoins.classList.remove('bump');
+          void ui.dockCoins.offsetWidth;
+          ui.dockCoins.classList.add('bump');
+          if (run.coinSndT <= 0) { S.coin(); run.coinSndT = 0.06; }
+        }
+      }
+    }
+    run.coinFx = run.coinFx.filter(c => !c.done);
+  }
+
+  function damage(e, dmg, cls) {
     if (e.dead) return;
     e.hp -= dmg;
     e.hurtT = 0.25;
     run.shotCombo++;
     run.score += 10 * run.shotCombo;
+    if (run.phase === 'roll') chargeGauge();
     bumpShot();
-    floater(String(dmg), e.x, e.y - 12, dmg > 1 ? 'gold' : '');
+    floater(String(dmg), e.x, e.y - 12 - (e.def.boss ? 12 : 0), cls || (dmg > 1 ? 'gold' : ''));
     S.hit(run.shotCombo);
+    if (e.def.boss) updateBossBar();
     if (e.hp <= 0) kill(e);
   }
 
@@ -362,10 +614,19 @@
     if (e.dead) return;
     e.dead = true; e.deathT = 0; e.vx = e.vy = 0;
     run.kills++;
-    run.score += 50;
+    run.score += e.def.boss ? 1000 : 50;
+    dropCoins(e.x, e.y - 6, e.def.boss ? G.COINS.boss : G.COINS.kill);
     addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 3);
     if (run.shotCombo > 0 && run.shotCombo % 5 === 0) addVfx('Hit Sparks/Critical Star', e.x, e.y - 8);
+    if (e.def.boss) {
+      addVfx('Explosions/Big Boom', e.x, e.y - 8);
+      addVfx('Pickups and UI/Star Burst', e.x, e.y - 14);
+      floater('두목 격파!', e.x, e.y - 30, 'boom');
+      shake(6); hitstop(0.15); S.boom();
+      updateBossBar();
+    }
     if (e.def.explode) explode(e.x, e.y, 30, 2);
+    updateHud();
   }
 
   function explode(x, y, rad, dmg) {
@@ -375,25 +636,56 @@
     hitstop(0.08);
     S.boom();
     floater('BOOM!', x, y - 16, 'boom');
+    blast(x, y, rad, dmg, 180);
+  }
+
+  // 범위 안의 적을 밀쳐 내고 데미지, 닭장도 부순다, 소는 밀려난다
+  function blast(x, y, rad, dmg, push) {
     for (const o of alive()) {
       const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy);
-      if (d > rad) continue;
-      const k = 180 / o.m;
+      if (d > rad + o.r) continue;
+      const k = push / o.m;
       o.vx += (d ? dx / d : 0) * k; o.vy += (d ? dy / d : -1) * k;
       damage(o, dmg);
     }
+    for (const c of cages()) if (Math.hypot(c.x - x, c.y - y) < rad + c.r) damageCage(c, dmg);
+    for (const c of cows()) {
+      const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy);
+      if (d < rad + c.r && d > 0) { c.vx += dx / d * push / c.m; c.vy += dy / d * push / c.m; }
+    }
+  }
+
+  // 땅울림 필살기: 멈추는 자리에 충격파
+  function quake(f) {
+    addVfx('Explosions/Shockwave', f.x, f.y);
+    addVfx('Smoke and Dust/Dust Cloud', f.x - 9, f.y + 2, { front: false });
+    addVfx('Smoke and Dust/Dust Cloud', f.x + 9, f.y + 2, { front: false });
+    shake(5);
+    hitstop(0.08);
+    S.heavy(); S.boom();
+    floater('쿵!', f.x, f.y - 18, 'boom');
+    blast(f.x, f.y, 30, 2, 220);
+  }
+
+  function strike(t) {
+    addVfx('Lightning/Bolt Strike', t.x, t.y - 14);
+    addVfx('Lightning/Thunder Impact', t.x, t.y - 3);
+    damage(t, 1);
   }
 
   function drown(e) {
     e.dead = true; e.drowned = true; e.deathT = 0; e.vx = e.vy = 0;
     run.kills++; run.drowned++;
     run.shotCombo++;
+    dropCoins(e.x, e.y - 6, e.def.boss ? G.COINS.boss : G.COINS.kill);
     run.score += 100 + 10 * run.shotCombo;
+    if (run.phase === 'roll') chargeGauge();
     bumpShot();
     addVfx('Magic/Water Splash', e.x, e.y - 3);
     floater('풍덩!', e.x, e.y - 12, 'gold');
     S.wind();
     if (e.def.explode) explode(e.x, e.y, 30, 2);
+    updateHud();
   }
 
   function triggerCrop(c) {
@@ -401,7 +693,7 @@
     const f = run.farmer;
     run.crops.splice(run.crops.indexOf(c), 1);
     addVfx('Pickups and UI/Star Burst', c.x, c.y - 4);
-    floater(`${def.name}! ${def.label}`, c.x, c.y - 12, 'good');
+    floater(def.label, c.x, c.y - 12, 'good');
     run.score += 30;
     S.harvest();
     switch (def.power) {
@@ -412,11 +704,7 @@
       case 'thunder': {
         addVfx('Lightning/Chain Lightning', c.x, c.y - 4);
         const targets = alive().sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)).slice(0, 3);
-        for (const t of targets) {
-          addVfx('Lightning/Bolt Strike', t.x, t.y - 14);
-          addVfx('Lightning/Thunder Impact', t.x, t.y - 3);
-          damage(t, 1);
-        }
+        for (const t of targets) strike(t);
         S.zap();
         shake(2);
         break;
@@ -448,25 +736,39 @@
     const SUB = 4, h = dt / SUB;
     const f = run.farmer;
     for (let s = 0; s < SUB; s++) {
-      const es = alive();
+      const es = alive(), cs = cows(), sh = sheeps(), cg = cages();
       integrate(f, h);
       for (const e of es) integrate(e, h);
-      for (const e of es) collide(f, e, C.E_ENEMY, (imp, mx, my) => onFarmerHit(e, imp, mx, my));
+      for (const c of cs) integrate(c, h);
+      for (const e of es) {
+        if (f.skill === 'pierce') pierceHit(f, e);
+        else collide(f, e, C.E_ENEMY, (imp, mx, my) => onFarmerHit(e, imp, mx, my));
+      }
       for (let i = 0; i < es.length; i++)
         for (let j = i + 1; j < es.length; j++)
           collide(es[i], es[j], C.E_ENEMY_ENEMY, (imp, mx, my) => onClash(es[i], es[j], imp, mx, my));
-      for (const r of run.rocks) { collideStatic(f, r); for (const e of es) collideStatic(e, r); }
+      for (let i = 0; i < cs.length; i++) {
+        const c = cs[i];
+        collide(f, c, 0.7, noop);
+        for (const e of es) collide(c, e, 0.8, (imp, mx, my) => onCowHit(c, e, imp, mx, my));
+        for (let j = i + 1; j < cs.length; j++) collide(c, cs[j], 0.8, noop);
+      }
+      // 움직이지 않는 것들: 바위, 양(범퍼), 닭장
+      for (const m of [f, ...es, ...cs]) {
+        for (const r of run.rocks) collideStatic(m, r, C.E_WALL);
+        for (const a of sh) collideStatic(m, a, C.E_SHEEP, imp => onSheepHit(a, m, imp));
+        for (const a of cg) collideStatic(m, a, C.E_WALL, imp => onCageHit(a, m, imp));
+      }
 
       // 연못: 적은 빠지면 즉사, 농부는 크게 느려짐
-      for (const e of es) if (!e.dead && speedOf(e) > 4 && inPond(e)) drown(e);
+      for (const e of es) if (!e.dead && !e.def.noDrown && speedOf(e) > 4 && inPond(e)) drown(e);
       const p = inPond(f);
       if (p && !f.inPond) addVfx('Magic/Water Splash', f.x, f.y - 2);
       f.inPond = !!p;
 
-      // 다 자란 작물 밟기
-      for (const c of run.crops.slice()) {
+      // 작물: 다 자란 걸 밟으면 발동
+      for (const c of run.crops.slice())
         if (c.stage >= 5 && Math.hypot(c.x - f.x, c.y - f.y) < 8) triggerCrop(c);
-      }
     }
 
     // 탄막
@@ -481,6 +783,7 @@
           break;
         }
       }
+      if (!pr.dead) for (const c of cages()) if (Math.hypot(c.x - pr.x, c.y - pr.y) < c.r + 3) { damageCage(c, 1); pr.dead = true; break; }
       if (!pr.dead && (pr.x < C.L || pr.x > C.R || pr.y < C.T || pr.y > C.STEAL_Y || pr.t > 1.4)) {
         pr.dead = true;
         addVfx('Explosions/Small Pop', pr.x, pr.y, { alpha: 0.8 });
@@ -488,22 +791,30 @@
     }
     run.projectiles = run.projectiles.filter(p => !p.dead);
 
-    // 꼬리 이펙트
+    // 꼬리 이펙트 (+ 꾸미기로 고른 구르기 효과)
     const sp = speedOf(f);
-    run.trailT -= dt; run.dustT -= dt; run.wallSndT -= dt;
+    run.trailT -= dt; run.dustT -= dt; run.wallSndT -= dt; run.lookT = (run.lookT || 0) - dt;
+    if (f.trail && sp > 50 && run.lookT <= 0) {
+      run.lookT = 0.07;
+      addVfx(f.trail, f.x + (Math.random() - 0.5) * 4, f.y - 3 + (Math.random() - 0.5) * 4, { front: false, alpha: 0.95, fps: 32 });
+    }
     if (f.fire && sp > 40 && run.trailT <= 0) { run.trailT = 0.04; addVfx('Fire/Fire Puff', f.x, f.y - 2, { front: false, alpha: 0.85 }); }
+    if (f.skill === 'pierce' && sp > 40 && run.trailT <= 0) { run.trailT = 0.05; addVfx('Magic/Wind Gust', f.x, f.y - 2, { front: false, alpha: 0.6, fps: 30 }); }
     if (sp > 120 && run.dustT <= 0) {
       run.dustT = run.ground === 'mud' ? 0.07 : 0.12;
       addVfx(run.ground === 'mud' ? 'Smoke and Dust/Dirt Kick' : 'Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false, alpha: 0.45 });
     }
     if (Math.abs(f.vx) > 5) f.facing = Math.sign(f.vx);
+    for (const c of cows()) if (Math.abs(c.vx) > 8) c.facing = Math.sign(c.vx);
   }
 
   // ---------------------------------------------------------------- 턴 흐름
   function endShot() {
     const f = run.farmer;
-    f.vx = f.vy = 0; f.fire = false;
-    for (const e of run.enemies) e.vx = e.vy = 0;
+    if (!f.quakeDone) { f.quakeDone = true; quake(f); run.stillT = 0; return; }   // 충격파로 날아간 적이 멈출 때까지 더 본다
+    for (const b of [run.farmer, ...run.enemies, ...run.animals]) b.vx = b.vy = 0;
+    f.fire = false;
+    f.skill = null;
     run.projectiles = [];
     run.bestShot = Math.max(run.bestShot, run.shotCombo);
     if (run.shotCombo >= 6) {
@@ -514,7 +825,19 @@
     }
     setTimeout(() => ui.shot.classList.remove('show'), 700);
 
-    if (alive().length === 0) { waveClear(); return; }
+    // 목표 달성?
+    if (run.goal === 'rescue' && run.cagesTotal > 0 && run.cagesBroken >= run.cagesTotal) { stageClear(); return; }
+    if (run.goal === 'boss' && run.boss && run.boss.dead) { stageClear(); return; }
+    const clearGoal = run.goal === 'clear' || run.goal === 'endless' || run.goal === 'boss';
+    if (clearGoal && alive().length === 0) { waveClear(); return; }
+
+    if (run.extraShot) {   // 한 번 더 필살기: 적이 내려오지 않고 한 번 더
+      run.extraShot = false;
+      run.phase = 'aim';
+      floater('한 번 더!', f.x, f.y - 16, 'gold');
+      updateDock();
+      return;
+    }
     run.phase = 'advance';
     run.advT = 0;
     for (const e of alive()) {
@@ -528,29 +851,101 @@
     const one = run.shotsThisWave <= 1;
     const bonus = 100 * run.wave + (one ? 300 : 0);
     run.score += bonus;
-    banner(`웨이브 ${run.wave} 클리어!`, '#9be15d', `${one ? '한 방 클리어! ' : ''}+${bonus}`);
+    run.extraShot = false;
+    const last = run.stage && run.wave >= run.stage.waves.length;
+    if (!last) banner(run.stage ? '좋아요!' : `웨이브 ${run.wave} 클리어!`, '#9be15d', `${one ? '한 방 클리어! ' : ''}+${bonus}`);
     addVfx('Pickups and UI/Level Up', run.farmer.x, run.farmer.y - 10);
     S.fever();
-    if (run.wave % 3 === 0 && run.hp < C.MAX_HP) {
-      run.hp++;
-      floater('하트 회복 ♥', run.farmer.x, run.farmer.y - 22, 'good');
-    }
+    if (!run.stage && run.wave % 3 === 0) reviveLife();
     run.phase = 'clear';
-    run.clearT = 1.4;
+    run.clearT = last ? 0.4 : 1.4;
+  }
+
+  function afterWaveClear() {
+    if (run.stage && run.wave >= run.stage.waves.length) stageClear();
+    else nextWave();
+  }
+
+  function stageClear() {
+    if (run.phase === 'won') return;
+    const st = run.stage;
+    run.phase = 'won';
+    run.clearT = 2.0;
+    aim = null;
+    run.hand = null;
+    for (const e of alive()) { e.dead = true; e.fled = true; e.deathT = 0; addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 3); }
+    for (const b of [run.farmer, ...run.animals]) b.vx = b.vy = 0;
+    const stars = [true, run.livesLost === 0, st.goal === 'survive' ? run.kills >= st.kills : run.shots <= st.par];
+    const n = stars.filter(Boolean).length;
+    run.score += 500 + livesLeft() * 200;
+    const rec = G.Save.record(run.stageIdx, n);
+    const coins = { kill: run.coins, clear: G.COINS.clear, star: rec.newStars * G.COINS.newStar, newStars: rec.newStars };
+    coins.total = coins.kill + coins.clear + coins.star;
+    G.Save.addCoins(coins.total);
+    const surv = st.goal === 'survive';
+    run.result = { win: true, stage: run.stageIdx, stars, n, skills: rec.skills, coins, score: run.score,
+                   kept: livesLeft(), lives: C.LIFE_XS.length,
+                   third: surv ? { kind: 'kills', got: run.kills, need: st.kills } : { kind: 'shots', got: run.shots, need: st.par } };
+    banner('클리어!', '#9be15d', '');
+    addVfx('Pickups and UI/Level Up', run.farmer.x, run.farmer.y - 10);
+    S.fever();
+    ui.boss.classList.add('hidden');
+    updateHud(true);
+  }
+
+  function steal(e) {
+    e.dead = true; e.stolen = true;
+    let n = e.def.boss ? 3 : 1;
+    while (n-- > 0) {
+      const l = run.lives.filter(o => o.alive).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x))[0];
+      if (!l) break;
+      l.alive = false; l.stolenT = 0;
+      run.livesLost++;
+      addVfx('Smoke and Dust/Smoke Puff', l.x, l.y - 4);
+    }
+    addVfx('Hit Sparks/Punch Impact', e.x, e.y - 6);
+    floater('서리 성공~', e.x, e.y - 14, 'miss');
+    flashRed(); shake(4); S.hurt();
+  }
+
+  function reviveLife() {
+    const l = run.lives.find(o => !o.alive);
+    if (!l) return;
+    l.alive = true; l.t = 0; l.stolenT = null;
+    addVfx('Pickups and UI/Level Up', l.x, l.y - 8);
+    floater('호박 되찾기!', l.x, l.y - 14, 'good');
+  }
+
+  // 두목: 양옆에 부하 둘
+  function summon(b) {
+    for (const dx of [-24, 24]) {
+      const x = Math.max(C.L + 8, Math.min(C.R - 8, b.x + dx));
+      run.enemies.push(makeEnemy({ type: 'goblin', x, y: b.y + 2 }));
+      addVfx('Smoke and Dust/Smoke Puff', x, b.y);
+    }
+    floater('얘들아!', b.x, b.y - 34, 'boom');
+    S.newEnemy();
+  }
+
+  // 위에서 새로 나오는 줄 (버티기·구출)
+  function spawnRow(spec) {
+    if (!spec) return;
+    const types = [];
+    for (const [t, n] of Object.entries(spec)) for (let i = 0; i < n; i++) types.push(t);
+    for (let i = types.length - 1; i > 0; i--) { const j = run.rng.int(0, i); [types[i], types[j]] = [types[j], types[i]]; }
+    const n = types.length;
+    for (let i = 0; i < n; i++) {
+      const x = C.L + 16 + (C.R - C.L - 32) * (n === 1 ? 0.5 : i / (n - 1)) + run.rng.range(-5, 5);
+      const y = C.T + 12 + run.rng.range(0, 10);
+      run.enemies.push(makeEnemy({ type: types[i], x, y }));
+      addVfx('Smoke and Dust/Smoke Puff', x, y - 2);
+    }
+    S.newEnemy();
   }
 
   function afterAdvance() {
-    const f = run.farmer;
-    for (const e of alive()) {
-      if (e.y >= C.STEAL_Y) {
-        e.dead = true; e.stolen = true;
-        run.hp = Math.max(0, run.hp - 1);
-        addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 3);
-        addVfx('Hit Sparks/Punch Impact', e.x, e.y - 6);
-        floater('작물 도둑!', e.x, e.y - 14, 'miss');
-        flashRed(); shake(4); S.hurt();
-      }
-    }
+    run.turn++;
+    for (const e of alive()) if (e.y >= C.STEAL_Y) steal(e);
     // 작물 성장 (+ 가끔 새로 심기)
     for (const c of run.crops) {
       if (c.stage < 5) {
@@ -561,29 +956,39 @@
     if (run.crops.length < 8 && run.rng.chance(0.45)) {
       for (let t = 0; t < 20; t++) {
         const x = run.rng.range(C.L + 10, C.R - 10), y = run.rng.range(60, 205);
-        const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), f]
+        const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), run.farmer, ...run.animals]
           .every(o => Math.hypot(o.x - x, o.y - y) > (o.r || 6) + 10);
         if (ok) { run.crops.push({ x, y, type: run.rng.pick(Object.keys(G.CROPS)), stage: 0 }); break; }
       }
     }
+    if (run.boss && !run.boss.dead && run.turn % C.BOSS_SUMMON_EVERY === 0) summon(run.boss);
+    if (run.goal === 'survive' && run.turn < run.stage.turns && run.turn % run.stage.spawnEvery === 0) spawnRow(run.stage.spawn);
     resolveOverlaps();
-    if (run.hp <= 0) {
+    updateHud(true);
+
+    if (livesLeft() <= 0) {
       run.phase = 'dying';
       run.dyingT = 1.6;
-      f.anim = 'death'; f.animT = 0;
+      run.farmer.animT = 0;
       return;
     }
-    if (alive().length === 0) {   // 남은 적이 전부 넘어가 버린 경우: 보너스 없이 다음 웨이브
-      banner(`웨이브 ${run.wave} 종료`, '#ffb0a0', '작물을 뺏겼지만 버텼다');
-      run.phase = 'clear';
-      run.clearT = 1.4;
-      return;
+    if (run.goal === 'survive' && run.turn >= run.stage.turns) { stageClear(); return; }
+    if (alive().length === 0) {
+      if (run.goal === 'survive' || run.goal === 'rescue') spawnRow(run.stage.spawn);
+      else {   // 남은 적이 전부 넘어가 버린 경우: 보너스 없이 다음으로
+        banner('놓쳤다…', '#ffb0a0', '');
+        run.phase = 'clear';
+        run.clearT = 1.4;
+        return;
+      }
     }
     run.phase = 'aim';
+    onTurnStart();
   }
 
   function resolveOverlaps() {
-    const bodies = [run.farmer, ...alive()];
+    const bodies = [run.farmer, ...alive(), ...cows()];
+    const statics = [...run.rocks, ...sheeps(), ...cages()];
     for (let it = 0; it < 6; it++) {
       for (let i = 0; i < bodies.length; i++)
         for (let j = i + 1; j < bodies.length; j++) {
@@ -595,22 +1000,38 @@
             b.x += dx / d * push; b.y += dy / d * push;
           }
         }
-      for (const b of bodies) for (const r of run.rocks) {
+      for (const b of bodies) for (const r of statics) {
         const dx = b.x - r.x, dy = b.y - r.y, d = Math.hypot(dx, dy) || 0.01;
         if (d < b.r + r.r) { b.x = r.x + dx / d * (b.r + r.r); b.y = r.y + dy / d * (b.r + r.r); }
       }
       for (const b of bodies) {
         b.x = Math.max(C.L + b.r, Math.min(C.R - b.r, b.x));
-        b.y = Math.max(C.T + b.r, Math.min((b === run.farmer ? C.B : C.STEAL_Y) - b.r, b.y));
+        b.y = Math.max(C.T + b.r, Math.min((b.kind === 'farmer' ? C.B : C.STEAL_Y) - b.r, b.y));
       }
     }
   }
 
+  function fail() {
+    const coins = { kill: run.coins, clear: 0, star: 0, newStars: 0, total: run.coins };
+    G.Save.addCoins(coins.total);
+    run.result = { win: false, stage: run.stageIdx, score: run.score, coins };
+    showResult();
+  }
+
+  function showResult() {
+    state = 'result';
+    run.hand = null;
+    ui.hud.classList.add('hidden');
+    ui.dock.classList.add('hidden');
+    ui.mute.classList.remove('hidden');
+    G.Screens.result(run.result);
+  }
+
   // ---------------------------------------------------------------- 업데이트
   function update(dt) {
+    updateCoins(dt);
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
-    const f = run.farmer;
-    f.animT += dt;
+    run.farmer.animT += dt;
     for (const v of run.vfx) v.t += dt;
     run.vfx = run.vfx.filter(v => v.t * v.fps < v.n * (v.loop || 1));
     run.shake = Math.max(0, run.shake - dt * 20);
@@ -618,15 +1039,28 @@
       e.animT += dt;
       e.hitCD = Math.max(0, e.hitCD - dt);
       e.hurtT = Math.max(0, e.hurtT - dt);
+      if (e.alertT > 0) e.alertT -= dt;
       if (e.dead) e.deathT += dt;
     }
-    run.enemies = run.enemies.filter(e => !(e.dead && (e.deathT > 0.9 || e.drowned || e.stolen)));
+    run.enemies = run.enemies.filter(e => !(e.dead && (e.deathT > 0.9 || e.drowned || e.stolen || (e.fled && e.deathT > 0.1))));
+    for (const a of run.animals) {
+      a.animT += dt;
+      a.hitT = Math.max(0, a.hitT - dt);
+      a.hitCD = Math.max(0, a.hitCD - dt);
+      a.mooT -= dt;
+    }
+    for (const c of run.chickens) { c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vy *= 0.96; }
+    run.chickens = run.chickens.filter(c => c.x > -20 && c.x < C.W + 20);
+    for (const l of run.lives) { l.t += dt; if (l.stolenT != null) l.stolenT += dt; }
 
     switch (run.phase) {
       case 'roll': {
         run.rollT += dt;
         physics(dt);
-        const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) || run.projectiles.length > 0;
+        const f = run.farmer;
+        if (!f.quakeDone && run.rollT > 0.15 && speedOf(f) < 45) { f.quakeDone = true; quake(f); }
+        const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) ||
+          cows().some(c => speedOf(c) > C.STOP_SPEED) || run.projectiles.length > 0;
         run.stillT = moving ? 0 : run.stillT + dt;
         if (run.stillT > 0.2 || run.rollT > C.MAX_ROLL_TIME) endShot();
         break;
@@ -641,35 +1075,43 @@
       }
       case 'clear':
         run.clearT -= dt;
-        if (run.clearT <= 0 && !run.enemies.some(e => e.dead && e.deathT < 0.9)) nextWave();
+        if (run.clearT <= 0 && !run.enemies.some(e => e.dead && e.deathT < 0.9)) afterWaveClear();
+        break;
+      case 'won':
+        run.clearT -= dt;
+        if (run.clearT <= 0) showResult();
         break;
       case 'dying':
         run.dyingT -= dt;
-        if (run.dyingT <= 0) gameOver();
+        if (run.dyingT <= 0) { if (run.stage) fail(); else gameOver(); }
         break;
+    }
+
+    // 필살기: 게이지가 처음 다 찼을 때 손이 아래 패널을 톡톡 친다 (글 없음)
+    if (run.phase === 'aim' && !run.tutSkill && !G.Save.tut('skill') && run.farmer.gauge >= 100) {
+      run.tutSkill = true;
+      run.hand = { mode: 'tap', el: ui.dockBtn };
     }
   }
 
   // ---------------------------------------------------------------- 렌더링
-  function drawChar(im, frame, x, y, flip, alpha) {
-    const sx = frame * A.CHAR_FW;
-    x = Math.round(x); y = Math.round(y);
+  function drawChar(im, frame, x, y, flip, alpha, scale) {
+    const sc = scale || 1;
     if (alpha != null) ctx.globalAlpha = alpha;
-    if (flip) {
-      ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1);
-      ctx.drawImage(im, sx, 0, A.CHAR_FW, A.CHAR_FH, -A.CHAR_AX, y - A.CHAR_AY, A.CHAR_FW, A.CHAR_FH);
-      ctx.restore();
-    } else {
-      ctx.drawImage(im, sx, 0, A.CHAR_FW, A.CHAR_FH, x - A.CHAR_AX, y - A.CHAR_AY, A.CHAR_FW, A.CHAR_FH);
-    }
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(flip ? -sc : sc, sc);
+    ctx.drawImage(im, frame * A.CHAR_FW, 0, A.CHAR_FW, A.CHAR_FH, -A.CHAR_AX, -A.CHAR_AY, A.CHAR_FW, A.CHAR_FH);
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
-  function drawStrip(im, fw, fh, frame, x, y, rot) {
-    if (rot) {
+  function drawStrip(im, fw, fh, frame, x, y, rot, flip) {
+    if (rot || flip) {
       ctx.save();
       ctx.translate(Math.round(x + fw / 2), Math.round(y + fh / 2));
-      ctx.rotate(rot);
+      if (rot) ctx.rotate(rot);
+      if (flip) ctx.scale(-1, 1);
       ctx.drawImage(im, frame * fw, 0, fw, fh, -fw / 2, -fh / 2, fw, fh);
       ctx.restore();
     } else {
@@ -691,6 +1133,27 @@
     }
   }
 
+  // 목숨 호박 3개
+  function drawLives() {
+    const im = A.img['crop.pumpkin.5'];
+    for (const l of run.lives) {
+      ctx.drawImage(A.img.soil, Math.round(l.x - 8), Math.round(l.y - 4));
+      if (l.alive) {
+        const pop = l.t < 0.3 ? 0.4 + 0.6 * (l.t / 0.3) : 1;
+        const bob = Math.round(Math.sin(time * 2 + l.x) * 0.5);
+        ctx.save();
+        ctx.translate(Math.round(l.x), Math.round(l.y + 5 + bob));
+        ctx.scale(pop, pop);
+        ctx.drawImage(im, -Math.round(im.width / 2), -im.height);
+        ctx.restore();
+      } else if (l.stolenT != null && l.stolenT < 0.7) {
+        ctx.globalAlpha = 1 - l.stolenT / 0.7;
+        ctx.drawImage(im, Math.round(l.x - im.width / 2), Math.round(l.y + 5 - im.height - l.stolenT * 30));
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
   function enemyFrame(e) {
     let anim, fps, loop = true;
     if (e.dead) { anim = 'death'; fps = 16; loop = false; }
@@ -705,23 +1168,41 @@
   }
 
   function drawEnemy(e) {
-    if (e.drowned || e.stolen) return;
+    if (e.drowned || e.stolen || e.fled) return;
     const [im, f] = enemyFrame(e);
+    const sc = e.def.scale || 1;
     if (run.phase === 'roll' && Math.abs(e.vx) > 20) e.facing = Math.sign(e.vx);
     if (!e.dead) {
       ctx.fillStyle = 'rgba(40,25,10,0.28)';
-      ctx.fillRect(Math.round(e.x) - 5, Math.round(e.y + 5), 10, 2);
+      ctx.fillRect(Math.round(e.x) - 5 * sc, Math.round(e.y + 5 * sc), 10 * sc, 2);
     }
-    drawChar(im, f, e.x, e.y + 6, e.facing < 0, e.dead ? Math.max(0, 1 - e.deathT / 0.9) : null);
+    drawChar(im, f, e.x, e.y + 6 * sc, e.facing < 0, e.dead ? Math.max(0, 1 - e.deathT / 0.9) : null, sc);
     if (e.dead) return;
-    const headY = Math.round(e.y - 13);
-    const n = e.maxHp;
-    for (let i = 0; i < n; i++) {
-      const px = Math.round(e.x - n * 1.5 + i * 3);
-      ctx.fillStyle = '#2a1d12';
-      ctx.fillRect(px, headY - 3, 3, 3);
-      ctx.fillStyle = i < e.hp ? (e.def.sheet === 'skeleton' ? '#ffffff' : '#ff5a5a') : '#5a4a3a';
-      ctx.fillRect(px + 1, headY - 2, 1, 1);
+    const headY = Math.round(e.y - 13 * sc);
+    if (e.def.boss) {
+      // 방패 (앞쪽)
+      const sx = Math.round(e.x), sy = Math.round(e.y + 1);
+      ctx.fillStyle = '#2a1d12'; ctx.fillRect(sx - 6, sy, 12, 10);
+      ctx.fillStyle = '#8a5a2b'; ctx.fillRect(sx - 5, sy + 1, 10, 8);
+      ctx.fillStyle = '#c9c9c9'; ctx.fillRect(sx - 5, sy + 1, 10, 1); ctx.fillRect(sx - 1, sy + 1, 2, 8);
+      ctx.fillStyle = '#6b4220'; ctx.fillRect(sx - 4, sy + 8, 8, 1);
+    } else {
+      const n = e.maxHp;
+      for (let i = 0; i < n; i++) {
+        const px = Math.round(e.x - n * 1.5 + i * 3);
+        ctx.fillStyle = '#2a1d12';
+        ctx.fillRect(px, headY - 3, 3, 3);
+        ctx.fillStyle = i < e.hp ? (e.def.sheet === 'skeleton' ? '#ffffff' : '#ff5a5a') : '#5a4a3a';
+        ctx.fillRect(px + 1, headY - 2, 1, 1);
+      }
+    }
+    if (e.alertT > 0 && !e.def.explode) {
+      // 처음 보는 적: 머리 위 "!" 가 통통 튄다
+      const ic = A.img['icon.alert'];
+      const bob = Math.round(-Math.abs(Math.sin(time * 5 + e.id)) * 3);
+      ctx.globalAlpha = Math.min(1, e.alertT / 0.4);
+      ctx.drawImage(ic, Math.round(e.x - ic.width / 2), headY - 5 - ic.height + bob);
+      ctx.globalAlpha = 1;
     }
     if (e.def.explode) {
       const ic = A.img['icon.alert'];
@@ -729,30 +1210,81 @@
     }
     // 다음 전진에서 방어선을 넘는 적: 발밑에 깜빡이는 빨간 화살표
     if (run.phase === 'aim' && e.y + C.STEP * e.def.steps >= C.STEAL_Y && Math.floor(time * 4) % 2 === 0) {
-      const ax = Math.round(e.x), ay = Math.round(e.y + 9);
+      const ax = Math.round(e.x), ay = Math.round(e.y + e.r + 3);
       ctx.fillStyle = '#ff3b30';
       ctx.fillRect(ax - 3, ay, 7, 1); ctx.fillRect(ax - 2, ay + 1, 5, 1); ctx.fillRect(ax - 1, ay + 2, 3, 1); ctx.fillRect(ax, ay + 3, 1, 1);
     }
   }
 
-  function drawFarmer() {
-    const f = run.farmer;
+  function drawFarmer(f) {
     let anim = 'idle', fps = 8, loop = true;
     const sp = speedOf(f);
-    if (run.phase === 'dying' || f.anim === 'death') { anim = 'death'; fps = 10; loop = false; }
+    if (run.phase === 'dying') { anim = 'death'; fps = 10; loop = false; }
     else if (run.phase === 'roll' && sp > 12) { anim = 'roll'; fps = 8 + sp / 18; }
-    const n = A.humanFrames(anim);
+    const n = f.sheets[anim].n;
     let fr = Math.floor(f.animT * fps);
     fr = loop ? fr % n : Math.min(fr, n - 1);
     ctx.fillStyle = 'rgba(40,25,10,0.3)';
     ctx.fillRect(Math.round(f.x) - 5, Math.round(f.y + 5), 10, 2);
-    for (const layer of ['base', f.hair, 'tools']) drawChar(A.img[`human.${layer}.${anim}`], fr, f.x, f.y + 6, f.facing < 0);
+    // 필살기 대기: 발밑에 빛
+    if (f.armed) {
+      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(time * 10);
+      pixelCircle(ctx, f.x, f.y + 5, 7, '#ffb23d');
+      ctx.globalAlpha = 1;
+    }
+    drawChar(f.sheets[anim].img, fr, f.x, f.y + 6, f.facing < 0);
     if (f.fire) {
       const v = A.vfx('Fire/Fire Puff');
       ctx.globalAlpha = 0.7;
       drawStrip(v.img, 32, 32, Math.floor(time * 20) % v.n, f.x - 16, f.y - 20);
       ctx.globalAlpha = 1;
     }
+  }
+
+  function drawCoins() {
+    const im = A.coin();
+    for (const c of run.coinFx) {
+      if (c.t < 0) continue;
+      const squash = c.fly ? 1 : Math.abs(Math.cos(c.t * 14));
+      const w = Math.max(2, Math.round(8 * squash));
+      ctx.drawImage(im, Math.round(c.x - w / 2), Math.round(c.y - 4), w, 8);
+    }
+  }
+
+  function drawAnimal(a) {
+    if (a.type === 'cage') {
+      if (a.broken) return;
+      const jig = a.hitT > 0 ? Math.round(Math.sin(a.hitT * 60)) : 0;
+      const ch = A.img['animal.chicken'];
+      drawStrip(ch, 32, 32, Math.floor(a.animT * 4) % 4, a.x - 16 + jig, a.y - 31, 0, a.facing < 0);
+      ctx.drawImage(A.img.crate, Math.round(a.x - 8 + jig), Math.round(a.y - 9));
+      for (let i = 0; i < a.maxHp; i++) {
+        const px = Math.round(a.x - a.maxHp * 1.5 + i * 3);
+        ctx.fillStyle = '#2a1d12'; ctx.fillRect(px, Math.round(a.y - 27), 3, 3);
+        ctx.fillStyle = i < a.hp ? '#ffe066' : '#5a4a3a'; ctx.fillRect(px + 1, Math.round(a.y - 26), 1, 1);
+      }
+      return;
+    }
+    const im = A.img[`animal.${a.type}`];
+    ctx.fillStyle = 'rgba(40,25,10,0.28)';
+    ctx.fillRect(Math.round(a.x) - 6, Math.round(a.y + 5), 12, 2);
+    const moving = speedOf(a) > 10;
+    const fr = Math.floor(a.animT * (moving ? 10 : 4)) % 4;
+    if (a.hitT > 0) {   // 양: 찌그러졌다 펴짐
+      const k = 1 - a.hitT / 0.3 * 0.3;
+      ctx.save();
+      ctx.translate(Math.round(a.x), Math.round(a.y + 6));
+      ctx.scale(a.facing < 0 ? -1 / k : 1 / k, k);
+      ctx.drawImage(im, fr * 32, 0, 32, 32, -16, -28, 32, 32);
+      ctx.restore();
+    } else {
+      drawStrip(im, 32, 32, fr, a.x - 16, a.y - 22, 0, a.facing < 0);
+    }
+  }
+
+  function drawChickens() {
+    const im = A.img['animal.chicken'];
+    for (const c of run.chickens) drawStrip(im, 32, 32, Math.floor(c.t * 12) % 4, c.x - 16, c.y - 22, 0, c.facing < 0);
   }
 
   function drawProjectiles() {
@@ -770,7 +1302,7 @@
     }
   }
 
-  // 조준선: 벽·바위에 튕기는 경로를 미리 보여줘서 각도 계산 부담을 줄인다
+  // 조준선: 벽·바위·양·닭장에 튕기는 경로를 미리 보여줘서 각도 계산 부담을 줄인다
   function drawAim() {
     const p = pullVec();
     if (!p || run.phase !== 'aim') return;
@@ -792,6 +1324,7 @@
     const r = f.r;
     let remain = 50 + p.power * 130, dist = 0, target = null;
     const es = alive();
+    const bumpers = [...run.rocks, ...sheeps(), ...cages(), ...cows()];
     while (remain > 0) {
       const st = 2;
       x += vx * st; y += vy * st; remain -= st; dist += st;
@@ -799,29 +1332,75 @@
       if (x + r > C.R) { x = C.R - r; vx = -vx; }
       if (y - r < C.T) { y = C.T + r; vy = -vy; }
       if (y + r > C.B) { y = C.B - r; vy = -vy; }
-      for (const rk of run.rocks) {
+      for (const rk of bumpers) {
         const dx = x - rk.x, dy = y - rk.y, d = Math.hypot(dx, dy);
         if (d < r + rk.r) { const nx = dx / d, ny = dy / d, vn = vx * nx + vy * ny; if (vn < 0) { vx -= 2 * vn * nx; vy -= 2 * vn * ny; } }
       }
-      target = es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r);
+      target = f.armed && f.skillKey === 'pierce' ? null : es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r);
       if (target) break;
       if (dist % 7 < st) {
         ctx.globalAlpha = Math.max(0.3, Math.min(1, remain / 50));
         ctx.fillStyle = 'rgba(30,20,10,0.55)';
         ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 2);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = f.armed ? '#ffb23d' : '#ffffff';
         ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
       }
     }
     ctx.globalAlpha = 1;
     if (target) {
       ctx.fillStyle = '#ffe066';
-      const tx = Math.round(target.x), ty = Math.round(target.y);
-      for (const [ox, oy] of [[-8, -8], [6, -8], [-8, 6], [6, 6]]) {
+      const tx = Math.round(target.x), ty = Math.round(target.y), o = target.r + 2;
+      for (const [ox, oy] of [[-o, -o], [o - 2, -o], [-o, o], [o - 2, o]]) {
         ctx.fillRect(tx + ox, ty + oy, 2, 1);
         ctx.fillRect(tx + ox + (ox < 0 ? 0 : 1), ty + oy + (oy < 0 ? 0 : -1), 1, 2);
       }
     }
+  }
+
+  // 튜토리얼: 손가락이 농부를 눌러 아래로 당겼다 놓는 동작 (0~2.2초 반복)
+  function handDrag() {
+    const t = time % 2.2;
+    const k = Math.min(1, Math.max(0, (t - 0.35) / 0.8));
+    return { t, pull: k * k * (3 - 2 * k) * 26, pressed: t > 0.25 && t < 1.35 };
+  }
+
+  function drawTutorialGhost() {
+    const h = run.hand;
+    if (!h || h.mode !== 'drag' || run.phase !== 'aim' || aim) return;
+    const f = run.farmer, g = handDrag();
+    if (!g.pressed) return;
+    ctx.strokeStyle = 'rgba(255,230,140,0.9)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(f.x) + 0.5, Math.round(f.y) + 0.5); ctx.lineTo(Math.round(f.x) + 0.5, Math.round(f.y + g.pull * 0.45) + 0.5); ctx.stroke();
+    for (let d = 8; d < 10 + g.pull * 3.5; d += 7) {
+      ctx.fillStyle = 'rgba(30,20,10,0.5)'; ctx.fillRect(Math.round(f.x) - 1, Math.round(f.y - d) + 1, 2, 2);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(f.x) - 1, Math.round(f.y - d), 2, 2);
+    }
+  }
+
+  function logicalOf(el) {
+    const r = el.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    return [(r.left + r.width / 2 - sr.left) / sr.width * C.W, (r.top + r.height * 0.35 - sr.top) / sr.height * C.H];
+  }
+
+  let handSrc = '';
+  function updateHand() {
+    const h = run && state === 'play' && !paused ? run.hand : null;
+    if (!h || (h.mode === 'drag' && (aim || run.phase !== 'aim'))) { ui.hand.classList.add('hidden'); return; }
+    let x, y, closed;
+    if (h.mode === 'drag') {
+      const g = handDrag();
+      x = run.farmer.x + 1; y = run.farmer.y + 1 + g.pull; closed = g.pressed;
+    } else {
+      [x, y] = logicalOf(h.el);
+      closed = Math.floor(time * 3) % 2 === 0;
+      y += closed ? 1 : 0;
+    }
+    const src = A.img[closed ? 'hand.closed' : 'hand.open'].src;
+    if (src !== handSrc) { ui.hand.src = src; handSrc = src; }
+    ui.hand.style.left = (x / C.W * 100) + '%';
+    ui.hand.style.top = (y / C.H * 100) + '%';
+    ui.hand.classList.remove('hidden');
   }
 
   function drawGroundOverlay() {
@@ -840,7 +1419,7 @@
     ctx.fillStyle = 'rgba(210,235,255,0.6)';
     for (let i = 0; i < 46; i++) {
       const x = Math.floor((i * 37.3 + time * 30) % C.W);
-      const y = Math.floor((i * 71.7 + time * (150 + (i % 5) * 12)) % C.H);
+      const y = Math.floor((i * 71.7 + time * (150 + (i % 5) * 12)) % C.PANEL_Y);
       ctx.fillRect(x, y, 1, 3);
     }
   }
@@ -854,21 +1433,27 @@
     if (run) {
       if (waveLayer) ctx.drawImage(waveLayer, 0, 0);
       drawGroundOverlay();
+      drawLives();
       drawCrops();
       drawVfx(false);
-      const list = [...run.enemies.map(e => ({ y: e.y, draw: () => drawEnemy(e) })), { y: run.farmer.y, draw: drawFarmer }];
+      const list = [
+        ...run.enemies.map(e => ({ y: e.y, draw: () => drawEnemy(e) })),
+        { y: run.farmer.y, draw: () => drawFarmer(run.farmer) },
+        ...run.animals.map(a => ({ y: a.y, draw: () => drawAnimal(a) })),
+      ];
       list.sort((a, b) => a.y - b.y).forEach(o => o.draw());
+      drawChickens();
       drawProjectiles();
       drawVfx(true);
+      drawTutorialGhost();
       drawAim();
       drawRain();
+      drawCoins();
       if (DEBUG) {
-        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, C.H - 9, C.W, 9);
+        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, C.PANEL_Y - 9, C.W, 9);
         ctx.fillStyle = '#fff'; ctx.font = '7px monospace';
-        ctx.fillText(`w${run.wave} ${run.formation ? run.formation.id : ''} ${run.ground} e${alive().length} ${run.phase}`, 2, C.H - 2);
+        ctx.fillText(`w${run.wave} t${run.turn} ${run.ground} e${alive().length} ${run.phase} s${run.shots}`, 2, C.PANEL_Y - 2);
       }
-    } else {
-      ctx.fillStyle = 'rgba(0,0,0,0)';
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -882,45 +1467,98 @@
     ui.shot.classList.add('bump');
   }
 
+  // 목표 진행: 글 대신 아이콘과 숫자. 전멸·두목 판은 적이 보이니 아무것도 안 띄운다.
+  function goalProgress() {
+    switch (run.goal) {
+      case 'rescue': return `<img src="${A.icon('chicken')}" alt="">${run.cagesBroken}/${run.cagesTotal}`;
+      case 'survive': return `<img src="${A.icon('timer')}" alt="">${Math.max(0, run.stage.turns - run.turn)}`;
+      default: return '';
+    }
+  }
+
   let lastHud = '';
   function updateHud(force) {
     if (!run) return;
-    const key = [run.hp, run.score, run.wave, run.ground, run.phase, run.shots < 3].join('|');
+    const key = [run.score, run.wave, run.turn, run.shots, run.kills, run.cagesBroken, alive().length, run.phase].join('|');
     if (key === lastHud && !force) return;
     lastHud = key;
-    ui.hearts.innerHTML = Array.from({ length: C.MAX_HP }, (_, i) => `<span class="${i < run.hp ? 'on' : 'off'}">♥</span>`).join('');
     ui.score.textContent = run.score.toLocaleString();
-    ui.waveN.textContent = `웨이브 ${run.wave}`;
-    const g = G.GROUNDS[run.ground];
-    ui.groundN.textContent = g.desc ? `${g.name} · ${g.desc}` : g.name;
-    ui.groundN.className = run.ground;
-    ui.aimHint.classList.toggle('show', run.phase === 'aim' && run.shots < 3);
+    if (run.stage) {
+      const st = run.stage, total = st.waves.length;
+      ui.stageN.textContent = stageLabel() + (total > 1 ? ` · ${run.wave}/${total}` : '');
+      ui.goalN.innerHTML = goalProgress();
+      // 별 하나가 걸린 숫자: 보통은 남은 발수(0 밑으로 가면 별이 꺼짐), 버티기는 쫓아낸 수
+      const surv = st.goal === 'survive', left = st.par - run.shots;
+      ui.starGoal.innerHTML = `<i>★</i>${surv ? `${run.kills}/${st.kills}` : left >= 0 ? left : ''}`;
+      ui.starGoal.classList.toggle('fail', !surv && left < 0);
+      ui.starGoal.classList.toggle('done', surv && run.kills >= st.kills);
+    } else {
+      ui.stageN.textContent = `웨이브 ${run.wave}`;
+      const g = G.GROUNDS[run.ground];
+      ui.goalN.textContent = g.desc ? `${g.name} · ${g.desc}` : g.name;
+      ui.starGoal.innerHTML = '';
+    }
   }
 
-  // ---------------------------------------------------------------- 메뉴
-  function fmtDaily(seed) { const s = String(seed); return `${parseInt(s.slice(4, 6), 10)}/${parseInt(s.slice(6, 8), 10)}`; }
-
-  function showTitle() {
-    state = 'title';
-    ui.mute.classList.remove('hidden');
-    ui.hud.classList.add('hidden');
-    ui.over.classList.add('hidden');
-    ui.menu.classList.remove('hidden');
-    const ds = G.todaySeed();
-    ui.daily.textContent = `오늘의 밭 · ${fmtDaily(ds)}`;
-    ui.bests.innerHTML = `최고 — 무한 <b>${getBest('endless').toLocaleString()}</b> · 오늘 <b>${getBest('daily', ds).toLocaleString()}</b>`
-      + (FORCED_SEED ? ` · 시드 <b>${FORCED_SEED}</b>` : '');
-    if (!fieldBg) fieldBg = buildField(ds);
+  function updateBossBar() {
+    const b = run.boss;
+    if (!b) { ui.boss.classList.add('hidden'); return; }
+    ui.bossFill.style.width = Math.max(0, b.hp) / b.maxHp * 100 + '%';
   }
 
-  function buildLegend() {
-    const rows = Object.values(DEFS).map(d => `<div><span class="chip" style="background:${chipColor(d)}"></span><b>${d.name}</b> <span class="tip">${d.tip}</span></div>`);
-    const crops = Object.values(G.CROPS).map(c => `${c.name} ${c.label}`).join(' · ');
-    ui.legend.innerHTML = rows.join('') + `<div class="tip" style="margin-top:0.3em">작물: ${crops}</div>`;
+  // 아래 패널: 내 농부 초상화 + 이름 + 필살기 게이지 / 이번 판에 번 코인
+  function buildDock() {
+    const f = run.farmer, sk = SK[f.skillKey];
+    ui.dockBtn.innerHTML = `<img class="pt" src="${A.portrait(f.look)}" alt=""><span class="col"><span class="nm">${f.name}</span>` +
+      `<span class="g"><i></i></span></span><span class="sk"><img src="${A.vfxIcon(sk.icon)}" alt=""><b>${sk.name}</b></span><span class="rd"></span>`;
+    ui.dockCoins.querySelector('img').src = A.coinIcon();
+    ui.dockCoinN.textContent = '0';
+    updateDock();
   }
 
+  function updateDock() {
+    if (!run) return;
+    const f = run.farmer, el = ui.dockBtn;
+    el.classList.toggle('ready', f.gauge >= 100);
+    el.classList.toggle('armed', f.armed);
+    const g = el.querySelector('.g i');
+    if (g) g.style.width = f.gauge + '%';
+    const rd = el.querySelector('.rd');
+    if (rd) rd.textContent = '발동!';
+  }
+
+  function onDock() {
+    if (state !== 'play' || !run || paused) return;
+    S.init();
+    const f = run.farmer;
+    if (run.phase === 'aim' && f.gauge >= 100) {
+      f.armed = !f.armed;
+      if (f.armed) {
+        S.milestone();
+        addVfx('Magic/Buff Up', f.x, f.y - 6);
+        if (run.tutSkill) { G.Save.setTut('skill'); run.hand = null; }
+      } else S.whiff();
+      updateDock();
+      return;
+    }
+    // 아직 안 찼으면 패널만 살짝 흔들린다
+    S.whiff();
+    ui.dockBtn.classList.remove('nope');
+    void ui.dockBtn.offsetWidth;
+    ui.dockBtn.classList.add('nope');
+  }
+  ui.dockBtn.addEventListener('click', onDock);
+
+  // 코인이 날아갈 자리 (논리 좌표)
+  function coinTarget() {
+    const r = ui.dockCoins.querySelector('img').getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    if (!sr.width) return [C.W - 14, C.H - 12];
+    return [(r.left + r.width / 2 - sr.left) / sr.width * C.W, (r.top + r.height / 2 - sr.top) / sr.height * C.H];
+  }
+
+  // ---------------------------------------------------------------- 무한 모드 종료·메뉴
   function gameOver() {
-    state = 'over';
+    state = 'result';
     const best = getBest(run.mode, run.seed);
     const isNew = run.score > best;
     if (isNew) localStorage.setItem(bestKey(run.mode, run.seed), String(run.score));
@@ -930,17 +1568,38 @@
       ['도달 웨이브', run.wave],
       ['처치', `${run.kills} (풍덩 ${run.drowned})`],
       ['최고 한 방', `${run.bestShot} HIT`],
-      ['발사 횟수', run.shots],
-      ['시드', `${run.seed}${run.mode === 'daily' ? ' (오늘의 밭)' : ''}`],
     ].map(([k, v]) => `<div>${k}</div><div class="v">${v}</div>`).join('');
+    G.Save.addCoins(run.coins);
+    ui.hud.classList.add('hidden');
+    ui.dock.classList.add('hidden');
     ui.over.classList.remove('hidden');
     ui.mute.classList.remove('hidden');
     S.gameover();
   }
 
-  function retry() {
+  function startEndless(mode) {
+    startRun({ mode, seed: mode === 'daily' ? G.todaySeed() : (FORCED_SEED || G.randomSeed()) });
+  }
+
+  function retryEndless() {
     if (!run) return;
-    startRun(run.mode, run.mode === 'daily' ? run.seed : (FORCED_SEED || G.randomSeed()));
+    startRun({ mode: run.mode, seed: run.mode === 'daily' ? run.seed : (FORCED_SEED || G.randomSeed()) });
+  }
+
+  function toMenu() {
+    state = 'menu';
+    paused = false;
+    run = null;
+    aim = null;
+    waveLayer = null;
+    fieldBg = buildField(G.todaySeed());
+    ui.hand.classList.add('hidden');
+    ui.hud.classList.add('hidden');
+    ui.dock.classList.add('hidden');
+    ui.over.classList.add('hidden');
+    ui.pause.classList.add('hidden');
+    ui.boss.classList.add('hidden');
+    ui.mute.classList.remove('hidden');
   }
 
   function setPaused(v) {
@@ -959,7 +1618,7 @@
   }
 
   stage.addEventListener('pointerdown', e => {
-    if (e.target.closest('button, a')) return;
+    if (e.target.closest('button, a, input, .panel')) return;
     S.init();
     if (state !== 'play') return;
     if (paused) { setPaused(false); return; }
@@ -978,21 +1637,21 @@
   stage.addEventListener('contextmenu', e => e.preventDefault());
 
   addEventListener('keydown', e => {
-    if (e.repeat) return;
+    if (e.repeat || e.target.closest && e.target.closest('input')) return;
     const k = e.key;
     if (k === 'm' || k === 'M') { S.setMuted(!S.isMuted()); refreshMute(); return; }
     if (state === 'play') {
       if (paused) { setPaused(false); return; }
       if (k === 'Escape' || k === 'p' || k === 'P') setPaused(true);
-    } else if (state === 'over' && (k === ' ' || k === 'Enter')) { e.preventDefault(); retry(); }
-    else if (state === 'title' && (k === ' ' || k === 'Enter')) { e.preventDefault(); startRun('endless', FORCED_SEED || G.randomSeed()); }
+      return;
+    }
+    if (state === 'result' && !run.stage && (k === ' ' || k === 'Enter')) { e.preventDefault(); retryEndless(); return; }
+    if (G.Screens.onKey(k)) e.preventDefault();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
-  $('btnEndless').addEventListener('click', () => startRun('endless', FORCED_SEED || G.randomSeed()));
-  $('btnDaily').addEventListener('click', () => startRun('daily', G.todaySeed()));
-  $('btnRetry').addEventListener('click', retry);
-  $('btnTitle').addEventListener('click', showTitle);
+  $('btnRetry').addEventListener('click', retryEndless);
+  $('btnTitle').addEventListener('click', () => G.Screens.title());
   ui.mute.addEventListener('click', () => { S.init(); S.setMuted(!S.isMuted()); refreshMute(); });
 
   // ---------------------------------------------------------------- 메인 루프
@@ -1004,19 +1663,27 @@
     if (state === 'play' && !paused) update(dt);
     render();
     if (state === 'play') updateHud();
+    updateHand();
     requestAnimationFrame(frame);
   }
 
-  A.load(p => { ui.loadText.textContent = `에셋 불러오는 중… ${Math.round(p * 100)}%`; })
-    .then(() => { ui.loading.classList.add('hidden'); buildLegend(); refreshMute(); showTitle(); })
+  // 이미지가 캐시에서 먼저 다 뜨면 screens.js 가 실행되기 전에 끝날 수 있어서, 스크립트가 다 돈 뒤에 시작한다
+  const boot = () => A.load(p => { ui.loadText.textContent = `에셋 불러오는 중… ${Math.round(p * 100)}%`; })
+    .then(() => { ui.loading.classList.add('hidden'); refreshMute(); toMenu(); G.Screens.title(); })
     .catch(err => { ui.loadText.textContent = err.message + ' — 로컬 서버로 열었는지 확인해 주세요.'; console.error(err); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
   requestAnimationFrame(frame);
 
-  // 테스트·디버그용 핸들
   G.game = {
-    get run() { return run; }, get state() { return state; }, startRun, alive,
+    get run() { return run; }, get state() { return state; },
+    startStage(i, skill) { startRun({ mode: 'stage', stage: i, skill }); },
+    startEndless, toMenu, best: getBest, bestKey,
+    // 테스트·디버그용 핸들
+    alive,
     shoot(dx, dy, power) { if (state === 'play' && run.phase === 'aim') launchWith(dx, dy, power); },
-    jumpToWave(n) { if (state === 'play') { run.wave = n - 1; nextWave(); } },
+    arm() { if (run && run.phase === 'aim') { run.farmer.gauge = 100; onDock(); } },
+    jumpToWave(n) { if (state === 'play' && !run.stage) { run.wave = n - 1; nextWave(); } },
     step(dt, n) {
       for (let i = 0; i < (n || 1); i++) { time += dt; if (state === 'play' && !paused) update(dt); }
       render();

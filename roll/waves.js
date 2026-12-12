@@ -1,23 +1,25 @@
 // 웨이브 생성기 — 이 게임의 "코드로 만드는 변수".
 //
 // 맵은 울타리 친 텃밭 한 장으로 고정이고, 웨이브마다 아래 요소를 조합해 새 판을 만든다.
-//  - 적 진형: 가로줄 / V자 / 뭉치 / 흩어짐 / 세로줄 / 원형
-//  - 적 구성: 웨이브가 오를수록 새 적이 풀리고 수가 늘어남
+//  - 적 진형: 가로줄 / V자 / 뭉치 / 흩어짐 / 세로줄 / 원형 / 두목
+//  - 적 구성: 무한 모드는 웨이브가 오를수록 새 적이 풀리고 수가 늘어남. 스테이지는 stages.js가 정함
 //  - 지형: 바위(범퍼), 연못(적을 빠뜨리면 즉사), 작물 칸(다 자라면 능력 발동)
+//  - 동물: 양(핀볼 범퍼), 소(밀려다니는 몸), 닭장(부수면 구출)
 //  - 지면: 보통 / 비 온 뒤(미끄러움) / 진흙(안 굴러감) — 색과 비 효과로 미리 보여준다
-// 웨이브 배치는 (시드, 웨이브 번호)만으로 정해진다 → 같은 시드면 누구나 같은 판.
+// 배치는 (시드, 웨이브 번호)만으로 정해진다 → 같은 시드면 누구나 같은 판.
+// 스테이지 웨이브에 place 가 있으면 그 자리 그대로 놓는다 (새 기믹을 처음 보여 주는 판은 손으로 배치).
 window.G = window.G || {};
 
 G.WaveGen = function (seed) {
   const C = G.CFG;
 
   const FORMATIONS = [
-    { id: 'row',     name: '가로 진형', minWave: 1 },
-    { id: 'cluster', name: '뭉친 진형', minWave: 1 },
-    { id: 'vee',     name: 'V자 진형',  minWave: 2 },
-    { id: 'scatter', name: '흩어진 진형', minWave: 2 },
-    { id: 'column',  name: '세로 진형', minWave: 3 },
-    { id: 'ring',    name: '원형 진형', minWave: 4 },
+    { id: 'row',     minWave: 1 },
+    { id: 'cluster', minWave: 1 },
+    { id: 'vee',     minWave: 2 },
+    { id: 'scatter', minWave: 2 },
+    { id: 'column',  minWave: 3 },
+    { id: 'ring',    minWave: 4 },
   ];
 
   function enemyWeights(wave) {
@@ -76,6 +78,13 @@ G.WaveGen = function (seed) {
         }
         break;
       }
+      case 'boss': {
+        // 첫 자리는 두목(위 가운데), 나머지는 그 앞에 한 줄
+        pts.push([(C.L + C.R) / 2, 58]);
+        const m = n - 1;
+        for (let i = 0; i < m; i++) pts.push([(C.L + C.R) / 2 + (i - (m - 1) / 2) * 24, 88 + (i % 2) * 6]);
+        return pts;
+      }
       default: // scatter
         for (let i = 0; i < n; i++) pts.push([rng.range(C.L + 10, C.R - 10), rng.range(40, 125)]);
     }
@@ -98,54 +107,107 @@ G.WaveGen = function (seed) {
     return null;
   }
 
-  function make(wave, farmer) {
-    const rng = G.makeRng((seed * 7919 + wave * 104729) >>> 0);
-
-    // 지면
+  // 무한 모드: 웨이브 번호로 구성을 정한다 (stages.js 의 웨이브 형식과 같게 만든다)
+  function endlessSpec(wave, rng) {
     let ground = 'normal';
     if (wave >= 2) {
       const opts = [['normal', 5], ['slick', 3]];
       if (wave >= 3) opts.push(['mud', 3]);
       ground = rng.weighted(opts, o => o[1])[0];
     }
-
-    // 적
     const count = Math.min(12, 3 + Math.floor(wave * 0.9));
-    const forms = FORMATIONS.filter(f => f.minWave <= wave);
-    const form = rng.pick(forms);
-    const pts = formationPoints(form.id, count, rng);
+    const form = rng.pick(FORMATIONS.filter(f => f.minWave <= wave)).id;
     const weights = enemyWeights(wave);
-    const hpBonus = Math.floor((wave - 1) / 5);
-    const enemies = pts.map(([x, y], i) => {
-      let type = rng.weighted(weights, w => w[1])[0];
-      if (form.id === 'cluster' && i === 0 && wave >= 4) type = 'bomber';   // 뭉치 한가운데 폭탄
-      return { type, x, y, hpBonus };
-    });
+    const types = [];
+    for (let i = 0; i < count; i++) types.push(rng.weighted(weights, w => w[1])[0]);
+    if (form === 'cluster' && wave >= 4) types[0] = 'bomber';   // 뭉치 한가운데 폭탄
+    return {
+      types, form, ground,
+      ponds: wave >= 2 && rng.chance(Math.min(0.75, 0.35 + wave * 0.05)) ? 1 : 0,
+      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))),
+      crops: rng.int(5, 8),
+      sheep: wave >= 3 && rng.chance(0.4) ? 1 : 0,
+      cows: wave >= 5 && rng.chance(0.3) ? 1 : 0,
+      cages: 0,
+      hpBonus: Math.floor((wave - 1) / 5),
+    };
+  }
+
+  // 스테이지 웨이브 명세 → 같은 형식
+  function stageSpec(w, rng) {
+    const types = [];
+    for (const [t, n] of Object.entries(w.e || {})) for (let i = 0; i < n; i++) types.push(t);
+    // 두목은 맨 앞, 나머지는 시드로 섞는다
+    const boss = types.filter(t => G.ENEMY_DEFS[t].boss);
+    const rest = types.filter(t => !G.ENEMY_DEFS[t].boss);
+    for (let i = rest.length - 1; i > 0; i--) { const j = rng.int(0, i); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    return {
+      types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
+      ponds: w.ponds || 0, rocks: w.rocks || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
+      sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: 0,
+      place: w.place || null,
+    };
+  }
+
+  // avoid: 피해야 할 자리 [[x, y], ...] (농부들). stageWave 가 있으면 그 명세대로 만든다.
+  function make(wave, avoid, stageWave) {
+    const rng = G.makeRng((seed * 7919 + wave * 104729) >>> 0);
+    const sp = stageWave ? stageSpec(stageWave, rng) : endlessSpec(wave, rng);
+
+    const pl = sp.place || {};
+    const enemies = pl.e
+      ? pl.e.map(([type, x, y]) => ({ type, x, y, hpBonus: 0, hp: sp.hp ? sp.hp[type] : undefined }))
+      : formationPoints(sp.form, sp.types.length, rng).map(([x, y], i) => {
+        const type = sp.types[i];
+        return { type, x, y, hpBonus: sp.hpBonus, hp: sp.hp ? sp.hp[type] : undefined };
+      });
 
     // 지형 (농부 자리와 적 자리는 피한다)
-    const placed = [{ x: farmer[0], y: farmer[1], r: 16 }, ...enemies.map(e => ({ x: e.x, y: e.y, r: 7 }))];
-    const ponds = [];
-    if (wave >= 2 && rng.chance(Math.min(0.75, 0.35 + wave * 0.05))) {
+    const placed = [
+      ...avoid.map(([x, y]) => ({ x, y, r: 14 })),
+      ...enemies.map(e => ({ x: e.x, y: e.y, r: G.ENEMY_DEFS[e.type].r + 1 })),
+    ];
+    // 손으로 놓은 것부터 (자동 배치가 이 자리를 피하도록 placed 에 넣는다)
+    const fixed = (list, r) => (list || []).map(([x, y, rr]) => { const o = { x, y, r: rr || r }; placed.push(o); return o; });
+    const ponds = fixed(pl.ponds, 13);
+    const rocks = fixed(pl.rocks, 6);
+    const animals = [];
+    for (const type of ['cage', 'sheep', 'cow'])
+      for (const [x, y, hp] of pl[type] || []) {
+        placed.push({ x, y, r: G.ANIMALS[type].r });
+        animals.push({ type, x, y, hp });
+      }
+    const crops = (pl.crops || []).map(([type, x, y, stage]) => { placed.push({ x, y, r: 7 }); return { x, y, type, stage }; });
+
+    for (let i = 0; i < (pl.ponds ? 0 : sp.ponds); i++) {
       const p = place(rng, placed, rng.int(11, 15), C.L + 18, C.R - 18, 120, 190, 6);
       if (p) ponds.push(p);
     }
-    const rocks = [];
-    const nRocks = rng.int(0, Math.min(4, 1 + Math.floor(wave / 2)));
-    for (let i = 0; i < nRocks; i++) {
+    for (let i = 0; i < (pl.cage ? 0 : sp.cages); i++) {
+      const p = place(rng, placed, G.ANIMALS.cage.r, C.L + 14, C.R - 14, 60, 165, 8);
+      if (p) animals.push({ type: 'cage', x: p.x, y: p.y });
+    }
+    for (let i = 0; i < (pl.sheep ? 0 : sp.sheep); i++) {
+      const p = place(rng, placed, G.ANIMALS.sheep.r, C.L + 16, C.R - 16, 100, 195, 10);
+      if (p) animals.push({ type: 'sheep', x: p.x, y: p.y });
+    }
+    for (let i = 0; i < (pl.cow ? 0 : sp.cows); i++) {
+      const p = place(rng, placed, G.ANIMALS.cow.r, C.L + 16, C.R - 16, 110, 195, 10);
+      if (p) animals.push({ type: 'cow', x: p.x, y: p.y });
+    }
+    for (let i = 0; i < (pl.rocks ? 0 : sp.rocks); i++) {
       const p = place(rng, placed, 6, C.L + 10, C.R - 10, 95, 200, 8);
       if (p) rocks.push(p);
     }
     const cropTypes = Object.keys(G.CROPS);
-    const crops = [];
-    const nCrops = rng.int(5, 8);
-    for (let i = 0; i < nCrops; i++) {
+    for (let i = 0; i < (pl.crops ? 0 : sp.crops); i++) {
       const p = place(rng, placed, 7, C.L + 10, C.R - 10, 60, 205, 4);
       if (!p) continue;
       // 웨이브마다 하나는 바로 쓸 수 있게 다 자란 상태로
       crops.push({ x: p.x, y: p.y, type: rng.pick(cropTypes), stage: i === 0 ? 5 : rng.int(0, 4) });
     }
 
-    return { wave, ground, formation: form, enemies, ponds, rocks, crops };
+    return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals };
   }
 
   return { make };

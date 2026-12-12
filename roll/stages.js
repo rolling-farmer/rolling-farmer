@@ -1,0 +1,98 @@
+// 굴러라 농부 — 스테이지 데이터 (1장 · 텃밭)
+//
+// goal: clear(전멸) | rescue(닭장 전부 부수기) | boss(두목 쓰러뜨리기) | survive(N턴 버티기)
+// 별 3개: ① 클리어 ② 호박 안 뺏김 ③ par발 이내 (survive는 kills마리 이상 처치)
+// 목표·별 조건은 게임 안에서 글로 설명하지 않는다. 판 배치와 HUD 아이콘으로 알게 한다.
+//
+// waves[i] 웨이브 하나:
+//   e      적 구성 { 종류: 마릿수 }
+//   form   진형 row | cluster | vee | scatter | column | ring | boss
+//   ground normal | slick | mud
+//   ponds, rocks, crops, sheep, cows, cages  지형·동물 개수 (crops 생략 시 3~5개)
+//   hp     종류별 체력 덮어쓰기 { chief: 18 }
+//   place  손으로 놓기 (있는 항목만 그대로, 없는 항목은 위 개수대로 자동)
+//          e: [[종류, x, y]], ponds: [[x, y, r]], rocks: [[x, y]], cage/sheep/cow: [[x, y, hp?]],
+//          crops: [[종류, x, y, 단계 0~5]]   ※ 농부는 (72, 225)에서 출발, 곧게 위로 쏘면 x=72 줄을 지난다
+//
+// 새 기믹은 처음 나오는 판에서 '첫 발에 저절로 겪게' 놓는다 (마리오 1-1처럼):
+//   1-1 곧게 쏘면 다 익은 당근을 밟고 → 불붙은 채 고블린 한 방
+//   1-3 곧게 쏘면 바로 앞 고블린이 뒤의 연못으로 풍덩
+//   1-4 곧게 쏘면 약한 닭장이 부서지며 닭이 나온다 → 위 카운터가 1/2
+//   1-7 곧게 쏘면 소가 밀려 해골을 들이받는다
+//   1-10 곧게 쏘면 고블린 사이의 폭탄 해골이 터져 한꺼번에 날아간다
+// spawn  rescue·survive에서 적이 다 없어지거나 spawnEvery턴마다 위에서 새로 나오는 줄
+//
+// 배치는 스테이지마다 고정 시드 → 같은 스테이지는 늘 같은 판.
+window.G = window.G || {};
+
+G.CHAPTER = { name: '텃밭', n: 1 };
+
+G.STAGES = [
+  { name: '첫 서리', goal: 'clear', par: 3, tutorial: true,
+    waves: [{ place: {
+      e: [['goblin', 72, 138], ['goblin', 40, 92], ['goblin', 104, 92]],
+      crops: [['carrot', 72, 182, 5], ['sunflower', 32, 160, 3], ['cabbage', 112, 150, 2]],
+    } }] },
+
+  { name: '옹기종기', goal: 'clear', par: 3,
+    waves: [{ e: { goblin: 5 }, form: 'cluster', crops: 3 }] },
+
+  { name: '연못가', goal: 'clear', par: 4,
+    waves: [{ place: {
+      e: [['goblin', 72, 88], ['goblin', 50, 70], ['goblin', 104, 96], ['goblin', 46, 112], ['goblin', 100, 136]],
+      ponds: [[72, 62, 13], [28, 118, 12]],
+      crops: [['cabbage', 114, 176, 5], ['wheat', 36, 168, 2], ['carrot', 92, 192, 1]],
+    } }] },
+
+  { name: '닭장 털이', goal: 'rescue', par: 5, spawn: { goblin: 3 },
+    waves: [{ place: {
+      e: [['goblin', 32, 96], ['goblin', 56, 100], ['goblin', 88, 100], ['goblin', 112, 96]],
+      cage: [[72, 150, 1], [110, 62]],
+      crops: [['sunflower', 100, 182, 5], ['pumpkin', 30, 150, 2], ['carrot', 44, 196, 3]],
+    } }] },
+
+  { name: '날쌘 녀석들', goal: 'clear', par: 7,
+    waves: [
+      { e: { goblin: 3, runner: 2 }, form: 'vee', sheep: 1 },
+      { e: { goblin: 3, runner: 2 }, form: 'row', sheep: 1, rocks: 1 },
+    ] },
+
+  { name: '두목 등장', goal: 'boss', par: 8,
+    waves: [{ e: { chief: 1, goblin: 2 }, form: 'boss', rocks: 2, crops: 4 }] },
+
+  { name: '통뼈', goal: 'clear', par: 9,
+    waves: [
+      { place: {
+        e: [['skeleton', 72, 133], ['skeleton', 36, 84], ['goblin', 104, 92], ['goblin', 56, 72], ['goblin', 98, 128]],
+        cow: [[72, 150]],
+        crops: [['carrot', 32, 176, 5], ['wheat', 112, 170, 2], ['sunflower', 46, 132, 1]],
+      } },
+      { e: { skeleton: 2, goblin: 3, runner: 1 }, form: 'column', cows: 1, rocks: 1 },
+    ] },
+
+  { name: '비 오는 날', goal: 'survive', turns: 8, kills: 10, spawnEvery: 2, spawn: { goblin: 2, runner: 1 },
+    waves: [{ e: { goblin: 4 }, form: 'row', ground: 'slick', sheep: 1 }] },
+
+  { name: '진흙탕 구출', goal: 'rescue', par: 7, spawn: { goblin: 2, runner: 1 },
+    waves: [{ e: { goblin: 4, runner: 1 }, form: 'scatter', ground: 'mud', cages: 3, sheep: 1 }] },
+
+  { name: '펑!', goal: 'clear', par: 8,
+    waves: [
+      { place: {
+        e: [['bomber', 72, 104], ['goblin', 57, 95], ['goblin', 87, 95], ['goblin', 58, 120], ['goblin', 86, 120],
+            ['bomber', 108, 66]],
+        ponds: [[28, 96, 12]],
+        crops: [['cabbage', 110, 176, 5], ['pumpkin', 34, 160, 3]],
+      }, hp: { bomber: 1 } },
+      { e: { skeleton: 2, bomber: 2, goblin: 2 }, form: 'ring', rocks: 1 },
+    ] },
+
+  { name: '버텨라', goal: 'survive', turns: 10, kills: 12, spawnEvery: 2, spawn: { goblin: 2, skeleton: 1 },
+    waves: [{ e: { goblin: 3, skeleton: 2 }, form: 'row', cows: 1, rocks: 1 }] },
+
+  { name: '두목의 복수', goal: 'boss', par: 12,
+    waves: [
+      { e: { goblin: 4, skeleton: 2 }, form: 'row', sheep: 1 },
+      { e: { chief: 1, skeleton: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 18 } },
+    ] },
+];

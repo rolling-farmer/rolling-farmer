@@ -2,14 +2,18 @@
 window.G = window.G || {};
 
 G.CFG = {
-  // 세로 화면 (모바일 세로 기준)
+  // 세로 화면 (모바일 세로 기준). 맨 아래 24px은 농부 패널.
   W: 144,
-  H: 256,
+  H: 296,
+  PANEL_Y: 272,
 
   // 울타리 안쪽 경기장 경계
-  L: 11, R: 133, T: 29, B: 241,
-  STEAL_Y: 214,          // 적이 이 선을 넘으면 작물 도둑 (하트 -1)
-  START: [72, 228],      // 첫 웨이브 농부 위치
+  L: 11, R: 133, T: 29, B: 257,
+  STEAL_Y: 214,          // 적이 이 선을 넘으면 호박을 뺏긴다
+  FARMER_X: 72,          // 농부 출발 자리
+  FARMER_Y: 225,
+  LIFE_Y: 246,           // 목숨 호박 3개 자리
+  LIFE_XS: [28, 72, 116],
 
   MAX_HP: 3,
 
@@ -23,22 +27,124 @@ G.CFG = {
   FRICTION_K: 0.9,       // 속도 비례 감속 (/s)
   FRICTION_C: 34,        // 고정 감속 (px/s²)
   ENEMY_FRICTION_MULT: 1.9,
+  COW_FRICTION_MULT: 1.3,
   POND_FRICTION_MULT: 6,
   E_WALL: 0.85,
   E_ENEMY: 0.92,         // 농부↔적 반발
   E_ENEMY_ENEMY: 0.8,
-  HEAVY_HIT_SPEED: 230,  // 이 속도 이상으로 들이받으면 2 데미지
+  E_SHEEP: 1.3,          // 양은 핀볼 범퍼: 부딪히면 더 빠르게 튕겨 낸다
+  HEAVY_HIT_SPEED: 230,  // 이 속도 이상으로 들이받으면 +1 데미지
   CLASH_SPEED: 140,      // 적끼리 이 속도 이상으로 부딪히면 둘 다 1 데미지 (알까기)
-  WALL_SLAM_SPEED: 120,  // 적이 이 속도 이상으로 울타리·바위에 부딪히면 1 데미지 (벽꿍)
+  WALL_SLAM_SPEED: 120,  // 적이 이 속도 이상으로 울타리·바위·농부에 부딪히면 1 데미지 (벽꿍)
+  COW_HIT_SPEED: 60,     // 소가 이 속도 이상으로 적과 부딪히면 데미지 (소는 무거워서 잘 안 빨라진다)
   STOP_SPEED: 10,
   LATE_ROLL: 2.0,        // 이 시간이 지나면 마찰이 점점 커져서 턴이 늘어지지 않게
   MAX_ROLL_TIME: 6,
 
+  // 필살기
+  GAUGE_START: 40,       // 스테이지 시작 시 게이지
+  GAUGE_PER_HIT: 10,     // 한 번 때릴 때마다
+
   // 적 진군
   STEP: 14,              // 한 턴에 내려오는 거리
   ADVANCE_TIME: 0.45,
+  BOSS_SUMMON_EVERY: 3,  // 두목이 부하를 부르는 턴 간격
 };
 
+// 필살기 6종. 농부는 한 명이고, '내 농부' 화면에서 하나를 장착해 간다 (새로 열리면 자동 장착).
+// unlock = 이 스테이지를 깨면 열림 (0 = 처음부터). icon = 아이콘으로 쓸 이펙트 시트.
+// desc 는 개발 메모 — 화면에는 이름·아이콘만 띄우고, 효과는 써 보며 알게 한다.
+G.SKILLS = {
+  again:  { name: '한 번 더',  unlock: 0,  icon: 'Magic/Buff Up',
+            desc: '멈춘 뒤 바로 한 번 더 굴러요. 그동안 적은 안 내려와요.' },
+  quake:  { name: '땅울림',    unlock: 2,  icon: 'Explosions/Shockwave',
+            desc: '멈추는 자리에 충격파! 주변 적에게 2 데미지.' },
+  blaze:  { name: '불꽃 질주', unlock: 4,  icon: 'Fire/Fire Puff',
+            desc: '최고 속도로 출발하고, 이번엔 모든 공격 +1.' },
+  pierce: { name: '뚫고 가기', unlock: 6,  icon: 'Magic/Wind Gust',
+            desc: '이번엔 적에게 막히지 않고 뚫고 지나가며 때려요.' },
+  chain:  { name: '번개 튕김', unlock: 8,  icon: 'Lightning/Bolt Strike',
+            desc: '벽·바위에 튕길 때마다 가까운 적에게 벼락.' },
+  bloom:  { name: '풍년',      unlock: 10, icon: 'Pickups and UI/Item Glow',
+            desc: '밭 작물이 전부 다 자라고, 뺏긴 호박 하나를 되찾아요.' },
+};
+G.SKILL_ORDER = ['again', 'quake', 'blaze', 'pierce', 'chain', 'bloom'];
+
+// 코인: 전투에서 벌어 꾸미기에 쓴다
+G.COINS = {
+  kill: 3,          // 적 한 마리
+  boss: 30,         // 두목
+  cage: 10,         // 닭장 구출
+  clear: 30,        // 스테이지 클리어 (다시 깨도 받음)
+  newStar: 20,      // 처음 받는 별 하나마다
+};
+
+// 꾸미기. price 0 = 처음부터 가진 것.
+// 색 ramp: 피부 [가장 어두운, 그늘, 기본], 옷 [그늘, 기본], 머리 [가장 어두운, 그늘, 기본, 밝은]
+G.LOOK_PARTS = {
+  hair: { label: '머리', items: [
+    { id: 'shorthair',  name: '단정 머리',   price: 0 },
+    { id: 'longhair',   name: '묶은 머리',   price: 0 },
+    { id: 'bowlhair',   name: '바가지 머리', price: 0 },
+    { id: 'curlyhair',  name: '곱슬 머리',   price: 120 },
+    { id: 'spikeyhair', name: '삐죽 머리',   price: 120 },
+    { id: 'mophair',    name: '덥수룩 머리', price: 120 },
+    { id: 'none',       name: '민머리',      price: 50 },
+  ] },
+  hairColor: { label: '머리색', items: [
+    { id: 'brown',  name: '갈색', price: 0,   ramp: ['#3e2731', '#623530', '#945542', '#b8754f'] },
+    { id: 'black',  name: '검정', price: 0,   ramp: ['#211c2b', '#2c2638', '#3e3650', '#5c5470'] },
+    { id: 'orange', name: '주황', price: 0,   ramp: ['#60362f', '#944526', '#e07317', '#f69345'] },
+    { id: 'blond',  name: '금발', price: 80,  ramp: ['#6e4a1c', '#b07f28', '#e6be4c', '#f8e08a'] },
+    { id: 'auburn', name: '밤색', price: 80,  ramp: ['#4a1f1f', '#7a2e26', '#a8452f', '#d0683e'] },
+    { id: 'red',    name: '빨강', price: 100, ramp: ['#5a1424', '#a22633', '#e43b44', '#f2646a'] },
+    { id: 'pink',   name: '분홍', price: 120, ramp: ['#7a2e52', '#b84a7a', '#f07aa8', '#ffb3cf'] },
+    { id: 'blue',   name: '파랑', price: 150, ramp: ['#1f2e5e', '#2f4f9a', '#4a7ad8', '#8ab0f0'] },
+    { id: 'green',  name: '초록', price: 150, ramp: ['#1f4a2a', '#2f7a3a', '#52b04a', '#9ad870'] },
+    { id: 'silver', name: '은발', price: 200, ramp: ['#4e4e5e', '#7e7e90', '#bcbcca', '#eeeef6'] },
+  ] },
+  skin: { label: '피부', items: [
+    { id: 'base',   name: '',  price: 0, ramp: ['#bb6d53', '#c87f5b', '#e8ad7d'] },
+    { id: 'light',  name: '',  price: 0, ramp: ['#c98668', '#e0a585', '#f7d3b2'] },
+    { id: 'tan',    name: '',  price: 0, ramp: ['#8a4a32', '#a8603f', '#cf8a5c'] },
+    { id: 'brown',  name: '',  price: 0, ramp: ['#5e3324', '#7a4430', '#a0664a'] },
+    { id: 'deep',   name: '',  price: 0, ramp: ['#3e2219', '#55301f', '#74452f'] },
+  ] },
+  shirt: { label: '윗옷', items: [
+    { id: 'red',    name: '빨강', price: 0,   ramp: ['#a51f33', '#e93245'] },
+    { id: 'blue',   name: '파랑', price: 0,   ramp: ['#2a4f9e', '#3f7fe0'] },
+    { id: 'green',  name: '초록', price: 0,   ramp: ['#2f7d32', '#52b947'] },
+    { id: 'yellow', name: '노랑', price: 60,  ramp: ['#c98a10', '#f2c12e'] },
+    { id: 'purple', name: '보라', price: 80,  ramp: ['#5a2a8a', '#8a4fd0'] },
+    { id: 'pink',   name: '분홍', price: 80,  ramp: ['#c2456e', '#f27aa0'] },
+    { id: 'white',  name: '흰색', price: 100, ramp: ['#9aa3b5', '#e8ecf2'] },
+    { id: 'black',  name: '검정', price: 120, ramp: ['#24242f', '#3d3d50'] },
+  ] },
+  pants: { label: '멜빵', items: [
+    { id: 'navy',   name: '남색', price: 0,  ramp: ['#252c43', '#374464'] },
+    { id: 'denim',  name: '청',   price: 0,  ramp: ['#2d4f7c', '#4a78b0'] },
+    { id: 'brown',  name: '갈색', price: 60, ramp: ['#4a2f22', '#6e4a33'] },
+    { id: 'green',  name: '초록', price: 60, ramp: ['#2c4a2a', '#456b3a'] },
+    { id: 'red',    name: '빨강', price: 80, ramp: ['#6e1f2a', '#9a2f3c'] },
+    { id: 'gray',   name: '회색', price: 80, ramp: ['#3e4048', '#5d606b'] },
+  ] },
+  trail: { label: '구르기', items: [
+    { id: 'dust',     name: '흙먼지',   price: 0 },
+    { id: 'bubbles',  name: '비눗방울', price: 150, vfx: 'Ambient/Bubbles' },
+    { id: 'leaves',   name: '나뭇잎',   price: 150, vfx: 'Ambient/Falling Leaves' },
+    { id: 'sparkle',  name: '반짝반짝', price: 200, vfx: 'Ambient/Sparkles Ambient' },
+    { id: 'ember',    name: '불씨',     price: 250, vfx: 'Fire/Ember Rise' },
+    { id: 'firefly',  name: '반딧불',   price: 300, vfx: 'Ambient/Fireflies' },
+    { id: 'spark',    name: '찌릿찌릿', price: 300, vfx: 'Lightning/Spark Trail' },
+    { id: 'stars',    name: '별가루',   price: 350, vfx: 'Ambient/Stars Twinkle' },
+  ] },
+};
+G.LOOK_ORDER = ['hair', 'hairColor', 'skin', 'shirt', 'pants', 'trail'];
+G.DEFAULT_LOOK = { name: '', hair: 'shorthair', hairColor: 'brown', skin: 'base', shirt: 'red', pants: 'navy', trail: 'dust' };
+G.NAME_IDEAS = ['보리', '감자', '고추', '콩이', '달래', '쑥', '밤톨', '호떡', '깨비', '누룽지'];
+G.lookItem = (part, id) => G.LOOK_PARTS[part].items.find(o => o.id === id) || G.LOOK_PARTS[part].items[0];
+
+// tip 은 개발 메모 — 게임 안에서는 설명하지 않고 처음 볼 때 머리 위에 "!" 만 띄운다
 G.ENEMY_DEFS = {
   goblin:   { sheet: 'goblin',   hp: 2, mass: 0.8, r: 6, steps: 1, tint: null,
               name: '고블린', tip: '2대' },
@@ -48,15 +154,24 @@ G.ENEMY_DEFS = {
               name: '해골', tip: '무겁고 튼튼해요 (4대)' },
   bomber:   { sheet: 'skeleton', hp: 2, mass: 1.2, r: 6, steps: 1, tint: 'gold', explode: true,
               name: '폭탄 해골', tip: '죽으면 폭발해서 주변 적에게 2 데미지' },
+  chief:    { sheet: 'goblin',   hp: 12, mass: 3.2, r: 11, steps: 1, tint: 'red', boss: true, scale: 2, noDrown: true,
+              name: '고블린 두목', tip: '앞은 방패! 위로 돌아가서 뒤통수를 노려요' },
 };
 
-// 다 자란(5단계) 작물을 굴러서 밟으면 발동하는 능력
+// 밭 위의 동물·물건
+G.ANIMALS = {
+  sheep: { r: 7 },            // 고정 범퍼
+  cow:   { r: 8, mass: 2.6 }, // 밀려다니는 무거운 몸
+  cage:  { r: 7, hp: 3 },     // 부수면 닭 구출
+};
+
+// 다 자란(5단계) 작물을 굴러서 밟으면 발동하는 능력. label 은 밟는 순간 외치는 말
 G.CROPS = {
-  carrot:    { name: '당근',    power: 'fire',     label: '불덩이 (+1 데미지)', color: '#ff8a3d' },
-  sunflower: { name: '해바라기', power: 'thunder',  label: '번개 3연쇄',        color: '#ffd84a' },
-  pumpkin:   { name: '호박',    power: 'boom',     label: '대폭발',           color: '#ff6a2a' },
-  wheat:     { name: '밀',      power: 'missiles', label: '사방 탄막',         color: '#e8e1a0' },
-  cabbage:   { name: '양배추',   power: 'boost',    label: '재가속',           color: '#9be15d' },
+  carrot:    { name: '당근',    power: 'fire',     label: '불덩이!',     color: '#ff8a3d' },
+  sunflower: { name: '해바라기', power: 'thunder',  label: '번개!',      color: '#ffd84a' },
+  pumpkin:   { name: '호박',    power: 'boom',     label: '대폭발!',     color: '#ff6a2a' },
+  wheat:     { name: '밀',      power: 'missiles', label: '탄막!',      color: '#e8e1a0' },
+  cabbage:   { name: '양배추',   power: 'boost',    label: '재가속!',     color: '#9be15d' },
 };
 
 // 웨이브마다 바뀌는 지면 (색과 이펙트로 미리 보여준다)

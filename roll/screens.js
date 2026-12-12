@@ -1,0 +1,385 @@
+// 굴러라 농부 — 화면 전환: 타이틀, 내 농부(만들기·꾸미기·필살기), 스테이지 선택, 결과
+// 전투 자체는 game.js (G.game) 가 맡는다.
+// 스테이지는 누르면 바로 시작한다. 목표·별 조건을 미리 글로 설명하지 않고, 해 보면서 알게 한다.
+(function () {
+  const $ = id => document.getElementById(id);
+  const A = G.Assets, Save = G.Save, S = G.Sound, SK = G.SKILLS, PARTS = G.LOOK_PARTS;
+  const el = { menu: $('menu'), closet: $('closet'), stages: $('stages'), result: $('result') };
+  let current = null;   // menu | closet | stages | result
+  let last = null;      // 마지막 결과
+  let closet = null;    // { mode: 'create' | 'edit', look: 입어 보는 모습, saved: 저장된 모습, tab }
+
+  function hideAll() {
+    for (const k of Object.keys(el)) el[k].classList.add('hidden');
+    current = null;
+  }
+  function show(k) {
+    hideAll();
+    el[k].classList.remove('hidden');
+    current = k;
+  }
+
+  const starRow = n => [0, 1, 2].map(k => `<i class="${k < n ? 'on' : ''}">★</i>`).join('');
+  const coinHtml = n => `<img src="${A.coinIcon()}" alt=""><b>${n.toLocaleString()}</b>`;
+  const randomName = () => G.NAME_IDEAS[Math.floor(Math.random() * G.NAME_IDEAS.length)];
+
+  // 아직 안 가졌는데 지금 코인으로 살 수 있는 꾸미기가 있나 (타이틀 빨간 점)
+  function canBuySomething() {
+    const c = Save.coins();
+    return Save.made() && G.LOOK_ORDER.some(p => PARTS[p].items.some(o => !Save.owns(p, o.id) && o.price <= c));
+  }
+
+  // ---------------------------------------------------------------- 내 농부 미리보기
+  // 작은 캔버스에 농부를 그린다. mode 'roll' 이면 잔디가 흘러가며 구르기 효과가 나온다.
+  const previews = [];
+  function makePreview(canvas, withGround) {
+    const x = canvas.getContext('2d');
+    x.imageSmoothingEnabled = false;
+    const p = { canvas, look: null, sheets: null, mode: 'idle', t: 0, scroll: 0, parts: [], spawnT: 0, trail: null };
+    p.burst = name => {
+      const W = canvas.width, H = canvas.height;
+      p.parts.push({ v: A.vfx(name), x: W / 2, y: H - 17, t: 0, a: 1, still: true });
+    };
+    p.set = (look, mode) => {
+      p.look = look;
+      p.sheets = A.farmerSheets(look);
+      p.mode = mode || 'idle';
+      p.trail = G.lookItem('trail', look.trail).vfx || null;
+      p.parts = [];
+    };
+    p.draw = dt => {
+      if (!p.sheets) return;
+      p.t += dt;
+      const W = canvas.width, H = canvas.height, cx = Math.round(W / 2), feet = H - 7;
+      const rolling = p.mode === 'roll';
+      x.clearRect(0, 0, W, H);
+      if (withGround) {
+        if (rolling) p.scroll = (p.scroll + dt * 70) % 16;
+        const T = A.img.tiles;
+        for (let ty = 0; ty < H; ty += 16)
+          for (let tx = -16; tx < W + 16; tx += 16) {
+            const variant = ((tx / 16 + ty / 16) & 3) === 1;
+            x.drawImage(T, variant ? 16 * 3 : 16, variant ? 32 : 16, 16, 16, Math.round(tx - p.scroll), ty, 16, 16);
+          }
+      }
+      if (rolling) {
+        p.spawnT -= dt;
+        if (p.spawnT <= 0) {
+          p.spawnT = p.trail ? 0.07 : 0.12;
+          const name = p.trail || 'Smoke and Dust/Dust Cloud';
+          p.parts.push({ v: A.vfx(name), x: cx - 3 + (Math.random() - 0.5) * 4, y: feet - (p.trail ? 8 : 3) + (Math.random() - 0.5) * 4,
+                         t: 0, a: p.trail ? 0.95 : 0.5 });
+        }
+      }
+      for (const q of p.parts) { q.t += dt; if (!q.still) q.x -= 70 * dt; }
+      const fps = q => q.still ? 20 : 32;
+      p.parts = p.parts.filter(q => q.t * fps(q) < q.v.n);
+      const drawParts = front => {
+        for (const q of p.parts) {
+          if (!!q.still !== front) continue;
+          x.globalAlpha = q.a;
+          x.drawImage(q.v.img, Math.floor(q.t * fps(q)) * 32, 0, 32, 32, Math.round(q.x - 16), Math.round(q.y - 16), 32, 32);
+        }
+        x.globalAlpha = 1;
+      };
+      drawParts(false);
+      x.fillStyle = 'rgba(40,25,10,0.3)';
+      x.fillRect(cx - 5, feet - 1, 10, 2);
+      const sh = p.sheets[rolling ? 'roll' : 'idle'];
+      const fr = Math.floor(p.t * (rolling ? 14 : 8)) % sh.n;
+      x.drawImage(sh.img, fr * A.CHAR_FW, 0, A.CHAR_FW, A.CHAR_FH, cx - A.CHAR_AX, feet - A.CHAR_AY, A.CHAR_FW, A.CHAR_FH);
+      drawParts(true);
+    };
+    previews.push(p);
+    return p;
+  }
+  const titlePreview = makePreview($('titleFarmer'), false);
+  const lookPreview = makePreview($('lookCanvas'), true);
+
+  let lastFrame = performance.now();
+  (function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    for (const p of previews) if (p.canvas.offsetParent) p.draw(dt);
+    requestAnimationFrame(loop);
+  })(lastFrame);
+
+  // ---------------------------------------------------------------- 타이틀
+  function title() {
+    G.game.toMenu();
+    show('menu');
+    const look = Save.look();
+    titlePreview.set(look, 'idle');
+    $('titleName').textContent = Save.made() ? look.name : '';
+    $('menuCoins').innerHTML = Save.made() ? coinHtml(Save.coins()) : '';
+    $('btnCloset').classList.toggle('dot', canBuySomething());
+    $('bests').innerHTML = `★ <b>${Save.totalStars()}</b>/${G.STAGES.length * 3}`;
+  }
+
+  function play() {
+    S.init();
+    if (Save.made()) stages();
+    else openCloset('create');
+  }
+
+  // ---------------------------------------------------------------- 내 농부: 만들기·꾸미기·필살기
+  // 만들기: 처음 한 번. 공짜 꾸미기만 보이고, 이름을 정한다.
+  // 꾸미기: 가진 것은 누르면 바로 입고, 안 가진 것은 입어 본 뒤 코인으로 산다.
+  // 필살기: 연 것 중 하나를 들고 간다. 설명 없이 이름·아이콘만 — 써 보면 안다.
+  function openCloset(mode) {
+    const saved = Save.look();
+    if (!saved.name) saved.name = randomName();
+    closet = { mode, saved, look: Object.assign({}, saved), tab: 'hair' };
+    G.game.toMenu();
+    show('closet');
+    $('lookName').value = saved.name;
+    renderCloset();
+  }
+
+  const tabsFor = () => closet.mode === 'create' ? G.LOOK_ORDER.filter(p => p !== 'trail') : [...G.LOOK_ORDER, 'skill'];
+  const tabLabel = p => p === 'skill' ? '필살기' : PARTS[p].label;
+  const itemsFor = part => PARTS[part].items.filter(o => closet.mode === 'edit' || o.price === 0);
+
+  function swatch(part, o) {
+    const r = o.ramp;
+    if (part === 'hairColor') return `background:linear-gradient(135deg, ${r[3]} 0 28%, ${r[2]} 28% 66%, ${r[1]} 66%)`;
+    if (part === 'skin') return `background:linear-gradient(135deg, ${r[2]} 0 62%, ${r[1]} 62%)`;
+    return `background:linear-gradient(135deg, ${r[1]} 0 62%, ${r[0]} 62%)`;
+  }
+
+  function itemFace(part, o) {
+    if (part === 'hair') return `<img src="${A.portrait(Object.assign({}, closet.look, { hair: o.id }))}" alt="">`;
+    if (part === 'trail') return `<img class="fx" src="${A.vfxIcon(o.vfx || 'Smoke and Dust/Dust Cloud', 0.3)}" alt="">`;
+    return `<span class="sw" style="${swatch(part, o)}"></span>`;
+  }
+
+  function renderSkills() {
+    const cur = Save.skill();
+    $('lookGrid').className = 'cgrid skill';
+    $('lookGrid').innerHTML = G.SKILL_ORDER.map(k => {
+      const d = SK[k], open = Save.skillOpen(k);
+      return `<button class="it${k === cur ? ' on' : ''}${open ? '' : ' locked'}" data-id="${k}"${open ? '' : ' disabled'}>` +
+        `<img class="fx" src="${A.vfxIcon(d.icon)}" alt=""><span class="nm">${open ? d.name : `${G.CHAPTER.n}-${d.unlock}`}</span>` +
+        `${k === cur ? '<span class="tag worn">장착</span>' : ''}</button>`;
+    }).join('');
+    for (const b of $('lookGrid').querySelectorAll('.it:not(.locked)')) b.addEventListener('click', () => pickSkill(b.dataset.id));
+    const btn = $('btnLook');
+    btn.classList.remove('buy', 'poor');
+    btn.textContent = '완료';
+    $('lookNote').textContent = '';
+  }
+
+  function pickSkill(k) {
+    S.init();
+    Save.setSkill(k);
+    S.jump();
+    lookPreview.burst(SK[k].icon);
+    renderCloset();
+  }
+
+  function renderCloset() {
+    const c = closet, part = c.tab, mine = c.mode === 'edit';
+    $('closetTitle').textContent = mine ? '내 농부' : '내 농부 만들기';
+    $('closetCoins').innerHTML = mine ? coinHtml(Save.coins()) : '';
+    $('btnDice').classList.toggle('hidden', mine);
+    $('btnClosetBack').classList.toggle('hidden', !mine && !Save.made());
+    // 모습이 바뀔 때만 다시 그린다 (필살기 탭에서 터뜨린 이펙트가 안 지워지게)
+    const mode = part === 'trail' ? 'roll' : 'idle', key = JSON.stringify(c.look) + mode;
+    if (lookPreview.key !== key) { lookPreview.set(c.look, mode); lookPreview.key = key; }
+
+    $('lookTabs').innerHTML = tabsFor().map(p => `<button class="${p === part ? 'on' : ''}" data-p="${p}">${tabLabel(p)}</button>`).join('');
+    for (const b of $('lookTabs').querySelectorAll('button')) b.addEventListener('click', () => pickTab(b.dataset.p));
+    if (part === 'skill') { renderSkills(); return; }
+
+    $('lookGrid').className = 'cgrid ' + part;
+    $('lookGrid').innerHTML = itemsFor(part).map(o => {
+      const own = Save.owns(part, o.id), on = c.look[part] === o.id, worn = c.saved[part] === o.id;
+      const tag = own ? (worn ? '<span class="tag worn">입는 중</span>' : '') : `<span class="tag price"><img src="${A.coinIcon()}" alt="">${o.price}</span>`;
+      return `<button class="it${on ? ' on' : ''}${own ? '' : ' shop'}" data-id="${o.id}">${itemFace(part, o)}` +
+        `${o.name ? `<span class="nm">${o.name}</span>` : ''}${tag}</button>`;
+    }).join('');
+    for (const b of $('lookGrid').querySelectorAll('.it')) b.addEventListener('click', () => pickItem(b.dataset.id));
+
+    // 아래 버튼: 만들기 → 시작, 안 가진 걸 입어 보는 중 → 사기, 그 밖 → 완료
+    const btn = $('btnLook'), cur = G.lookItem(part, c.look[part]), own = Save.owns(part, cur.id);
+    btn.classList.remove('buy', 'poor');
+    let note = '';
+    if (!mine) {
+      btn.textContent = '이 모습으로 시작!';
+      note = '더 많은 머리·옷·구르기 효과는 코인으로 열 수 있어요';
+    } else if (!own) {
+      const poor = Save.coins() < cur.price;
+      btn.innerHTML = poor ? `코인이 모자라요` : `<img src="${A.coinIcon()}" alt="">${cur.price} 사기`;
+      btn.classList.add(poor ? 'poor' : 'buy');
+      note = poor ? `스테이지에서 코인을 더 모아 오세요 (${(cur.price - Save.coins()).toLocaleString()} 더 필요)` : `${cur.name || PARTS[part].label} 입어 보는 중`;
+    } else {
+      btn.textContent = '완료';
+    }
+    $('lookNote').textContent = note;
+  }
+
+  function pickTab(p) {
+    const c = closet;
+    if (c.tab !== 'skill' && !Save.owns(c.tab, c.look[c.tab])) c.look[c.tab] = c.saved[c.tab];   // 안 산 걸 입어 본 건 되돌린다
+    c.tab = p;
+    renderCloset();
+  }
+
+  function pickItem(id) {
+    S.init();
+    const c = closet, part = c.tab;
+    c.look[part] = id;
+    if (Save.owns(part, id)) {
+      c.saved[part] = id;
+      if (c.mode === 'edit') Save.setLook(c.saved);
+      S.jump();
+    }
+    renderCloset();
+  }
+
+  function closetAction() {
+    const c = closet, part = c.tab;
+    c.saved.name = $('lookName').value.trim() || c.saved.name || randomName();
+    c.look.name = c.saved.name;
+    if (c.mode === 'create') {
+      Save.setLook(c.saved);
+      S.fever();
+      stages();
+      return;
+    }
+    const cur = c.look[part];
+    if (part !== 'skill' && !Save.owns(part, cur)) {
+      if (!Save.buy(part, cur)) { S.whiff(); return; }
+      c.saved[part] = cur;
+      Save.setLook(c.saved);
+      S.harvest();
+      renderCloset();
+      return;
+    }
+    Save.setLook(c.saved);
+    title();
+  }
+
+  function closetBack() {
+    if (closet.mode === 'edit') {
+      closet.saved.name = $('lookName').value.trim() || closet.saved.name;
+      Save.setLook(closet.saved);
+    }
+    title();
+  }
+
+  function rollDice() {
+    const c = closet;
+    for (const p of tabsFor()) {
+      const items = itemsFor(p);
+      c.look[p] = items[Math.floor(Math.random() * items.length)].id;
+      c.saved[p] = c.look[p];
+    }
+    const name = randomName();
+    $('lookName').value = c.saved.name = c.look.name = name;
+    S.jump();
+    renderCloset();
+  }
+
+  $('lookName').addEventListener('input', () => {
+    const v = $('lookName').value.trim();
+    if (v) closet.saved.name = closet.look.name = v;
+  });
+  $('lookName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+
+  // ---------------------------------------------------------------- 스테이지 선택
+  function stages() {
+    G.game.toMenu();
+    show('stages');
+    $('chapterName').textContent = `${G.CHAPTER.n}장 · ${G.CHAPTER.name}`;
+    $('chapterStars').innerHTML = `<i>★</i> ${Save.totalStars()}/${G.STAGES.length * 3}`;
+    const nextOpen = G.STAGES.findIndex((_, i) => Save.stageOpen(i) && !Save.cleared(i));
+    $('stageGrid').innerHTML = G.STAGES.map((s, i) => {
+      const open = Save.stageOpen(i), n = Save.stars(i);
+      const ic = { boss: 'boss', rescue: 'chicken', survive: 'timer' }[s.goal];
+      const tag = ic ? `<img class="tag ${s.goal}" src="${A.icon(ic)}" alt="">` : '';
+      return `<button class="st${open ? '' : ' locked'}${i === nextOpen ? ' next' : ''}" data-i="${i}"${open ? '' : ' disabled'}>` +
+        `${tag}<b>${i + 1}</b><span class="stars">${starRow(n)}</span></button>`;
+    }).join('');
+    for (const b of $('stageGrid').querySelectorAll('.st:not(.locked)'))
+      b.addEventListener('click', () => { S.init(); go(+b.dataset.i); });
+  }
+
+  const go = i => G.game.startStage(i, Save.skill());   // 출발 준비 화면 없이 바로
+
+  // ---------------------------------------------------------------- 결과
+  function result(r) {
+    last = r;
+    show('result');
+    const s = G.STAGES[r.stage];
+    el.result.classList.toggle('lose', !r.win);
+    $('resStage').textContent = `${G.CHAPTER.n}-${r.stage + 1} ${s.name}`;
+    $('resTitle').textContent = r.win ? '클리어!' : '실패…';
+    // 별 아래에는 글 대신 그 별에 걸린 숫자만: 지킨 호박, 쓴 발수(버티기는 쫓아낸 수)
+    if (r.win) {
+      const t = r.third;
+      const badges = ['', `<img src="${A.icon('pumpkin')}" alt="">${r.kept}/${r.lives}`,
+                      t.kind === 'shots' ? `${t.got}발` : `${t.got}/${t.need}`];
+      $('resStars').innerHTML = r.stars.map((ok, k) => `<span class="${ok ? 'on' : ''}"><i>★</i><em>${badges[k]}</em></span>`).join('');
+    } else $('resStars').innerHTML = '';
+    $('resScore').textContent = `점수 ${r.score.toLocaleString()}`;
+
+    const c = r.coins || { total: 0, kill: 0, clear: 0, star: 0, newStars: 0 };
+    const parts = [`처치 ${c.kill}`];
+    if (c.clear) parts.push(`클리어 ${c.clear}`);
+    if (c.star) parts.push(`새 별 ${c.newStars}개 ${c.star}`);
+    $('resCoins').innerHTML = `<div class="got"><img src="${A.coinIcon()}" alt="">+${c.total}</div>` +
+      `<div class="why">${parts.join(' · ')} — 가진 코인 ${Save.coins().toLocaleString()}</div>`;
+
+    // 새 필살기는 바로 들고 가게 한다 (다음 판에서 써 보며 알게)
+    if (r.skills && r.skills.length) Save.setSkill(r.skills[r.skills.length - 1]);
+    const cards = (r.skills || []).map(k =>
+      `<div class="unlock"><img class="fx" src="${A.vfxIcon(SK[k].icon)}" alt=""><div><b>새 필살기!</b><br>${SK[k].name}</div></div>`);
+    if (canBuySomething()) cards.push(`<button id="btnResCloset" class="unlock shopnote"><img src="${A.portrait(Save.look())}" alt=""><div><b>살 수 있는 꾸미기가 있어요</b></div></button>`);
+    $('resUnlock').innerHTML = cards.join('');
+    const rc = $('btnResCloset');
+    if (rc) rc.addEventListener('click', () => openCloset('edit'));
+
+    const hasNext = r.win && r.stage + 1 < G.STAGES.length;
+    $('btnNext').classList.toggle('hidden', !hasNext);
+    $('btnResRetry').classList.toggle('ghost', hasNext);
+    if (r.win) S.fever(); else S.gameover();
+  }
+
+  function next() {
+    if (!last) return;
+    go(last.stage + 1);
+  }
+  function retry() {
+    if (!last) return;
+    go(last.stage);
+  }
+
+  // ---------------------------------------------------------------- 키보드
+  function onKey(k) {
+    const ok = k === ' ' || k === 'Enter';
+    if (current === 'menu' && ok) { play(); return true; }
+    if (current === 'closet') {
+      if (ok) { closetAction(); return true; }
+      if (k === 'Escape' && closet.mode === 'edit') { closetBack(); return true; }
+    }
+    if (current === 'stages' && k === 'Escape') { title(); return true; }
+    if (current === 'result') {
+      if (ok) { last.win && last.stage + 1 < G.STAGES.length ? next() : retry(); return true; }
+      if (k === 'Escape') { stages(); return true; }
+    }
+    return false;
+  }
+
+  $('btnStages').addEventListener('click', play);
+  $('btnCloset').addEventListener('click', () => { S.init(); openCloset(Save.made() ? 'edit' : 'create'); });
+  $('btnClosetBack').addEventListener('click', closetBack);
+  $('btnLook').addEventListener('click', closetAction);
+  $('btnDice').addEventListener('click', rollDice);
+  $('btnStagesBack').addEventListener('click', title);
+  $('btnNext').addEventListener('click', next);
+  $('btnResRetry').addEventListener('click', retry);
+  $('btnResList').addEventListener('click', stages);
+
+  G.Screens = { hideAll, title, stages, openCloset, result, onKey };
+})();

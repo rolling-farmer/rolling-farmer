@@ -20,6 +20,9 @@ window.G = window.G || {};
     'Smoke and Dust/Smoke Puff', 'Smoke and Dust/Dust Cloud', 'Smoke and Dust/Landing Dust', 'Smoke and Dust/Dirt Kick',
     'Pickups and UI/Coin Sparkle', 'Pickups and UI/Star Burst', 'Pickups and UI/Level Up', 'Pickups and UI/Item Glow',
     'Ambient/Rain', 'Ambient/Bubbles',
+    // 구르기 효과 (꾸미기)
+    'Ambient/Falling Leaves', 'Ambient/Sparkles Ambient', 'Fire/Ember Rise', 'Ambient/Fireflies',
+    'Lightning/Spark Trail', 'Ambient/Stars Twinkle',
   ];
 
   const manifest = {};
@@ -34,10 +37,17 @@ window.G = window.G || {};
   manifest.soil = SS + 'Elements/Crops/soil_01.png';
   manifest.glint = SS + 'Elements/VFX/Glint/spr_deco_glint_01_strip6.png';
   manifest['icon.alert'] = SS + 'UI/expression_alerted.png';
+  manifest['icon.pointer'] = SS + 'UI/indicator.png';
+  manifest['icon.timer'] = SS + 'UI/sandtimer.png';
+  manifest['icon.attack'] = SS + 'UI/expression_attack.png';
+  manifest['hand.open'] = SS + 'UI/hand_open_01.png';
+  manifest['hand.closed'] = SS + 'UI/hand_closed_01.png';
+  manifest.crate = SS + 'Elements/Crops/crate_base.png';
+  for (const a of ['sheep_01', 'cow', 'chicken_01']) manifest[`animal.${a.replace('_01', '')}`] = `${SS}Elements/Animals/spr_deco_${a}_strip4.png`;
 
   const img = {};
   const sheets = { goblin: {}, skeleton: {} };
-  const TINTS = { blue: ['#2a7bff', 'hue'], gold: ['#ffd23a', 'multiply'] };
+  const TINTS = { blue: ['#2a7bff', 'hue'], gold: ['#ffd23a', 'multiply'], red: ['#ff3b2f', 'hue'] };
 
   function tint(src, color, mode) {
     const c = document.createElement('canvas');
@@ -83,5 +93,187 @@ window.G = window.G || {};
   const humanFrames = anim => Math.round(img[`human.base.${anim}`].width / CHAR_FW);
   const vfx = name => { const im = img[`vfx.${name}`]; return { img: im, n: Math.round(im.width / 32) }; };
 
-  G.Assets = { load, img, sheets, vfx, humanFrames, HAIRS, CHAR_FW, CHAR_FH, CHAR_AX, CHAR_AY };
+  // ---------------------------------------------------------------- 내 농부 색 바꾸기
+  // 원본 스프라이트의 피부·윗옷·멜빵 색을 골라 둔 색으로 바꾸고, 머리카락은 밝기 단계별로 새 색을 칠한다.
+  const SRC = {
+    skin:  ['#bb6d53', '#c87f5b', '#e8ad7d'],
+    shirt: ['#a51f33', '#e93245'],
+    pants: ['#252c43', '#374464'],
+  };
+  const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const isOutline = (r, g, b) => r < 0x20 && g < 0x1a && b < 0x2a;
+
+  function bodyPairs(look) {
+    const pairs = [];
+    for (const part of ['skin', 'shirt', 'pants']) {
+      const ramp = G.lookItem(part, look[part]).ramp;
+      SRC[part].forEach((h, i) => pairs.push([rgb(h), rgb(ramp[i])]));
+    }
+    return pairs;
+  }
+
+  // 머리 모양마다 가장 많이 쓴 색(기준 밝기)을 한 번만 계산
+  const hairRef = {};
+  function hairLum(hair) {
+    if (hairRef[hair]) return hairRef[hair];
+    const im = img[`human.${hair}.idle`];
+    const d = pixels(im, 0, 0, im.width, im.height).data, count = {};
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128 || isOutline(d[i], d[i + 1], d[i + 2])) continue;
+      const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      count[k] = (count[k] || 0) + 1;
+    }
+    const top = +Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+    return (hairRef[hair] = lum(top >> 16, (top >> 8) & 255, top & 255));
+  }
+
+  function pixels(src, sx, sy, w, h) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.drawImage(src, sx, sy, w, h, 0, 0, w, h);
+    return x.getImageData(0, 0, w, h);
+  }
+
+  function recolor(data, layer, look) {
+    const d = data.data;
+    if (layer === 'base' || layer === 'tools') {
+      const pairs = bodyPairs(look);
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        for (const [s, t] of pairs) {
+          if (Math.abs(d[i] - s[0]) + Math.abs(d[i + 1] - s[1]) + Math.abs(d[i + 2] - s[2]) < 8) {
+            d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2];
+            break;
+          }
+        }
+      }
+    } else {
+      const ramp = G.lookItem('hairColor', look.hairColor).ramp.map(rgb), ref = hairLum(layer);
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3] || isOutline(d[i], d[i + 1], d[i + 2])) continue;
+        const k = lum(d[i], d[i + 1], d[i + 2]) / ref;
+        const t = ramp[k < 0.62 ? 0 : k < 0.9 ? 1 : k <= 1.12 ? 2 : 3];
+        d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2];
+      }
+    }
+    return data;
+  }
+
+  const layersOf = look => ['base', ...(look.hair === 'none' ? [] : [look.hair]), 'tools'];
+  const lookKey = look => G.LOOK_ORDER.filter(p => p !== 'trail').map(p => look[p]).join('.');
+
+  // 동작 하나(idle·roll·death·hurt)의 시트를 모습대로 칠해서 한 장으로 합친다
+  const sheetCache = new Map();
+  function farmerSheet(look, anim) {
+    const key = lookKey(look) + '|' + anim;
+    if (sheetCache.has(key)) return sheetCache.get(key);
+    const w = img[`human.base.${anim}`].width, h = CHAR_FH;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    for (const layer of layersOf(look)) {
+      const data = recolor(pixels(img[`human.${layer}.${anim}`], 0, 0, w, h), layer, look);
+      const t = document.createElement('canvas');
+      t.width = w; t.height = h;
+      t.getContext('2d').putImageData(data, 0, 0);
+      x.drawImage(t, 0, 0);
+    }
+    const sh = { img: c, n: Math.round(w / CHAR_FW) };
+    if (sheetCache.size > 60) sheetCache.clear();
+    sheetCache.set(key, sh);
+    return sh;
+  }
+  const farmerSheets = look => {
+    const o = {};
+    for (const a of Object.keys(HUMAN_ANIMS)) o[a] = farmerSheet(look, a);
+    return o;
+  };
+
+  // 초상화: 대기 동작 첫 프레임의 머리·몸통 (HTML <img> 용)
+  const portraitCache = new Map();
+  function portrait(look) {
+    const key = lookKey(look);
+    if (portraitCache.has(key)) return portraitCache.get(key);
+    const P = 18, sx = CHAR_AX - P / 2, sy = CHAR_AY - 22;
+    const c = document.createElement('canvas');
+    c.width = P; c.height = P;
+    const x = c.getContext('2d');
+    for (const layer of layersOf(look)) {
+      const t = document.createElement('canvas');
+      t.width = P; t.height = P;
+      t.getContext('2d').putImageData(recolor(pixels(img[`human.${layer}.idle`], sx, sy, P, P), layer, look), 0, 0);
+      x.drawImage(t, 0, 0);
+    }
+    const url = c.toDataURL();
+    if (portraitCache.size > 80) portraitCache.clear();
+    portraitCache.set(key, url);
+    return url;
+  }
+
+  // 이펙트 시트의 한 프레임을 아이콘으로 (필살기·구르기 효과)
+  const iconCache = {};
+  function vfxIcon(name, frac) {
+    const k = name + '|' + (frac == null ? 0.5 : frac);
+    if (iconCache[k]) return iconCache[k];
+    const v = vfx(name), f = Math.min(v.n - 1, Math.floor(v.n * (frac == null ? 0.5 : frac)));
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 32;
+    c.getContext('2d').drawImage(v.img, f * 32, 0, 32, 32, 0, 0, 32, 32);
+    return (iconCache[k] = c.toDataURL());
+  }
+
+  // 스프라이트 한 프레임을 빈 테두리를 잘라 아이콘으로 (HUD·결과·스테이지 목록용)
+  function spriteIcon(key, fw, frame) {
+    const k = 'sp|' + key + '|' + (frame || 0);
+    if (iconCache[k]) return iconCache[k];
+    const im = img[key], w = fw || im.width, h = im.height;
+    const d = pixels(im, (frame || 0) * w, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+      if (d[(y * w + x) * 4 + 3] > 0) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const c = document.createElement('canvas');
+    c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+    c.getContext('2d').drawImage(im, (frame || 0) * w + x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+    return (iconCache[k] = c.toDataURL());
+  }
+  const ICONS = {
+    chicken: () => spriteIcon('animal.chicken', 32, 0),
+    timer: () => spriteIcon('icon.timer'),
+    pumpkin: () => spriteIcon('crop.pumpkin.5'),
+    boss: () => spriteIcon('icon.attack'),
+  };
+  const icon = name => ICONS[name]();
+
+  // 코인 (직접 그린 8×8 픽셀)
+  const COIN_ART = [
+    '..aaaa..',
+    '.abbbba.',
+    'abccebda',
+    'abcbebda',
+    'abbbebda',
+    'abbbedda',
+    '.adddda.',
+    '..aaaa..',
+  ];
+  const COIN_COLORS = { a: '#7a4a12', b: '#ffd23a', c: '#fff3a0', d: '#e09a1e', e: '#c98a14' };
+  let coinCanvas = null, coinUrl = '';
+  function coin() {
+    if (coinCanvas) return coinCanvas;
+    coinCanvas = document.createElement('canvas');
+    coinCanvas.width = 8; coinCanvas.height = 8;
+    const x = coinCanvas.getContext('2d');
+    COIN_ART.forEach((row, y) => [...row].forEach((ch, cx) => {
+      if (ch === '.') return;
+      x.fillStyle = COIN_COLORS[ch];
+      x.fillRect(cx, y, 1, 1);
+    }));
+    coinUrl = coinCanvas.toDataURL();
+    return coinCanvas;
+  }
+  const coinIcon = () => { coin(); return coinUrl; };
+
+  G.Assets = { load, img, sheets, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, coin, coinIcon,
+                HAIRS, CHAR_FW, CHAR_FH, CHAR_AX, CHAR_AY };
 })();
