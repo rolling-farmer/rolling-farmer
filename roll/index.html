@@ -62,6 +62,20 @@
       <span id="chapterStars" class="pill"></span>
     </div>
     <div id="chapterCard"><div class="ribbon"><span id="chapterCardT"></span></div><div id="chapterCardS" class="chsub"></div></div>
+    <div id="chestBar"><div class="ctrack"><i id="chestFill"></i></div><div id="chestBtns"></div></div>
+  </div>
+  <div id="chestPop" class="overlay hidden">
+    <div class="rwrap">
+      <div id="chestRibbon" class="ribbon"><span id="chestTitle"></span></div>
+      <div class="panel wood">
+        <div id="chestBig" class="cbig"><img id="chestImg" alt=""></div>
+        <div id="chestPrize" class="cprize"></div>
+      </div>
+      <div class="pbtns">
+        <button id="btnChestWear" class="cream"><span>입어 보기</span></button>
+        <button id="btnChestOk" class="yellow"><span>좋아!</span></button>
+      </div>
+    </div>
   </div>
 
   <div id="closet" class="overlay hidden">
@@ -116,6 +130,7 @@
         <div id="pauseConds" class="conds"></div>
         <div class="opts">
           <button id="optSound" class="opt"><i class="ic speaker"></i><span>소리</span><em class="tog"></em></button>
+          <button id="optMusic" class="opt"><i class="ic music"></i><span>음악</span><em class="tog"></em></button>
           <button id="optShake" class="opt"><i class="ic shake"></i><span>화면 흔들림</span><em class="tog"></em></button>
         </div>
       </div>
@@ -132,6 +147,7 @@
 
 <script src="../musa/rng.js"></script>
 <script src="../musa/audio.js"></script>
+<script src="music.js"></script>
 <script src="config.js"></script>
 <script src="stages.js"></script>
 <script src="monster-art.js"></script>
@@ -139,6 +155,7 @@
 <script src="assets.js"></script>
 <script src="waves.js"></script>
 <script src="save.js"></script>
+<script src="rewards.js"></script>
 <script src="game.js"></script>
 <script src="scene.js"></script>
 <script src="lobby.js"></script>

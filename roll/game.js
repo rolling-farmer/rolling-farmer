@@ -21,7 +21,7 @@
     hand: $('tutHand'),
     loading: $('loading'), loadText: $('loadText'), over: $('over'), overStats: $('overStats'),
     pause: $('pause'), mute: $('btnMute'), gear: $('btnGear'), pauseConds: $('pauseConds'), pauseStage: $('pauseStage'),
-    optSound: $('optSound'), optShake: $('optShake'),
+    optSound: $('optSound'), optMusic: $('optMusic'), optShake: $('optShake'),
   };
 
   let state = 'loading';   // loading | menu | play | result
@@ -252,6 +252,7 @@
     };
     run.theme = st && st.ch === 2 ? 'cave' : 'farm';
     fieldBg = buildField(seed, run.theme);
+    G.Music.play(run.theme);   // 장 음악 (두목이 나오면 boss)
     state = 'play';
     paused = false;
     aim = null;
@@ -297,7 +298,10 @@
     } else {
       banner(`웨이브 ${run.wave}`, '#ffe066', '');
     }
-    if (run.boss) { ui.boss.querySelector('.nm').textContent = run.boss.def.name; ui.boss.classList.remove('hidden'); updateBossBar(); }
+    if (run.boss) {
+      ui.boss.querySelector('.nm').textContent = run.boss.def.name; ui.boss.classList.remove('hidden'); updateBossBar();
+      G.Music.play('boss', run.theme);
+    }
 
     // 처음 보는 적: 설명 대신 머리 위에 "!" 가 잠깐 뜬다. 어떤 녀석인지는 맞아 보며 알게 된다.
     const fresh = [...new Set(run.enemies.map(e => e.type))].filter(t => !run.seen.has(t));
@@ -1240,6 +1244,7 @@
     ui.hud.classList.add('hidden');
     ui.dock.classList.add('hidden');
     ui.mute.classList.remove('hidden');
+    G.Music.setDuck(0.35);   // 결과 판넬 동안 음악을 낮춘다 (효과음 팡파레가 들리게)
     G.Screens.result(run.result);
   }
 
@@ -1978,6 +1983,7 @@
   function setPaused(v) {
     if (state !== 'play') return;
     paused = v;
+    G.Music.setDuck(v ? 0.4 : 1);
     aim = null;
     if (v) fillPause();
     ui.pause.classList.toggle('hidden', !v);
@@ -1996,6 +2002,7 @@
   }
   function refreshOpts() {
     ui.optSound.classList.toggle('on', !S.isMuted());
+    ui.optMusic.classList.toggle('on', G.Music.isOn());
     ui.optShake.classList.toggle('on', shakeOn);
   }
 
@@ -2048,6 +2055,7 @@
   });
   $('btnPauseMap').addEventListener('click', () => { paused = false; ui.pause.classList.add('hidden'); G.Screens.stages(); });
   ui.optSound.addEventListener('click', () => { S.init(); S.setMuted(!S.isMuted()); refreshMute(); refreshOpts(); });
+  ui.optMusic.addEventListener('click', () => { S.init(); G.Music.setOn(!G.Music.isOn()); refreshOpts(); });
   ui.optShake.addEventListener('click', () => {
     shakeOn = !shakeOn;
     localStorage.setItem('roll.shake', shakeOn ? '1' : '0');

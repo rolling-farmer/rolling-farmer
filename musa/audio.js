@@ -4,6 +4,7 @@ window.G = window.G || {};
 G.Sound = (function () {
   let ctx = null, master = null, noiseBuf = null;
   let muted = localStorage.getItem('fm.muted') === '1';
+  const muteListeners = [];   // 배경 음악 등이 소리 켬/끔을 따라가게
 
   function init() {
     if (!ctx) {
@@ -24,6 +25,7 @@ G.Sound = (function () {
     muted = m;
     localStorage.setItem('fm.muted', m ? '1' : '0');
     if (master) master.gain.value = m ? 0 : 0.5;
+    for (const f of muteListeners) f(m);
   }
 
   function env(g, t0, attack, decay, vol) {
@@ -58,6 +60,8 @@ G.Sound = (function () {
 
   return {
     init, setMuted, isMuted: () => muted,
+    context: () => ctx,                       // 같은 AudioContext 로 배경 음악을 튼다 (init 뒤)
+    onMute: f => muteListeners.push(f),
     hit(combo) {
       const f = 260 * Math.pow(2, Math.min(combo, 36) / 24);
       noise(0.06, 0.28, 'bandpass', 2200);

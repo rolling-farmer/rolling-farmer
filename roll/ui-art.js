@@ -200,7 +200,40 @@ window.G = window.G || {};
       'b..bwwwwb..b',
       '.b.bbbbbb.b.',
     ],
+    music: [
+      '....bbbbbb',
+      '....bbbbbb',
+      '....b....b',
+      '....b....b',
+      '....b....b',
+      '.bbbb..bbb',
+      'bbbbb.bbbb',
+      'bbbbb.bbbb',
+      '.bbb...bb.',
+    ],
   };
+
+  // 보물 상자 (16×14). open = 뚜껑이 뒤로 젖혀지고 금화가 보인다
+  function chest(open) {
+    const W = 16, H = 14;
+    const [c, x] = canvas(W, H);
+    const strap = i => i === 3 || i === 12;
+    if (open) {
+      shape(x, W, H, (i, j) => j >= 0 && j <= 6 && i >= 1 && i <= 14 && !(j === 0 && (i < 3 || i > 12)),
+        (i, j) => (strap(i) ? 'y' : j === 1 ? 'r' : 'B'));
+      shape(x, W, H, (i, j) => j >= 2 && j <= 7 && i >= 3 && i <= 12 && !(j === 2 && (i < 5 || i > 10)) && !(j === 3 && (i === 3 || i === 12)),
+        (i, j) => ((i === 6 && j === 4) || (i === 9 && j === 3) ? 'w' : (i + j * 2) % 5 === 0 ? 'o' : j <= 3 ? 'Y' : 'y'));
+    } else {
+      shape(x, W, H, (i, j) => j >= 0 && j <= 7 && i >= 0 && i < W && !(j === 0 && (i < 2 || i > 13)) && !(j === 1 && (i === 0 || i === 15)),
+        (i, j) => (strap(i) ? (j <= 1 ? 'Y' : 'y') : j === 1 ? 'R' : j >= 5 ? 'B' : 'r'));
+    }
+    shape(x, W, H, (i, j) => j >= 6 && j < H && i >= 0 && i < W,
+      (i, j) => (strap(i) ? (j === 7 ? 'Y' : 'y') : open && j === 7 ? 'b' : j === 7 ? 'R' : j === H - 2 ? 'B' : 'r'));
+    const ly = open ? 7 : 4;   // 자물쇠
+    shape(x, W, H, (i, j) => i >= 6 && i <= 9 && j >= ly && j <= ly + 4,
+      (i, j) => ((i === 7 || i === 8) && j === ly + 2 ? 'k' : j === ly + 1 ? 'Y' : 'y'));
+    return c;
+  }
 
   const url = c => `url(${c.toDataURL()})`;
   const art = (rows, swap) => G.pixelArtCanvas(swap ? rows.map(r => r.replace(/./g, ch => swap[ch] || ch)) : rows);
@@ -215,6 +248,9 @@ window.G = window.G || {};
       '--ui-ribbon': url(ribbon('h', 'p', 'H')),
       '--ui-ribbon-lose': url(ribbon('N', 'G', 'n')),
       '--ui-ribbon-green': url(ribbon('v', 'Y', 'V')),
+      '--ui-ribbon-blue': url(ribbon('c', 'C', 'U')),
+      '--ui-chest': url(chest(false)),
+      '--ui-chest-open': url(chest(true)),
       '--ui-star': url(art(STAR)),
       '--ui-star-off': url(art(STAR, STAR_OFF)),
     };
@@ -226,6 +262,10 @@ window.G = window.G || {};
   const srcCache = {};
   const iconSrc = name => srcCache[name] || (srcCache[name] = art(ICON[name]).toDataURL());
 
-  G.UIArt = { install, iconSrc };
+  // 아이콘 말고 큰 그림도 <img> src 로 (star, starOff, chest, chestOpen)
+  const BIG = { star: () => art(STAR), starOff: () => art(STAR, STAR_OFF), chest: () => chest(false), chestOpen: () => chest(true) };
+  const src = name => srcCache['@' + name] || (srcCache['@' + name] = BIG[name]().toDataURL());
+
+  G.UIArt = { install, iconSrc, src };
   install(document.getElementById('stage'));
 })();

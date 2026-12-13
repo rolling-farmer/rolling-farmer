@@ -53,7 +53,7 @@ description: 굴러라 농부(roll/)에 새 판(스테이지), 새 몬스터·�
 
 ## 새 장 만들기
 
-`G.CHAPTERS`에 `{ n, name }`, `CH3` 배열 → `G.STAGES`에 이어 붙이기 → `stagemap.js` `MAPS[3]`(nodes 12칸, head·tail 길, 장식) → `game.js` `run.theme` → 이전 장 지도의 출구와 이어지게. 장 이동 화살표·장 리본은 `screens.js`가 `G.CHAPTERS`를 보고 알아서 만든다. 장마다 새 적 1~2종 + 새 지형 1종 + 두목 1이 지금까지의 리듬이다.
+`G.CHAPTERS`에 `{ n, name }`, `CH3` 배열 → `G.STAGES`에 이어 붙이기 → `stagemap.js` `MAPS[3]`(nodes 12칸, head·tail 길, 장식) → `game.js` `run.theme` → 이전 장 지도의 출구와 이어지게. 장 이동 화살표·장 리본은 `screens.js`가 `G.CHAPTERS`를 보고 알아서 만든다. 장 별 상자 보상은 `roll/rewards.js` `CHEST_REWARDS[n]`(코인 둘 + 그 장 전용 꾸미기 하나, 꾸미기는 `config.js`에 `chest: n`), 판 음악은 `roll/music.js` `TRACKS`에 그 장 테마 이름으로 곡을 더하고 없을 때 대신할 곡을 `FALLBACK`에. 장마다 새 적 1~2종 + 새 지형 1종 + 두목 1이 지금까지의 리듬이다.
 
 ## 확인과 마무리
 

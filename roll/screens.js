@@ -114,6 +114,7 @@
   function title() {
     G.game.toMenu();
     show('menu');
+    G.Music.play('title');
     const made = Save.made(), look = Save.look();
     G.Lobby.show(look);
     $('lobbyMe').classList.toggle('hidden', !made);
@@ -124,6 +125,7 @@
     $('shopIcon').src = A.img['icon.basket'].src;
     $('charIcon').src = A.portrait(look);
     $('btnShop').classList.toggle('dot', canBuySomething());
+    $('btnStages').classList.toggle('dot', G.Chests.any());   // 열 수 있는 장 상자
   }
 
   function play() {
@@ -139,7 +141,7 @@
   // edit (캐릭터): 가진 꾸미기를 갈아입고, 필살기를 장착한다. 칸 끝의 바구니를 누르면 상점으로.
   //                필살기는 설명 없이 이름·아이콘만 — 써 보면 안다.
   // shop (상점): 코인으로 사는 꾸미기. 입어 보고 사면 바로 입는다.
-  const unowned = part => PARTS[part].items.filter(o => !Save.owns(part, o.id));
+  const unowned = part => PARTS[part].items.filter(o => !Save.owns(part, o.id) && o.price != null);
 
   function openCloset(mode, tab) {
     const saved = Save.look();
@@ -151,6 +153,7 @@
     closet = { mode, saved, look: Object.assign({}, saved), tab: tab || 'hair' };
     G.game.toMenu();
     show('closet');
+    G.Music.play('title');
     $('lookName').value = saved.name;
     renderCloset();
   }
@@ -164,7 +167,7 @@
   const itemsFor = part => PARTS[part].items.filter(o => ({
     create: o.price === 0,
     edit: Save.owns(part, o.id),
-    shop: o.price > 0,
+    shop: o.price > 0 || !!o.chest,
   })[closet.mode]);
 
   function swatch(part, o) {
@@ -223,6 +226,7 @@
     $('lookGrid').innerHTML = itemsFor(part).map(o => {
       const own = Save.owns(part, o.id), on = c.look[part] === o.id, worn = c.saved[part] === o.id;
       const tag = own ? (worn ? '<span class="tag worn">입는 중</span>' : shop ? '<span class="tag have">보유</span>' : '')
+        : o.chest ? `<span class="tag chest"><img src="${G.UIArt.src('chest')}" alt="">${o.chest}장</span>`
         : `<span class="tag price"><img src="${A.coinIcon()}" alt="">${o.price}</span>`;
       return `<button class="it${on ? ' on' : ''}${own ? '' : ' shop'}" data-id="${o.id}">${itemFace(part, o)}` +
         `${o.name ? `<span class="nm">${o.name}</span>` : ''}${tag}</button>`;
@@ -242,6 +246,9 @@
     if (!mine) {
       btn.textContent = '이 모습으로 시작!';
       note = '더 많은 꾸미기는 상점에서 코인으로 살 수 있어요';
+    } else if (!own && cur.chest) {
+      btn.innerHTML = `<img src="${G.UIArt.src('chest')}" alt="">${cur.chest}장 별 상자`;
+      btn.classList.add('poor');
     } else if (!own) {
       const poor = Save.coins() < cur.price;
       btn.innerHTML = poor ? `코인이 모자라요` : `<img src="${A.coinIcon()}" alt="">${cur.price} 사기`;
@@ -326,6 +333,7 @@
   function stages(c) {
     G.game.toMenu();
     show('stages');
+    G.Music.play('title');
     // 지금 할 칸: 열렸는데 아직 못 깬 첫 칸, 다 깼으면 열린 마지막 칸. 내 농부가 그 앞에 선다.
     const nextOpen = G.STAGES.findIndex((_, i) => Save.stageOpen(i) && !Save.cleared(i));
     let cur = nextOpen;
@@ -366,6 +374,77 @@
       b.addEventListener('click', () => { S.init(); go(+b.dataset.i); });
     for (const b of $('stageNodes').querySelectorAll('.chgo'))
       b.addEventListener('click', () => { S.init(); stages(+b.dataset.c); });
+    renderChests(ch.n);
+  }
+
+  // ---------------------------------------------------------------- 장 별 상자 (지도 머리 아래 줄)
+  // 별 1/3 · 2/3 · 전부에 상자. 열 수 있으면 통통 튀고, 누르면 열린다.
+  // 아직 못 여는 상자를 누르면 안에 든 것을 흐리게 보여 준다 (글 설명 없이 ★숫자 + 보상 그림만)
+  let chestCh = 1, chestIt = null;
+  function renderChests(chn) {
+    chestCh = chn;
+    const list = G.Chests.list(chn);
+    $('chestBar').classList.toggle('hidden', !list.length);
+    if (!list.length) return;
+    const { max, have } = list[0];
+    $('chestFill').style.width = `${Math.min(100, have / max * 100)}%`;
+    $('chestBtns').innerHTML = list.map(o => {
+      const st = o.opened ? 'opened' : o.ready ? 'ready' : 'locked';
+      return `<button class="mchest ${st}" data-k="${o.k}" style="left:${o.need / max * 100}%">` +
+        `<img src="${G.UIArt.src(o.opened ? 'chestOpen' : 'chest')}" alt=""><span>★${o.need}</span></button>`;
+    }).join('');
+    for (const b of $('chestBtns').querySelectorAll('.mchest')) b.addEventListener('click', () => tapChest(+b.dataset.k));
+  }
+  function tapChest(k) {
+    S.init();
+    const it = G.Chests.list(chestCh)[k];
+    if (!it) return;
+    if (it.ready) chestPop(G.Chests.open(chestCh, k), 'open');
+    else { S.whiff(); chestPop(it, it.opened ? 'done' : 'peek'); }
+  }
+  function prizeHtml(it) {
+    if (it.coins) return `<img src="${A.coinIcon()}" alt=""><b class="n">+${it.coins.toLocaleString()}</b>`;
+    const [part, id] = it.item, o = G.lookItem(part, id);
+    const face = part === 'trail' ? `<img src="${A.vfxIcon(o.vfx, 0.3)}" alt="">` : `<span class="sw" style="${swatch(part, o)}"></span>`;
+    return `${face}<b>${o.name}</b>`;
+  }
+  function chestPop(it, mode) {
+    chestIt = it;
+    const pop = $('chestPop'), img = $('chestImg'), prize = $('chestPrize');
+    pop.className = `overlay ${mode}`;
+    $('chestRibbon').className = 'ribbon' + (mode === 'open' ? '' : ' blue');
+    $('chestTitle').textContent = mode === 'open' ? '상자!' : `★ ${it.need}`;
+    img.src = G.UIArt.src(mode === 'done' ? 'chestOpen' : 'chest');
+    img.className = '';
+    $('chestBig').classList.remove('burst');
+    prize.innerHTML = prizeHtml(it);
+    prize.className = 'cprize';
+    $('btnChestWear').classList.add('hidden');
+    if (mode !== 'open') return;
+    // 덜컹덜컹 → 뚜껑이 열리며 반짝 → 보상이 튀어나온다
+    img.className = 'shake';
+    S.jump();
+    setTimeout(() => {
+      if (chestIt !== it) return;
+      img.src = G.UIArt.src('chestOpen');
+      img.className = 'pop';
+      $('chestBig').classList.remove('burst'); void $('chestBig').offsetWidth; $('chestBig').classList.add('burst');
+      prize.classList.add('show');
+      S.fever();
+      if (it.coins) { const n = prize.querySelector('.n'); n.textContent = '+0'; countUp(n, it.coins); }
+      $('btnChestWear').classList.toggle('hidden', !it.item);
+    }, 650);
+  }
+  function closeChest(wear) {
+    $('chestPop').classList.add('hidden');
+    const it = chestIt;
+    chestIt = null;
+    if (wear && it && it.item) {
+      Save.setLook(Object.assign({}, Save.look(), { [it.item[0]]: it.item[1] }));
+      openCloset('edit', it.item[0]);
+      return;
+    }
+    renderChests(chestCh);
   }
 
   const go = i => G.game.startStage(i, Save.skill());   // 출발 준비 화면 없이 바로
@@ -461,6 +540,9 @@
       if (ok) { closetAction(); return true; }
       if (k === 'Escape' && closet.mode !== 'create') { closetBack(); return true; }
     }
+    if (current === 'stages' && !$('chestPop').classList.contains('hidden')) {
+      if (ok || k === 'Escape') { closeChest(false); return true; }
+    }
     if (current === 'stages' && k === 'Escape') { title(); return true; }
     if (current === 'result') {
       if (ok) { last.win && last.stage + 1 < G.STAGES.length ? next() : retry(); return true; }
@@ -470,6 +552,8 @@
   }
 
   $('btnStages').addEventListener('click', play);
+  $('btnChestOk').addEventListener('click', () => closeChest(false));
+  $('btnChestWear').addEventListener('click', () => closeChest(true));
   $('btnShop').addEventListener('click', openShop);
   $('btnChar').addEventListener('click', openChar);
   $('lobbyMe').addEventListener('click', openChar);

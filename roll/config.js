@@ -79,7 +79,7 @@ G.COINS = {
   newStar: 20,      // 처음 받는 별 하나마다
 };
 
-// 꾸미기. price 0 = 처음부터 가진 것.
+// 꾸미기. price 0 = 처음부터 가진 것. chest: n = n장 별 상자에서만 나오는 것 (상점에서 못 삼, rewards.js)
 // 색 ramp: 피부 [가장 어두운, 그늘, 기본], 옷 [그늘, 기본], 머리 [가장 어두운, 그늘, 기본, 밝은]
 G.LOOK_PARTS = {
   hair: { label: '머리', items: [
@@ -119,6 +119,7 @@ G.LOOK_PARTS = {
     { id: 'pink',   name: '분홍', price: 80,  ramp: ['#c2456e', '#f27aa0'] },
     { id: 'white',  name: '흰색', price: 100, ramp: ['#9aa3b5', '#e8ecf2'] },
     { id: 'black',  name: '검정', price: 120, ramp: ['#24242f', '#3d3d50'] },
+    { id: 'miner',  name: '광부 주황', chest: 2, ramp: ['#b5501a', '#f77622'] },
   ] },
   pants: { label: '멜빵', items: [
     { id: 'navy',   name: '남색', price: 0,  ramp: ['#252c43', '#374464'] },
@@ -137,6 +138,7 @@ G.LOOK_PARTS = {
     { id: 'firefly',  name: '반딧불',   price: 300, vfx: 'Ambient/Fireflies' },
     { id: 'spark',    name: '찌릿찌릿', price: 300, vfx: 'Lightning/Spark Trail' },
     { id: 'stars',    name: '별가루',   price: 350, vfx: 'Ambient/Stars Twinkle' },
+    { id: 'coinspark', name: '코인 반짝', chest: 1, vfx: 'Pickups and UI/Coin Sparkle' },
   ] },
 };
 G.LOOK_ORDER = ['hair', 'hairColor', 'skin', 'shirt', 'pants', 'trail'];

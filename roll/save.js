@@ -53,11 +53,11 @@ G.Save = (function () {
     // 코인
     coins: () => OPEN_ALL ? Math.max(d.coins, 9999) : d.coins,
     addCoins(n) { d.coins += Math.max(0, Math.round(n)); write(); },
-    // 사기: 코인이 모자라면 false
+    // 사기: 코인이 모자라거나 상자 전용이면 false
     buy(part, id) {
       if (owns(part, id)) return true;
       const price = G.lookItem(part, id).price;
-      if (d.coins < price) return false;
+      if (price == null || d.coins < price) return false;
       d.coins -= price;
       d.owned.push(`${part}.${id}`);
       write();
@@ -77,6 +77,15 @@ G.Save = (function () {
     // 필살기
     skill: () => skillOpen(d.skill) ? d.skill : 'again',
     setSkill(k) { d.skill = k; write(); },
+
+    // 상자 등에서 받은 꾸미기
+    grant(part, id) {
+      const k = `${part}.${id}`;
+      if (!d.owned.includes(k)) { d.owned.push(k); write(); }
+    },
+    // 장 상자 기록 등 (rewards.js). 고친 뒤 flush()
+    bag(k) { return d[k] || (d[k] = {}); },
+    flush: write,
 
     tut: k => !!d.tut[k],
     setTut(k) { d.tut[k] = true; write(); },

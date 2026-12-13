@@ -1,0 +1,119 @@
+// 굴러라 농부 — 배경 음악
+// SUNO 로 만든 파일을 roll/music/ 에 아래 이름으로 넣으면 나온다 (docs/music-suno.md).
+// 파일이 없으면 조용히 넘어간다 → 음악 없이도 게임은 그대로.
+//
+// 효과음(G.Sound)과 같은 AudioContext 를 쓴다. '소리'(설정·로비 왼쪽 아래)를 끄면 음악도 꺼지고,
+// '음악'(설정 창)은 음악만 끈다. 브라우저는 첫 터치 전에는 소리를 못 내서, 그 전에 고른 곡은 기억해 뒀다가 튼다.
+//
+// 곡은 통째로 디코드해서 AudioBufferSourceNode 로 끊김 없이 되풀이한다.
+// loopStart / loopEnd (초): 앞 전주·끝 여운을 빼고 그 구간만 되풀이. 비우면 파일 전체.
+window.G = window.G || {};
+
+G.Music = (function () {
+  const TRACKS = {
+    title: { src: 'music/title.mp3', vol: 0.5 },   // 타이틀(로비)·지도·캐릭터·상점
+    farm:  { src: 'music/farm.mp3',  vol: 0.4 },   // 1장 텃밭 판
+    cave:  { src: 'music/cave.mp3',  vol: 0.4 },   // 2장 동굴 판 (없으면 farm)
+    boss:  { src: 'music/boss.mp3',  vol: 0.45 },  // 두목이 나오면 (없으면 그 장 음악 그대로)
+  };
+  const FALLBACK = { cave: 'farm' };
+  const KEEP = 'title';   // 늘 들고 있는 곡 (지도 ↔ 판 오갈 때 다시 디코드하지 않게)
+
+  let ctx = null, out = null, cur = null, want = null, wantAlt = null, seq = 0, duck = 1;
+  let on = localStorage.getItem('roll.music') !== '0';
+  const bufs = {};   // 이름 → Promise<AudioBuffer | null>
+
+  const level = () => (on && !G.Sound.isMuted() ? 1 : 0) * duck;
+
+  function ensure() {
+    if (out) return true;
+    ctx = G.Sound.context && G.Sound.context();
+    if (!ctx) return false;
+    out = ctx.createGain();
+    out.gain.value = level();
+    out.connect(ctx.destination);
+    return true;
+  }
+
+  function load(name) {
+    if (!(name in bufs)) {
+      bufs[name] = fetch(TRACKS[name].src)
+        .then(r => (r.ok ? r.arrayBuffer() : null))
+        .then(ab => ab && new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)))   // 옛 사파리는 콜백만 된다
+        .catch(() => null);
+    }
+    return bufs[name];
+  }
+  // 그 곡이 없으면 대신할 곡으로
+  async function pick(name, alt) {
+    for (let n = name; n; n = FALLBACK[n]) { const b = await load(n); if (b) return [n, b]; }
+    if (alt && alt !== name) return pick(alt);
+    return [null, null];
+  }
+
+  function start(name, buf) {
+    const t = TRACKS[name], now = ctx.currentTime;
+    const s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = buf;
+    s.loop = true;
+    if (t.loopEnd) { s.loopStart = t.loopStart || 0; s.loopEnd = t.loopEnd; }
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(t.vol, now + 0.8);
+    s.connect(g); g.connect(out);
+    s.start();
+    cur = { name, s, g };
+    // 쓰지 않는 곡은 내려놓는다 (긴 곡을 디코드하면 휴대폰 메모리를 꽤 먹는다)
+    for (const k of Object.keys(bufs)) if (k !== name && k !== KEEP && k !== FALLBACK[want]) delete bufs[k];
+  }
+  function fadeOut(c, sec) {
+    if (!c) return;
+    const now = ctx.currentTime;
+    c.g.gain.cancelScheduledValues(now);
+    c.g.gain.setValueAtTime(c.g.gain.value, now);
+    c.g.gain.linearRampToValueAtTime(0, now + sec);
+    try { c.s.stop(now + sec + 0.05); } catch (_) { /* 이미 멈춤 */ }
+  }
+
+  // 곡 바꾸기. 같은 곡이면 그대로 이어서. alt = 이 곡이 없을 때 틀 곡
+  function play(name, alt) {
+    want = name; wantAlt = alt || null;
+    duck = 1;
+    if (!ensure()) return;
+    apply();
+    const token = ++seq;
+    pick(name, alt).then(([n, buf]) => {
+      if (token !== seq) return;                 // 그 사이 다른 곡을 골랐다
+      if (cur && cur.name === n) return;
+      fadeOut(cur, 0.6);
+      cur = null;
+      if (buf) start(n, buf);
+    });
+  }
+  function stop() { want = null; seq++; if (ctx) fadeOut(cur, 0.6); cur = null; }
+
+  function apply() { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08); }
+  // 결과·설정 창에서 음악을 낮춘다 (0~1)
+  function setDuck(v) { duck = v; apply(); }
+  function setOn(v) { on = v; localStorage.setItem('roll.music', v ? '1' : '0'); apply(); }
+
+  // 첫 터치에 AudioContext 가 생기면 기억해 둔 곡을 튼다
+  function unlock() {
+    G.Sound.init();
+    if (ensure() && want && !(cur && cur.name === want)) play(want, wantAlt);
+  }
+  addEventListener('pointerdown', unlock, true);
+  addEventListener('keydown', unlock, true);
+  if (G.Sound.onMute) G.Sound.onMute(apply);
+  // 탭을 숨기면 쉰다
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend(); else ctx.resume();
+  });
+
+  return {
+    play, stop, setDuck, setOn, isOn: () => on, TRACKS,
+    now: () => (cur ? cur.name : null),
+    // 테스트용: 그 곡 파일이 있는지
+    has: name => (ensure() ? load(name).then(b => !!b) : Promise.resolve(false)),
+  };
+})();
