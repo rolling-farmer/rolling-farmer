@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>굴러라 농부 — 새 몬스터 설정화</title>
+<style>
+  body { margin: 0; background: #2a1d12; color: #f3e3c3; font-family: -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif; }
+  header { padding: 20px 24px 6px; }
+  h1 { margin: 0; font-size: 22px; color: #ffe066; }
+  h1 span { font-size: 14px; color: #c9b48f; font-weight: 600; margin-left: 6px; }
+  header p { margin: 6px 0 0; font-size: 14px; opacity: 0.8; line-height: 1.5; }
+  canvas { display: block; image-rendering: pixelated; }
+  .lineup { margin: 12px 24px 4px; border-radius: 10px; overflow: hidden; box-shadow: 0 3px 0 #1c130c; }
+  .lineup canvas { width: 100%; height: auto; }
+  .road { margin: 10px 24px 0; font-size: 13px; color: #c9b48f; }
+  .road b { color: #ffe066; }
+  .compare { margin: 14px 24px 0; background: #3b2615; border-radius: 12px; padding: 12px 14px; box-shadow: 0 3px 0 #1c130c; }
+  .compare h3 { margin: 0 0 8px; font-size: 15px; color: #ffe066; }
+  .compare .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .compare figure { margin: 0; }
+  .compare canvas { width: 100%; height: auto; border-radius: 8px; }
+  .compare figcaption { font-size: 12.5px; margin-top: 4px; color: #c9b48f; text-align: center; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; padding: 14px 24px 32px; }
+  .card { background: #3b2615; border-radius: 12px; overflow: hidden; box-shadow: 0 3px 0 #1c130c; }
+  .card canvas { width: 100%; height: auto; }
+  .card .body { padding: 12px 14px 14px; }
+  .card h2 { margin: 0; font-size: 18px; color: #ffe066; }
+  .card h2 small { font-size: 12px; color: #c9b48f; font-weight: 600; margin-left: 6px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .stats span { font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 9px; background: #5a3d24; color: #f3e3c3; }
+  .stats span.boss { background: #a8321e; }
+  dl { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; }
+  dt { color: #9be15d; font-weight: 800; margin-top: 6px; }
+  dd { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>새 몬스터 설정화 <span>초안 · 2장 '들판' 후보</span></h1>
+  <p>시안은 Sunnyside 원본과 같은 크기·색·1px 테두리로 직접 찍고, 나노바나나에 원본 옆에 세워 다듬게 한 뒤, 다시 격자로 읽어 게임용으로 정리합니다.
+     카드의 움직임은 기믹을 보여 주는 설정용이고, 게임에 넣을 때 걷기·맞기·쓰러지기 프레임을 더 그립니다.</p>
+</header>
+<div class="lineup"><canvas id="lineup"></canvas></div>
+<div class="road"><b>2장 들판 흐름(안)</b> · 2-1 두더지 → 2-3 슬라임 → 2-5 고슴도치 → 2-8 독버섯 → 2-12 금두꺼비 대왕(두목). 처음 나오는 판은 1장처럼 손으로 배치.</div>
+<div class="compare">
+  <h3>두더지 광부 — 시안 → 나노바나나 → 게임용</h3>
+  <div class="row">
+    <figure><canvas id="cmpDraft"></canvas><figcaption>처음 직접 찍은 시안</figcaption></figure>
+    <figure><canvas id="cmpNB"></canvas><figcaption>나노바나나 결과 (원본 그대로 확대)</figcaption></figure>
+    <figure><canvas id="cmpFinal"></canvas><figcaption>격자로 읽고 흙더미만 고친 게임용</figcaption></figure>
+  </div>
+</div>
+<div class="cards" id="cards"></div>
+
+<script src="../roll/monster-art.js"></script>
+<script>
+(function () {
+  const SS = '../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/';
+  const M = G.MONSTER_ART, art = {};
+  for (const [id, frames] of Object.entries(M)) { art[id] = {}; for (const [f, rows] of Object.entries(frames)) art[id][f] = G.pixelArtCanvas(rows); }
+  const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.src = src; });
+
+  const CARDS = [
+    { id: 'mole', name: '두더지 광부', en: 'Mole', stats: ['체력 2', '가벼움', '숨었다 튀어나옴'],
+      concept: '밭 밑으로 굴을 파서 작물을 뿌리째 훔쳐 가는 도둑. 안전모 램프가 트레이드마크.',
+      gimmick: '한 턴은 땅 위, 한 턴은 땅속. 땅속일 땐 흙더미 위로 안전모만 보이고, 굴러가도 그냥 지나친다. 다음 턴엔 다른 작물 옆에서 튀어나온다.',
+      learn: '나와 있을 때 치는 타이밍. 흙더미가 어디로 가는지 보고 미리 자리 잡기.' },
+    { id: 'slime', name: '슬라임', en: 'Slime', stats: ['체력 2 → 1+1', '말랑함', '갈라짐'],
+      concept: '들판 웅덩이에서 생겨난 말랑한 슬라임. 어디서나 통통 튄다.',
+      gimmick: '세게 맞으면 작은 슬라임 둘로 갈라진다. 약하게 맞으면 농부가 통통 튕겨 나온다(범퍼).',
+      learn: '힘 조절 — 세게 쳐서 가르고, 갈라진 작은 것들은 벽 튕김으로 정리.' },
+    { id: 'hedgehog', name: '고슴도치', en: 'Hedgehog', stats: ['체력 3', '가시', '몸 말기'],
+      concept: '밭두렁 덤불에 사는 까칠한 고슴도치. 건드리면 바로 몸을 만다.',
+      gimmick: '한 턴은 걸어 다니고, 한 턴은 가시공으로 몸을 만다. 말린 가시공에 부딪치면 농부는 찔려서 그 자리에 멈추지만, 가시공은 맞은 방향으로 당구공처럼 굴러가 다른 적을 쓰러뜨린다.',
+      learn: '펴져 있을 때 치기. 말려 있을 땐 내 굴림을 포기하고 다른 적을 맞히는 공으로 쓰기.' },
+    { id: 'mushroom', name: '독버섯', en: 'Toadstool', stats: ['체력 2', '포자', '번식'],
+      concept: '비 온 뒤 밭에 돋아나는 장난꾸러기 버섯. 포자를 퍼뜨려 밭을 버섯밭으로 만든다.',
+      gimmick: '두 턴마다 옆 칸에 아기 버섯을 심는다. 아기는 한 번만 쳐도 터지지만, 놔두면 두 턴 뒤 다 자라 또 포자를 뿌린다.',
+      learn: '무엇부터 칠지 — 아기가 자라기 전에 쓸어 버리거나, 본체부터 끊기.' },
+    { id: 'toad', name: '금두꺼비 대왕', en: 'Golden Toad King · 두목', boss: true, stats: ['두목', '체력 14', '물에 안 빠짐', '점프'],
+      concept: '2장 들판의 두목. 밭 한가운데 연못의 주인으로, 작물을 혀로 낚아채 먹는 욕심쟁이. 쓰러뜨리면 코인이 쏟아진다.',
+      gimmick: '연못 속에선 눈과 왕관만 보이고 맞지 않는다. 두 턴마다 땅으로 뛰어오르는데, 떨어질 자리에 그림자가 먼저 생기고 착지할 때 주변을 밀어낸다. 땅 위에 있을 때만 칠 수 있고, 연못으로 밀어 넣으면 빠지지 않고 다시 숨는다.',
+      learn: '그림자를 보고 피하기, 땅에 나와 있는 짧은 틈에 몰아치기.' },
+  ];
+
+  // ------------------------------------------------------------ 그리기 도구
+  let tiles;
+  function grass(x, w, h, seed) {
+    let s = seed;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let ty = 0; ty < h; ty += 16) for (let tx = 0; tx < w; tx += 16) {
+      const v = rnd() < 0.7 ? [1, 1] : [1 + Math.floor(rnd() * 6), 2];
+      x.drawImage(tiles, v[0] * 16, v[1] * 16, 16, 16, tx, ty, 16, 16);
+    }
+  }
+  function sprite(x, im, cx, footY, o) {
+    o = o || {};
+    x.save();
+    x.translate(Math.round(cx), Math.round(footY));
+    if (o.rot) x.rotate(o.rot);
+    x.scale((o.flip ? -1 : 1) * (o.sx || 1), o.sy || 1);
+    x.globalAlpha = o.a == null ? 1 : o.a;
+    if (o.clip != null) { x.beginPath(); x.rect(-im.width / 2, -o.clip, im.width, o.clip); x.clip(); }
+    x.drawImage(im, -Math.round(im.width / 2), -im.height + (o.dy || 0));
+    x.restore();
+  }
+  function shadow(x, cx, y, w, a) { x.fillStyle = `rgba(40,60,20,${a == null ? 0.28 : a})`; x.fillRect(Math.round(cx - w / 2), Math.round(y), w, 2); }
+  function puff(x, cx, cy, k, col) {   // 흙먼지 점
+    x.fillStyle = col || '#e4a672';
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.3 + k * 2, r = 2 + k * 6;
+      x.globalAlpha = Math.max(0, 1 - k);
+      x.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy - Math.abs(Math.sin(a)) * r * 0.6), 1, 1);
+    }
+    x.globalAlpha = 1;
+  }
+  function pond(x, cx, cy, rx, ry) {
+    for (let py = -ry - 2; py <= ry + 2; py++) for (let px = -rx - 2; px <= rx + 2; px++) {
+      const e = Math.sqrt((px / rx) ** 2 + (py / ry) ** 2);
+      if (e > 1.12) continue;
+      x.fillStyle = e > 1 ? '#54b263' : e > 0.86 ? (py < 0 ? '#bc795c' : '#e4a672') : py < -ry * 0.4 && e > 0.6 ? '#124e89' : '#1e6dd5';
+      x.fillRect(cx + px, cy + py, 1, 1);
+    }
+  }
+
+  // ------------------------------------------------------------ 카드별 장면 (W×H 논리 픽셀)
+  const W = 72, H = 44;
+  const SCENES = {
+    mole(x, t, bg) {
+      x.drawImage(bg, 0, 0);
+      const c = t % 3.2, cx = 36, fy = 38;
+      if (c < 1.8) {
+        const rise = Math.min(1, c / 0.18);
+        const mh = art.mole.up.height;
+        sprite(x, art.mole.up, cx, fy, { clip: Math.round(4 + rise * (mh - 4)), dy: Math.round((1 - rise) * (mh - 4)) + (Math.floor(t * 3) % 2) });
+        if (c < 0.5) puff(x, cx, fy - 4, c / 0.5);
+      } else {
+        sprite(x, art.mole.down, cx + 0, fy);
+        if (c > 2.9) puff(x, cx, fy - 3, (c - 2.9) / 0.3, '#c28569');
+      }
+    },
+    slime(x, t, bg) {
+      x.drawImage(bg, 0, 0);
+      const c = t % 4, cx = 36, fy = 38;
+      if (c < 2.6) {
+        const k = Math.sin(t * 5) * 0.08;
+        shadow(x, cx, fy - 1, 14);
+        sprite(x, art.slime.big, cx, fy, { sx: 1 + k, sy: 1 - k });
+      } else {
+        const p = Math.min(1, (c - 2.6) / 0.35), hop = Math.sin(Math.min(1, (c - 2.6) / 0.6) * Math.PI) * 6;
+        for (const s of [-1, 1]) {
+          shadow(x, cx + s * p * 12, fy - 1, 7);
+          sprite(x, art.slime.small, cx + s * p * 12, fy - hop, { flip: s < 0 });
+        }
+        if (c < 2.9) puff(x, cx, fy - 6, (c - 2.6) / 0.3, '#2ce8f5');
+      }
+    },
+    hedgehog(x, t, bg) {
+      x.drawImage(bg, 0, 0);
+      const c = t % 4.4, fy = 38;
+      if (c < 2) {                               // 걸어 다님
+        const cx = 18 + c * 8;
+        shadow(x, cx, fy - 1, 14);
+        sprite(x, art.hedgehog.idle, cx, fy - (Math.floor(t * 6) % 2));
+      } else {                                   // 몸을 말고, 맞은 가시공이 굴러감
+        const r = Math.min(1, Math.max(0, (c - 2.4) / 0.6)), cx = 34 + r * 22;
+        if (c < 2.3) puff(x, 34, fy - 6, (c - 2) / 0.3, '#ead4aa');
+        if (c > 2.4 && c < 3.0) for (let i = 1; i < 4; i++) puff(x, cx - 6 - i * 4, fy - 1, ((c - 2.4) * 3 + i * 0.3) % 1);
+        shadow(x, cx, fy - 1, 12);
+        sprite(x, art.hedgehog.curled, cx, fy - (c > 2.4 && c < 3.0 ? Math.floor(t * 12) % 2 : 0));
+      }
+    },
+    mushroom(x, t, bg) {
+      x.drawImage(bg, 0, 0);
+      const c = t % 4.5, cx = 36, fy = 38;
+      shadow(x, cx, fy - 1, 12);
+      sprite(x, art.mushroom.adult, cx, fy, { sy: 1 + Math.sin(t * 3) * 0.04 });
+      for (const [dx, at] of [[-18, 1.0], [18, 2.2]]) {
+        if (c < at) continue;
+        const g = Math.min(1, (c - at) / 0.25);
+        if (c - at < 0.5) puff(x, cx + dx, fy - 3, (c - at) / 0.5, '#e43b44');
+        sprite(x, art.mushroom.baby, cx + dx, fy, { sy: g, sx: 0.6 + 0.4 * g, a: c > 4.2 ? (4.5 - c) / 0.3 : 1 });
+      }
+    },
+    toad(x, t, bg) {
+      x.drawImage(bg, 0, 0);
+      const c = t % 5.4, PX = 22, PY = 50, LX = 50, LY = 54, im = art.toad.idle;
+      const arc = (k, x0, y0, x1, y1, h) => [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * h];
+      if (c < 1.6) {                                         // 연못 속: 눈과 왕관만
+        sprite(x, im, PX, PY, { clip: 8, dy: im.height - 8 + (Math.floor(t * 2) % 2) });
+      } else if (c < 2.9) {                                  // 그림자 예고 → 점프
+        const sh = Math.min(1, (c - 1.6) / 0.5);
+        shadow(x, LX, LY - 1, Math.round(8 + sh * 18), 0.18 + sh * 0.2);
+        if (c < 2.2) sprite(x, im, PX, PY, { clip: 8, dy: im.height - 8 });
+        else { const [jx, jy] = arc((c - 2.2) / 0.7, PX, PY, LX, LY, 22); sprite(x, im, jx, jy); }
+        if (c > 2.2 && c < 2.5) puff(x, PX, PY - 2, (c - 2.2) / 0.3, '#2ce8f5');
+      } else if (c < 4.6) {                                  // 땅 위: 칠 수 있는 틈
+        shadow(x, LX, LY - 1, 26);
+        sprite(x, im, LX, LY, { sy: c < 3.1 ? 0.9 : 1 });
+        if (c < 3.3) { puff(x, LX - 16, LY - 1, (c - 2.9) / 0.4); puff(x, LX + 16, LY - 1, (c - 2.9) / 0.4); }
+      } else {                                               // 다시 연못으로
+        const [jx, jy] = arc((c - 4.6) / 0.6, LX, LY, PX, PY, 16);
+        sprite(x, im, jx, jy);
+        if (c > 5.1) puff(x, PX, PY - 2, (c - 5.1) / 0.3, '#2ce8f5');
+      }
+    },
+  };
+
+  // ------------------------------------------------------------ 시작
+  Promise.all([
+    load(SS + 'Tileset/spr_tileset_sunnysideworld_16px.png'),
+    load(SS + 'Characters/Human/IDLE/base_idle_strip9.png'),
+    load(SS + 'Characters/Human/IDLE/shorthair_idle_strip9.png'),
+    load(SS + 'Characters/Goblin/PNG/spr_idle_strip9.png'),
+    load(SS + 'Characters/Skeleton/PNG/skeleton_idle_strip6.png'),
+    load(SS + 'Elements/Crops/carrot_05.png'),
+    load(SS + 'Elements/Crops/soil_01.png'),
+    load('concepts/nanobanana/out/mole-1.webp'),
+  ]).then(([ts, human, hair, gob, skel, carrot, soil, nb]) => {
+    tiles = ts;
+
+    // 두더지 비교: 고블린(원본)을 왼쪽에 세워 크기 비교
+    const CW = 44, CH = 26, CS = 8;
+    const panel = (id, draw) => {
+      const cv = document.getElementById(id); cv.width = CW * CS; cv.height = CH * CS;
+      const bg = document.createElement('canvas'); bg.width = CW; bg.height = CH;
+      const bx = bg.getContext('2d'); bx.imageSmoothingEnabled = false; grass(bx, CW, CH, 41);
+      bx.drawImage(gob, 37, 21, 22, 20, 3, 2, 22, 20);
+      const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+      x.drawImage(bg, 0, 0, CW * CS, CH * CS);
+      draw(x);
+    };
+    const at = (x, im, cx, footY) => x.drawImage(im, Math.round(cx - im.width / 2) * CS, (footY - im.height) * CS, im.width * CS, im.height * CS);
+    panel('cmpDraft', x => at(x, art.mole.draft, 32, 22));
+    panel('cmpFinal', x => at(x, art.mole.up, 32, 22));
+    panel('cmpNB', x => {   // 나노바나나 그림의 한 칸 = 2000/1920*14 px
+      const k = nb.naturalWidth / 1920 * 14, i0 = 116, j0 = 29, w = 21, h = 17;
+      x.drawImage(nb, i0 * k, j0 * k, w * k, h * k, (32 - 10.5) * CS, (22 - h) * CS, w * CS, h * CS);
+    });
+    const scenes = [];
+    const cardsEl = document.getElementById('cards');
+    for (const c of CARDS) {
+      const h = c.id === 'toad' ? 60 : H;
+      const bg = document.createElement('canvas'); bg.width = W; bg.height = h;
+      const bx = bg.getContext('2d'); bx.imageSmoothingEnabled = false;
+      grass(bx, W, h, c.id.length * 97 + 13);
+      if (c.id === 'toad') pond(bx, 22, 48, 17, 7);
+      if (c.id === 'mole') for (const px of [10, 62]) { bx.drawImage(soil, px - 8, h - 12); bx.drawImage(carrot, px - carrot.width / 2, h - 6 - carrot.height + 3); }
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `<canvas width="${W * 5}" height="${h * 5}"></canvas><div class="body">
+        <h2>${c.name}<small>${c.en}</small></h2>
+        <div class="stats">${c.stats.map((s, i) => `<span class="${c.boss && i === 0 ? 'boss' : ''}">${s}</span>`).join('')}</div>
+        <dl><dt>콘셉트</dt><dd>${c.concept}</dd><dt>기믹</dt><dd>${c.gimmick}</dd><dt>배우는 것</dt><dd>${c.learn}</dd></dl></div>`;
+      cardsEl.appendChild(card);
+      const cv = card.querySelector('canvas'), x = cv.getContext('2d');
+      const off = document.createElement('canvas'); off.width = W; off.height = h;
+      const ox = off.getContext('2d'); ox.imageSmoothingEnabled = false;
+      scenes.push({ fn: SCENES[c.id], ox, off, x, bg });
+    }
+
+    // 크기 비교 줄 (게임과 같은 크기 비율)
+    const L = document.getElementById('lineup'), LW = 250, LH = 46, LS = 3;
+    L.width = LW * LS; L.height = LH * LS + 26;
+    const lx = L.getContext('2d'); lx.imageSmoothingEnabled = false;
+    const lbg = document.createElement('canvas'); lbg.width = LW; lbg.height = LH;
+    grass(lbg.getContext('2d'), LW, LH, 99);
+    const ROW = [
+      ['내 농부', 14, (x, t) => { const f = Math.floor(t * 8) % 9; for (const im of [human, hair]) x.drawImage(im, f * 96 + 40, 22, 16, 20, 6, 18, 16, 20); }],
+      ['고블린', 40, (x, t) => x.drawImage(gob, (Math.floor(t * 8) % 9) * 96 + 37, 21, 22, 20, 29, 18, 22, 20)],
+      ['해골', 64, (x, t) => x.drawImage(skel, (Math.floor(t * 8) % 6) * 96 + 38, 22, 20, 20, 54, 18, 20, 20)],
+      ['두더지', 92, (x, t) => sprite(x, art.mole.up, 92, 38)],
+      ['슬라임', 118, (x, t) => sprite(x, art.slime.big, 118, 38, { sy: 1 + Math.sin(t * 5) * 0.06 })],
+      ['고슴도치', 146, (x, t) => sprite(x, art.hedgehog.idle, 146, 38)],
+      ['독버섯', 172, (x, t) => sprite(x, art.mushroom.adult, 172, 38)],
+      ['금두꺼비 대왕', 216, (x, t) => sprite(x, art.toad.idle, 216, 40)],
+    ];
+    const lo = document.createElement('canvas'); lo.width = LW; lo.height = LH;
+    const lox = lo.getContext('2d'); lox.imageSmoothingEnabled = false;
+
+    let t0 = performance.now();
+    (function frame(now) {
+      const t = (now - t0) / 1000;
+      for (const s of scenes) {
+        s.ox.clearRect(0, 0, s.off.width, s.off.height);
+        s.fn(s.ox, t, s.bg);
+        s.x.imageSmoothingEnabled = false;
+        s.x.drawImage(s.off, 0, 0, s.off.width * 5, s.off.height * 5);
+      }
+      lox.drawImage(lbg, 0, 0);
+      for (const [, , d] of ROW) d(lox, t);
+      lx.fillStyle = '#3b2615'; lx.fillRect(0, 0, L.width, L.height);
+      lx.drawImage(lo, 0, 0, LW * LS, LH * LS);
+      lx.font = '700 15px -apple-system, "Apple SD Gothic Neo", sans-serif'; lx.textAlign = 'center'; lx.fillStyle = '#f3e3c3';
+      for (const [name, cx] of ROW) lx.fillText(name, cx * LS, LH * LS + 18);
+      requestAnimationFrame(frame);
+    })(t0);
+  });
+})();
+</script>
+</body>
+</html>
