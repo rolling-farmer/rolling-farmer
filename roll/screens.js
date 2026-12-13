@@ -333,6 +333,13 @@
     cur = Math.max(0, cur);
     const ch = G.CHAPTERS[(c || G.STAGES[cur].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
     $('chapterName').textContent = `${ch.n}장 · ${ch.name}`;
+    // 머리의 장 화살표: 앞 장 / 다음 장 (아직 안 열린 장은 자물쇠, 없는 장은 숨김)
+    const pv = G.CHAPTERS[ch.n - 2], nxc = G.CHAPTERS[ch.n];
+    setArrow($('chPrev'), pv, true);
+    setArrow($('chNext'), nxc, nxc && Save.stageOpen(nxc.from));
+    // 다른 장으로 넘어오면 장 이름 리본이 내려왔다 올라간다
+    if (shownCh && shownCh !== ch.n) chapterCard(ch);
+    shownCh = ch.n;
     $('chapterStars').innerHTML = `<i>★</i>${idx.reduce((n, i) => n + Save.stars(i), 0)}/${ch.count * 3}`;
     // 다 지나온 장이면 내 농부는 마지막 칸 앞 (다음 장으로 가는 길목), 아직 안 온 장이면 첫 칸 앞
     const P = G.StageMap.nodes(ch.n), curCh = G.STAGES[cur].ch;
@@ -351,9 +358,9 @@
     // 장 넘기기: 다음 장은 윗 울타리 문에, 앞 장은 아래 길 입구에 팻말
     const nx = G.CHAPTERS[ch.n], ex = G.StageMap.exit(ch.n), en = G.StageMap.entry(ch.n);
     if (nx && ex && Save.stageOpen(nx.from))
-      html += `<button class="chgo up" data-c="${nx.n}" style="left:calc(var(--u) * ${ex[0]});top:calc(var(--u) * ${ex[1]})"><i>▲</i>${nx.n}장</button>`;
+      html += `<button class="chgo up" data-c="${nx.n}" style="left:calc(var(--u) * ${ex[0]});top:calc(var(--u) * ${ex[1]})"><i></i><span>${nx.n}장</span></button>`;
     if (ch.n > 1 && en)
-      html += `<button class="chgo down" data-c="${ch.n - 1}" style="left:calc(var(--u) * ${en[0]});top:calc(var(--u) * ${en[1]})"><i>▼</i>${ch.n - 1}장</button>`;
+      html += `<button class="chgo down" data-c="${ch.n - 1}" style="left:calc(var(--u) * ${en[0]});top:calc(var(--u) * ${en[1]})"><i></i><span>${ch.n - 1}장</span></button>`;
     $('stageNodes').innerHTML = html;
     for (const b of $('stageNodes').querySelectorAll('.node:not(.locked)'))
       b.addEventListener('click', () => { S.init(); go(+b.dataset.i); });
@@ -363,29 +370,49 @@
 
   const go = i => G.game.startStage(i, Save.skill());   // 출발 준비 화면 없이 바로
 
+  let shownCh = 0;
+  function setArrow(b, chap, open) {
+    b.classList.toggle('none', !chap);
+    b.classList.toggle('locked', !!chap && !open);
+    b.dataset.c = chap ? chap.n : '';
+  }
+  function chArrow(b) {
+    S.init();
+    if (!b.dataset.c) return;
+    if (b.classList.contains('locked')) {
+      b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope');
+      S.whiff();
+      return;
+    }
+    S.jump();
+    stages(+b.dataset.c);
+  }
+  function chapterCard(ch) {
+    $('chapterCardT').textContent = `${ch.n}장`;
+    $('chapterCardS').textContent = ch.name;
+    for (const n of [$('chapterCard'), el.stages]) {
+      n.classList.remove('swap'); void n.offsetWidth; n.classList.add('swap');
+    }
+  }
+
   // ---------------------------------------------------------------- 결과
   function result(r) {
     last = r;
     show('result');
     const s = G.STAGES[r.stage];
     el.result.classList.toggle('lose', !r.win);
-    $('resStage').textContent = `${G.stageLabel(r.stage)} ${s.name}`;
+    $('resRibbon').className = 'ribbon' + (r.win ? '' : ' lose');
     $('resTitle').textContent = r.win ? '클리어!' : '실패…';
-    // 별 아래에는 글 대신 그 별에 걸린 숫자만: 지킨 호박, 쓴 발수(버티기는 쫓아낸 수)
-    if (r.win) {
-      const t = r.third;
-      const badges = ['', `<img src="${A.icon('pumpkin')}" alt="">${r.kept}/${r.lives}`,
-                      t.kind === 'shots' ? `${t.got}발` : `${t.got}/${t.need}`];
-      $('resStars').innerHTML = r.stars.map((ok, k) => `<span class="${ok ? 'on' : ''}"><i>★</i><em>${badges[k]}</em></span>`).join('');
-    } else $('resStars').innerHTML = '';
-    $('resScore').textContent = `점수 ${r.score.toLocaleString()}`;
+    $('resStage').textContent = `${G.stageLabel(r.stage)} ${s.name}`;
+    // 큰 별 셋: 하나씩 '뽕' 하고 켜진다 (가운데가 조금 크고 높게)
+    $('resStars').innerHTML = r.win ? [0, 1, 2].map(k => `<i class="${r.stars[k] ? 'on' : ''}" style="--k:${k}"></i>`).join('') : '';
+    // 별 조건 줄: 이룬 것은 별이 켜지고, 못 이룬 것은 흐리게
+    $('resConds').innerHTML = G.StarCond.rows(s, r.conds || [], false);
 
     const c = r.coins || { total: 0, kill: 0, clear: 0, star: 0, newStars: 0 };
-    const parts = [`처치 ${c.kill}`];
-    if (c.clear) parts.push(`클리어 ${c.clear}`);
-    if (c.star) parts.push(`새 별 ${c.newStars}개 ${c.star}`);
-    $('resCoins').innerHTML = `<div class="got"><img src="${A.coinIcon()}" alt="">+${c.total}</div>` +
-      `<div class="why">${parts.join(' · ')} — 가진 코인 ${Save.coins().toLocaleString()}</div>`;
+    $('resCoins').innerHTML = `<div class="got"><img src="${A.coinIcon()}" alt=""><b data-n="${c.total}">+0</b></div>` +
+      `<div class="why">점수 ${r.score.toLocaleString()}${c.star ? ` · 새 별 보너스 ${c.star}` : ''}</div>`;
+    countUp($('resCoins').querySelector('b'), c.total);
 
     // 새 필살기는 바로 들고 가게 한다 (다음 판에서 써 보며 알게)
     if (r.skills && r.skills.length) Save.setSkill(r.skills[r.skills.length - 1]);
@@ -398,8 +425,23 @@
 
     const hasNext = r.win && r.stage + 1 < G.STAGES.length;
     $('btnNext').classList.toggle('hidden', !hasNext);
-    $('btnResRetry').classList.toggle('ghost', hasNext);
-    if (r.win) S.fever(); else S.gameover();
+    $('btnResRetry').className = hasNext ? 'cream' : 'yellow';
+    if (r.win) {
+      S.fever();
+      r.stars.forEach((on, k) => { if (on) setTimeout(() => current === 'result' && S.coin(), 450 + k * 280); });
+    } else S.gameover();
+  }
+
+  // 코인 숫자가 0 부터 올라간다
+  function countUp(b, n) {
+    const t0 = performance.now(), dur = 600, delay = 900;
+    const tick = now => {
+      if (!b.isConnected) return;
+      const k = Math.max(0, Math.min(1, (now - t0 - delay) / dur));
+      b.textContent = '+' + Math.round(n * k).toLocaleString();
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   function next() {
@@ -439,6 +481,8 @@
   $('btnNext').addEventListener('click', next);
   $('btnResRetry').addEventListener('click', retry);
   $('btnResList').addEventListener('click', () => stages());
+  $('chPrev').addEventListener('click', e => chArrow(e.currentTarget));
+  $('chNext').addEventListener('click', e => chArrow(e.currentTarget));
 
   G.Screens = { hideAll, title, stages, openCloset, result, onKey };
 })();

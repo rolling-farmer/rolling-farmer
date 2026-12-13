@@ -55,6 +55,9 @@ window.G = window.G || {};
   manifest['deco.mushroomBlue'] = `${SS}Elements/Plants/spr_deco_mushroom_blue_01_strip4.png`;   // 2장 동굴
   manifest['icon.love'] = SS + 'UI/expression_love.png';
   manifest['icon.basket'] = SS + 'UI/basket.png';
+  manifest['icon.shot'] = SS + 'UI/arrow_up.png';
+  manifest['ui.arrowL'] = SS + 'UI/arrow_left.png';
+  manifest['ui.arrowR'] = SS + 'UI/arrow_right.png';
   manifest['icon.indicator'] = SS + 'UI/indicator.png';
 
   const img = {};
@@ -276,6 +279,9 @@ window.G = window.G || {};
     timer: () => spriteIcon('icon.timer'),
     pumpkin: () => spriteIcon('crop.pumpkin.5'),
     boss: () => spriteIcon('icon.attack'),
+    attack: () => spriteIcon('icon.attack'),
+    shot: () => spriteIcon('icon.shot'),
+    basket: () => spriteIcon('icon.basket'),
   };
   const icon = name => ICONS[name]();
 

@@ -20,7 +20,8 @@
     dock: $('dock'), dockBtn: $('dockSkill'), dockCoinN: $('dockCoinN'), dockCoins: $('dockCoins'),
     hand: $('tutHand'),
     loading: $('loading'), loadText: $('loadText'), over: $('over'), overStats: $('overStats'),
-    pause: $('pause'), mute: $('btnMute'),
+    pause: $('pause'), mute: $('btnMute'), gear: $('btnGear'), pauseConds: $('pauseConds'), pauseStage: $('pauseStage'),
+    optSound: $('optSound'), optShake: $('optShake'),
   };
 
   let state = 'loading';   // loading | menu | play | result
@@ -157,6 +158,55 @@
   function getBest(mode, seed) { return parseInt(localStorage.getItem(bestKey(mode, seed)) || '0', 10); }
   const stageLabel = () => G.stageLabel(run.stageIdx);
 
+  // 별 조건 정의 (판 데이터 stars: [②, ③], 없으면 호박 지키기 + 기준 발사 수 / 버티기는 처치 수)
+  G.StarCond = {
+    list(st) {
+      const rest = st.stars || [{ t: 'safe' }, st.goal === 'survive' ? { t: 'kills', n: st.kills } : { t: 'shots', n: st.par }];
+      return [{ t: 'clear' }, ...rest];
+    },
+    icon(c, st) {
+      switch (c.t) {
+        case 'clear': return A.icon({ rescue: 'chicken', survive: 'timer' }[st && st.goal] || 'attack');
+        case 'safe': return A.icon('pumpkin');
+        case 'shots': return A.icon('shot');
+        case 'kills': return A.icon('attack');
+        case 'harvest': return A.icon('basket');
+        case 'combo': return G.UIArt.iconSrc('burst');
+        case 'drown': return G.UIArt.iconSrc('drop');
+      }
+      return '';
+    },
+    label(c, st) {
+      switch (c.t) {
+        case 'clear': return { rescue: '닭 모두 구하기', boss: '두목 쓰러뜨리기', survive: `${st.turns}턴 버티기` }[st.goal] || '모두 물리치기';
+        case 'safe': return '호박 지키기';
+        case 'shots': return `${c.n}발 안에 깨기`;
+        case 'kills': return `${c.n}마리 물리치기`;
+        case 'harvest': return `다 자란 작물 ${c.n}번 밟기`;
+        case 'combo': return `한 번에 ${c.n}마리 맞히기`;
+        case 'drown': return `연못에 ${c.n}마리 풍덩`;
+      }
+      return '';
+    },
+    hud(c) {
+      if (c.t === 'shots') return String(Math.max(0, c.need - c.got));
+      return `${c.got}/${c.need}`;
+    },
+    value(c) {
+      if (c.t === 'clear') return '';
+      if (c.t === 'shots') return `${c.got}발`;
+      return `${c.got}/${c.need}`;
+    },
+    // 판넬 안 조건 줄 (결과·설정 창). live = 아직 판이 진행 중
+    rows(st, states, live) {
+      return states.map((c, k) => {
+        const cls = c.ok ? 'ok' : (live ? (c.fail ? 'fail' : '') : 'fail');
+        return `<div class="crow ${cls}" style="--k:${k}"><i class="cst"></i><img src="${this.icon(c, st)}" alt="">` +
+          `<span class="lb">${this.label(c, st)}</span><b>${live && c.t === 'clear' ? '' : this.value(c)}</b></div>`;
+      }).join('');
+    },
+  };
+
   let uid = 0;
   function makeEnemy(spec) {
     const def = DEFS[spec.type];
@@ -190,6 +240,7 @@
       mode: cfg.mode, stageIdx: cfg.stage, stage: st, goal: st ? st.goal : 'endless', seed,
       gen: G.WaveGen(seed), rng: G.makeRng((seed ^ 0xabcdef) >>> 0),
       wave: 0, turn: 0, score: 0, kills: 0, drowned: 0, bestShot: 0, shots: 0, shotsThisWave: 0,
+      harvested: 0, shotHits: new Set(), bestHits: 0,
       phase: 'aim', ground: 'normal',
       farmer: makeFarmer(G.Save.look(), cfg.skill || G.Save.skill()),
       coins: 0, coinsShown: 0, coinFx: [], coinSndT: 0,
@@ -277,7 +328,34 @@
                    front: o.front !== false, rot: o.rot || 0, loop: o.loop || 0 });
   }
   const hitstop = s => { run.hitstop = Math.max(run.hitstop, s); };
-  const shake = a => { run.shake = Math.max(run.shake, a); };
+  let shakeOn = localStorage.getItem('roll.shake') !== '0';   // 설정 창에서 끌 수 있다
+  const shake = a => { if (shakeOn) run.shake = Math.max(run.shake, a); };
+
+  // ---------------------------------------------------------------- 별 조건
+  // ① 은 늘 클리어, ②③ 은 판마다 (G.StarCond.list). 진행 중에도 HUD 칩에 보여 준다.
+  // 한 번 굴러서 맞힌 적 수 (몸통·알까기·폭발·필살기 모두)
+  function countShotHit(e) {
+    run.shotHits.add(e.id);
+    run.bestHits = Math.max(run.bestHits, run.shotHits.size);
+  }
+  function starStates(won) {
+    const st = run.stage;
+    if (!st) return [];
+    const lives = C.LIFE_XS.length;
+    return G.StarCond.list(st).map(c => {
+      let got = 0, need = c.n || 0, ok = false, fail = false;
+      switch (c.t) {
+        case 'clear': ok = won; break;
+        case 'safe': got = lives - run.livesLost; need = lives; ok = run.livesLost === 0 && won; fail = run.livesLost > 0; break;
+        case 'shots': got = run.shots; ok = won && run.shots <= need; fail = run.shots > need || (!won && run.shots >= need && run.phase === 'aim'); break;
+        case 'kills': got = run.kills; ok = got >= need; break;
+        case 'harvest': got = run.harvested; ok = got >= need; break;
+        case 'combo': got = run.bestHits; ok = got >= need; break;
+        case 'drown': got = run.drowned; ok = got >= need; break;
+      }
+      return Object.assign({}, c, { got, need, ok, fail: fail && !ok });
+    });
+  }
 
   function floater(text, x, y, cls) {
     const el = document.createElement('div');
@@ -325,7 +403,7 @@
     f.quakeDone = f.skill !== 'quake';
     f.chainLeft = f.skill === 'chain' ? 6 : 0;
     run.phase = 'roll';
-    run.rollT = 0; run.stillT = 0; run.shotCombo = 0;
+    run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set();
     run.shots++; run.shotsThisWave++;
     for (const e of run.enemies) if (e.alertT > 0.4) e.alertT = 0.4;
     if (f.skill) castSkill(f);
@@ -643,6 +721,7 @@
 
   function damage(e, dmg, cls) {
     if (e.dead) return;
+    countShotHit(e);
     const split = e.def.split && dmg >= 2;   // 슬라임은 세게 맞으면 체력 대신 갈라진다
     if (!split) e.hp -= dmg;
     e.hurtT = 0.25;
@@ -740,6 +819,7 @@
   function drown(e) {
     e.dead = true; e.drowned = true; e.deathT = 0; e.vx = e.vy = 0;
     run.kills++; run.drowned++;
+    countShotHit(e);
     run.shotCombo++;
     dropCoins(e.x, e.y - 6, e.def.boss ? G.COINS.boss : G.COINS.kill);
     run.score += 100 + 10 * run.shotCombo;
@@ -756,6 +836,7 @@
     const def = G.CROPS[c.type];
     const f = run.farmer;
     run.crops.splice(run.crops.indexOf(c), 1);
+    run.harvested++;
     addVfx('Pickups and UI/Star Burst', c.x, c.y - 4);
     floater(def.label, c.x, c.y - 12, 'good');
     run.score += 30;
@@ -1006,17 +1087,16 @@
     run.hand = null;
     for (const e of alive()) { e.dead = true; e.fled = true; e.deathT = 0; addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 3); }
     for (const b of [run.farmer, ...run.animals]) b.vx = b.vy = 0;
-    const stars = [true, run.livesLost === 0, st.goal === 'survive' ? run.kills >= st.kills : run.shots <= st.par];
+    const conds = starStates(true);
+    const stars = conds.map(c => c.ok);
     const n = stars.filter(Boolean).length;
     run.score += 500 + livesLeft() * 200;
     const rec = G.Save.record(run.stageIdx, n);
     const coins = { kill: run.coins, clear: G.COINS.clear, star: rec.newStars * G.COINS.newStar, newStars: rec.newStars };
     coins.total = coins.kill + coins.clear + coins.star;
     G.Save.addCoins(coins.total);
-    const surv = st.goal === 'survive';
-    run.result = { win: true, stage: run.stageIdx, stars, n, skills: rec.skills, coins, score: run.score,
-                   kept: livesLeft(), lives: C.LIFE_XS.length,
-                   third: surv ? { kind: 'kills', got: run.kills, need: st.kills } : { kind: 'shots', got: run.shots, need: st.par } };
+    run.result = { win: true, stage: run.stageIdx, stars, n, conds, skills: rec.skills, coins, score: run.score,
+                   kept: livesLeft(), lives: C.LIFE_XS.length };
     banner('클리어!', '#9be15d', '');
     addVfx('Pickups and UI/Level Up', run.farmer.x, run.farmer.y - 10);
     S.fever();
@@ -1150,7 +1230,7 @@
   function fail() {
     const coins = { kill: run.coins, clear: 0, star: 0, newStars: 0, total: run.coins };
     G.Save.addCoins(coins.total);
-    run.result = { win: false, stage: run.stageIdx, score: run.score, coins };
+    run.result = { win: false, stage: run.stageIdx, score: run.score, coins, conds: starStates(false) };
     showResult();
   }
 
@@ -1773,7 +1853,8 @@
   let lastHud = '';
   function updateHud(force) {
     if (!run) return;
-    const key = [run.score, run.wave, run.turn, run.shots, run.kills, run.cagesBroken, alive().length, run.phase].join('|');
+    const key = [run.score, run.wave, run.turn, run.shots, run.kills, run.cagesBroken, alive().length, run.phase,
+                 run.harvested, run.bestHits, run.drowned, run.livesLost].join('|');
     if (key === lastHud && !force) return;
     lastHud = key;
     ui.score.textContent = run.score.toLocaleString();
@@ -1781,11 +1862,9 @@
       const st = run.stage, total = st.waves.length;
       ui.stageN.textContent = stageLabel() + (total > 1 ? ` · ${run.wave}/${total}` : '');
       ui.goalN.innerHTML = goalProgress();
-      // 별 하나가 걸린 숫자: 보통은 남은 발수(0 밑으로 가면 별이 꺼짐), 버티기는 쫓아낸 수
-      const surv = st.goal === 'survive', left = st.par - run.shots;
-      ui.starGoal.innerHTML = `<i>★</i>${surv ? `${run.kills}/${st.kills}` : left >= 0 ? left : ''}`;
-      ui.starGoal.classList.toggle('fail', !surv && left < 0);
-      ui.starGoal.classList.toggle('done', surv && run.kills >= st.kills);
+      // 별 ②③ 조건: 아이콘 + 숫자 칩 (이루면 초록, 못 이루게 되면 흐리게)
+      ui.starGoal.innerHTML = starStates(false).slice(1).map(c =>
+        `<span class="chip ${c.ok ? 'ok' : c.fail ? 'fail' : ''}"><i class="st"></i><img src="${G.StarCond.icon(c)}" alt="">${G.StarCond.hud(c)}</span>`).join('');
     } else {
       ui.stageN.textContent = `웨이브 ${run.wave}`;
       const g = G.GROUNDS[run.ground];
@@ -1900,7 +1979,24 @@
     if (state !== 'play') return;
     paused = v;
     aim = null;
+    if (v) fillPause();
     ui.pause.classList.toggle('hidden', !v);
+  }
+
+  // 설정 창: 이번 판 별 조건(지금까지), 소리·화면 흔들림, 계속·다시·지도
+  function fillPause() {
+    if (run.stage) {
+      ui.pauseStage.textContent = `${stageLabel()} ${run.stage.name}`;
+      ui.pauseConds.innerHTML = G.StarCond.rows(run.stage, starStates(false), true);
+    } else {
+      ui.pauseStage.textContent = `웨이브 ${run.wave}`;
+      ui.pauseConds.innerHTML = '';
+    }
+    refreshOpts();
+  }
+  function refreshOpts() {
+    ui.optSound.classList.toggle('on', !S.isMuted());
+    ui.optShake.classList.toggle('on', shakeOn);
   }
 
   const refreshMute = () => { ui.mute.textContent = S.isMuted() ? '🔇 소리 끔' : '🔊 소리 켬'; };
@@ -1914,8 +2010,7 @@
   stage.addEventListener('pointerdown', e => {
     if (e.target.closest('button, a, input, .panel')) return;
     S.init();
-    if (state !== 'play') return;
-    if (paused) { setPaused(false); return; }
+    if (state !== 'play' || paused) return;   // 설정 창이 열려 있으면 창의 버튼으로만
     if (run.phase !== 'aim') return;
     const [x, y] = toLogical(e);
     aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y };
@@ -1935,8 +2030,7 @@
     const k = e.key;
     if (k === 'm' || k === 'M') { S.setMuted(!S.isMuted()); refreshMute(); return; }
     if (state === 'play') {
-      if (paused) { setPaused(false); return; }
-      if (k === 'Escape' || k === 'p' || k === 'P') setPaused(true);
+      if (k === 'Escape' || k === 'p' || k === 'P') setPaused(!paused);
       return;
     }
     if (state === 'result' && !run.stage && (k === ' ' || k === 'Enter')) { e.preventDefault(); retryEndless(); return; }
@@ -1944,6 +2038,21 @@
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
+  // 설정 창 버튼
+  ui.gear.addEventListener('click', () => { S.init(); setPaused(true); });
+  $('btnResume').addEventListener('click', () => setPaused(false));
+  $('btnPauseRetry').addEventListener('click', () => {
+    if (!run) return;
+    paused = false; ui.pause.classList.add('hidden');
+    if (run.stage) startRun({ mode: 'stage', stage: run.stageIdx, skill: run.farmer.skillKey }); else retryEndless();
+  });
+  $('btnPauseMap').addEventListener('click', () => { paused = false; ui.pause.classList.add('hidden'); G.Screens.stages(); });
+  ui.optSound.addEventListener('click', () => { S.init(); S.setMuted(!S.isMuted()); refreshMute(); refreshOpts(); });
+  ui.optShake.addEventListener('click', () => {
+    shakeOn = !shakeOn;
+    localStorage.setItem('roll.shake', shakeOn ? '1' : '0');
+    refreshOpts();
+  });
   $('btnRetry').addEventListener('click', retryEndless);
   $('btnTitle').addEventListener('click', () => G.Screens.title());
   ui.mute.addEventListener('click', () => { S.init(); S.setMuted(!S.isMuted()); refreshMute(); });

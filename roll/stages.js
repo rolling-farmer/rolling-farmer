@@ -4,8 +4,10 @@
 // 화면에 보이는 번호는 G.stageLabel(i) → '2-1' 처럼 장 안에서 다시 센다.
 //
 // goal: clear(전멸) | rescue(닭장 전부 부수기) | boss(두목 쓰러뜨리기) | survive(N턴 버티기)
-// 별 3개: ① 클리어 ② 호박 안 뺏김 ③ par발 이내 (survive는 kills마리 이상 처치)
-// 목표·별 조건은 게임 안에서 글로 설명하지 않는다. 판 배치와 HUD 아이콘으로 알게 한다.
+// 별 3개: ① 클리어 + stars: [②, ③] 조건. 없으면 ② 호박 지키기 ③ par발 안에 (survive는 kills마리 처치)
+//   조건 t: safe(호박 안 뺏김) | shots(n발 안에) | kills(n마리) | harvest(다 자란 작물 n번 밟기)
+//          combo(한 번 굴러서 n마리 맞히기) | drown(연못에 n마리)
+// 판 중에는 HUD 오른쪽 위 칩(아이콘+숫자), 설정 창, 결과 판넬에 조건이 보인다. 시작 전 설명 창은 없다.
 //
 // waves[i] 웨이브 하나:
 //   e      적 구성 { 종류: 마릿수 }
@@ -43,10 +45,10 @@ const CH1 = [
       crops: [['carrot', 72, 182, 5], ['sunflower', 32, 160, 3], ['cabbage', 112, 150, 2]],
     } }] },
 
-  { name: '옹기종기', goal: 'clear', par: 3,
+  { name: '옹기종기', goal: 'clear', par: 3, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 3 }],
     waves: [{ e: { goblin: 5 }, form: 'cluster', crops: 3 }] },
 
-  { name: '연못가', goal: 'clear', par: 4,
+  { name: '연못가', goal: 'clear', par: 4, stars: [{ t: 'drown', n: 2 }, { t: 'shots', n: 4 }],
     waves: [{ place: {
       e: [['goblin', 72, 88], ['goblin', 50, 70], ['goblin', 104, 96], ['goblin', 46, 112], ['goblin', 100, 136]],
       ponds: [[72, 62, 13], [28, 118, 12]],
@@ -60,7 +62,7 @@ const CH1 = [
       crops: [['sunflower', 100, 182, 5], ['pumpkin', 30, 150, 2], ['carrot', 44, 196, 3]],
     } }] },
 
-  { name: '날쌘 녀석들', goal: 'clear', par: 7,
+  { name: '날쌘 녀석들', goal: 'clear', par: 7, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 7 }],
     waves: [
       { e: { goblin: 3, runner: 2 }, form: 'vee', sheep: 1 },
       { e: { goblin: 3, runner: 2 }, form: 'row', sheep: 1, rocks: 1 },
@@ -69,7 +71,7 @@ const CH1 = [
   { name: '두목 등장', goal: 'boss', par: 8,
     waves: [{ e: { chief: 1, goblin: 2 }, form: 'boss', rocks: 2, crops: 4 }] },
 
-  { name: '말랑말랑', goal: 'clear', par: 9,
+  { name: '말랑말랑', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
     waves: [
       { place: {
         e: [['slime', 72, 136], ['goblin', 46, 128], ['goblin', 98, 128], ['slime', 36, 82], ['goblin', 96, 78]],
@@ -82,10 +84,10 @@ const CH1 = [
   { name: '비 오는 날', goal: 'survive', turns: 8, kills: 10, spawnEvery: 2, spawn: { goblin: 2, runner: 1 },
     waves: [{ e: { goblin: 4 }, form: 'row', ground: 'slick', sheep: 1 }] },
 
-  { name: '진흙탕 구출', goal: 'rescue', par: 7, spawn: { goblin: 2, runner: 1 },
+  { name: '진흙탕 구출', goal: 'rescue', par: 7, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 7 }], spawn: { goblin: 2, runner: 1 },
     waves: [{ e: { goblin: 4, runner: 1 }, form: 'scatter', ground: 'mud', cages: 3, sheep: 1 }] },
 
-  { name: '펑!', goal: 'clear', par: 9,
+  { name: '펑!', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 9 }],
     waves: [
       { place: {
         e: [['gbomber', 72, 104], ['goblin', 57, 95], ['goblin', 87, 95], ['goblin', 58, 120], ['goblin', 86, 120],
@@ -143,10 +145,10 @@ const CH2 = [
   { name: '무너지는 갱도', goal: 'survive', turns: 8, kills: 6, spawnEvery: 2, spawn: { skeleton: 1, mole: 1 },
     waves: [{ e: { skeleton: 3, mole: 1 }, form: 'row', rocks: 2, crops: 5 }] },
 
-  { name: '진흙 구출', goal: 'rescue', par: 8, spawn: { mole: 1, skeleton: 2 },
+  { name: '진흙 구출', goal: 'rescue', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }], spawn: { mole: 1, skeleton: 2 },
     waves: [{ e: { mole: 2, skeleton: 2 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, crops: 5 }] },
 
-  { name: '수정 미로', goal: 'clear', par: 9,
+  { name: '수정 미로', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
     waves: [{ e: { skeleton: 3, bomber: 1, mole: 2 }, form: 'ring', crystals: 4, crops: 5 }] },
 
   { name: '뼈무덤', goal: 'clear', par: 13,
