@@ -67,6 +67,7 @@ G.Sound = (function () {
     // 파고 또 파고: 삽질(단단할수록 높고 딱딱한 소리), 부서짐, 동전
     dig(hard) { noise(0.06, 0.22, 'lowpass', 450 + hard * 280); tone(80 + hard * 25, 0.05, 'triangle', 0.08, 55); },
     crumble() { noise(0.16, 0.2, 'lowpass', 1100); },
+    ting() { tone(1568, 0.14, 'triangle', 0.09, 2093); tone(2637, 0.1, 'sine', 0.04, null, 0.03); },   // 수정 범퍼
     coin() { tone(1318, 0.05, 'square', 0.045); tone(1760, 0.08, 'square', 0.045, null, 0.05); },
     whiff() { noise(0.14, 0.12, 'highpass', 1800); tone(220, 0.12, 'triangle', 0.06, 110); },
     hurt() { tone(180, 0.28, 'sawtooth', 0.14, 50); noise(0.2, 0.25, 'lowpass', 700); },

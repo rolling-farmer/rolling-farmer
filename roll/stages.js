@@ -11,10 +11,11 @@
 //   e      적 구성 { 종류: 마릿수 }
 //   form   진형 row | cluster | vee | scatter | column | ring | boss
 //   ground normal | slick | mud
-//   ponds, rocks, crops, sheep, cows, cages  지형·동물 개수 (crops 생략 시 3~5개)
+//   ponds, rocks, crystals, crops, sheep, cows, cages  지형·동물 개수 (crops 생략 시 3~5개)
+//          crystals = 수정 범퍼 (부딪힌 농부가 '팅!' 하고 다시 빨라진다, 2장)
 //   hp     종류별 체력 덮어쓰기 { chief: 18 }
 //   place  손으로 놓기 (있는 항목만 그대로, 없는 항목은 위 개수대로 자동)
-//          e: [[종류, x, y]], ponds: [[x, y, r]], rocks: [[x, y]], cage/sheep/cow: [[x, y, hp?]],
+//          e: [[종류, x, y]], ponds: [[x, y, r]], rocks: [[x, y]], crystals: [[x, y]], cage/sheep/cow: [[x, y, hp?]],
 //          crops: [[종류, x, y, 단계 0~5]]   ※ 농부는 (72, 225)에서 출발, 곧게 위로 쏘면 x=72 줄을 지난다
 //
 // 새 기믹은 처음 나오는 판에서 '첫 발에 저절로 겪게' 놓는다 (마리오 1-1처럼):
@@ -24,6 +25,7 @@
 //   1-7 세게 곧게 쏘면 슬라임이 둘로 갈라져 양옆 고블린을 친다 (약하게 쏘면 통 튕겨 나옴)
 //   1-10 곧게 쏘면 고블린 사이의 폭탄 고블린이 터져 한꺼번에 날아간다
 //   2-1 곧게 쏘면 땅속 두더지 흙더미를 그냥 지나쳐 뒤의 해골을 친다 → 적 턴에 두더지가 당근 옆으로 튀어나온다
+//   2-4 곧게 쏘면 수정에 비스듬히 맞고 '팅!' 다시 빨라져 왼쪽 해골들로 튕겨 간다
 // spawn  rescue·survive에서 적이 다 없어지거나 spawnEvery턴마다 위에서 새로 나오는 줄
 //
 // 배치는 스테이지마다 고정 시드 → 같은 스테이지는 늘 같은 판.
@@ -104,7 +106,8 @@ const CH1 = [
     ] },
 ];
 
-// 2장 동굴: 해골·두더지 같은 동굴 몬스터만 (고블린 없음). 처음 나오는 두더지는 손으로 놓는다.
+// 2장 동굴: 해골·두더지 같은 동굴 몬스터만 (고블린 없음). 처음 나오는 두더지·수정은 손으로 놓는다.
+// 2-6·2-12 두목은 두더지 대장.
 const CH2 = [
   { name: '두더지 굴', goal: 'clear', par: 5,
     waves: [{ place: {
@@ -120,6 +123,47 @@ const CH2 = [
 
   { name: '갱도 구출', goal: 'rescue', par: 7, spawn: { mole: 1, skeleton: 1 },
     waves: [{ e: { mole: 2, skeleton: 2 }, form: 'scatter', cages: 2, crops: 5 }] },
+
+  { name: '수정 동굴', goal: 'clear', par: 6,
+    waves: [{ place: {
+      e: [['skeleton', 30, 112], ['skeleton', 44, 74], ['mole', 100, 96]],
+      crystals: [[82, 150], [22, 60]],
+      crops: [['carrot', 112, 176, 1], ['sunflower', 106, 130, 3], ['wheat', 30, 160, 5]],
+    }, hp: { skeleton: 3 } }] },
+
+  { name: '펑펑 갱도', goal: 'clear', par: 9,
+    waves: [
+      { e: { bomber: 1, skeleton: 4 }, form: 'cluster', crystals: 2, crops: 4, hp: { skeleton: 3 } },
+      { e: { bomber: 2, mole: 1, skeleton: 1 }, form: 'scatter', crystals: 1, ponds: 1, crops: 5, hp: { skeleton: 3 } },
+    ] },
+
+  { name: '두더지 대장', goal: 'boss', par: 12,
+    waves: [{ e: { moleBoss: 1, skeleton: 2 }, form: 'boss', crystals: 2, crops: 5, hp: { skeleton: 3 } }] },
+
+  { name: '무너지는 갱도', goal: 'survive', turns: 8, kills: 6, spawnEvery: 2, spawn: { skeleton: 1, mole: 1 },
+    waves: [{ e: { skeleton: 3, mole: 1 }, form: 'row', rocks: 2, crops: 5 }] },
+
+  { name: '진흙 구출', goal: 'rescue', par: 8, spawn: { mole: 1, skeleton: 2 },
+    waves: [{ e: { mole: 2, skeleton: 2 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, crops: 5 }] },
+
+  { name: '수정 미로', goal: 'clear', par: 9,
+    waves: [{ e: { skeleton: 3, bomber: 1, mole: 2 }, form: 'ring', crystals: 4, crops: 5 }] },
+
+  { name: '뼈무덤', goal: 'clear', par: 13,
+    waves: [
+      { e: { skeleton: 4 }, form: 'column', crystals: 1, rocks: 1, hp: { skeleton: 3 } },
+      { e: { bomber: 2, skeleton: 2 }, form: 'cluster', crystals: 2 },
+      { e: { skeleton: 2, mole: 2 }, form: 'scatter', ground: 'mud', crystals: 2 },
+    ] },
+
+  { name: '버텨라 갱도', goal: 'survive', turns: 10, kills: 8, spawnEvery: 2, spawn: { skeleton: 1, bomber: 1, mole: 1 },
+    waves: [{ e: { skeleton: 3, mole: 2 }, form: 'row', crystals: 2, crops: 5 }] },
+
+  { name: '대장의 복수', goal: 'boss', par: 15,
+    waves: [
+      { e: { skeleton: 3, mole: 2 }, form: 'row', crystals: 1, crops: 5 },
+      { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, rocks: 1, crops: 5, hp: { moleBoss: 14 } },
+    ] },
 ];
 
 G.STAGES = [...CH1.map(s => Object.assign(s, { ch: 1 })), ...CH2.map(s => Object.assign(s, { ch: 2 }))];

@@ -124,7 +124,7 @@ G.WaveGen = function (seed) {
     return {
       types, form, ground,
       ponds: wave >= 2 && rng.chance(Math.min(0.75, 0.35 + wave * 0.05)) ? 1 : 0,
-      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))),
+      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))), crystals: 0,
       crops: rng.int(5, 8),
       sheep: wave >= 3 && rng.chance(0.4) ? 1 : 0,
       cows: wave >= 5 && rng.chance(0.3) ? 1 : 0,
@@ -143,7 +143,7 @@ G.WaveGen = function (seed) {
     for (let i = rest.length - 1; i > 0; i--) { const j = rng.int(0, i); [rest[i], rest[j]] = [rest[j], rest[i]]; }
     return {
       types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
-      ponds: w.ponds || 0, rocks: w.rocks || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
+      ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
       sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: 0,
       place: w.place || null,
     };
@@ -171,6 +171,7 @@ G.WaveGen = function (seed) {
     const fixed = (list, r) => (list || []).map(([x, y, rr]) => { const o = { x, y, r: rr || r }; placed.push(o); return o; });
     const ponds = fixed(pl.ponds, 13);
     const rocks = fixed(pl.rocks, 6);
+    for (const o of fixed(pl.crystals, 6)) rocks.push(Object.assign(o, { crystal: true }));   // 수정: 튕기면 다시 빨라지는 범퍼
     const animals = [];
     for (const type of ['cage', 'sheep', 'cow'])
       for (const [x, y, hp] of pl[type] || []) {
@@ -198,6 +199,10 @@ G.WaveGen = function (seed) {
     for (let i = 0; i < (pl.rocks ? 0 : sp.rocks); i++) {
       const p = place(rng, placed, 6, C.L + 10, C.R - 10, 95, 200, 8);
       if (p) rocks.push(p);
+    }
+    for (let i = 0; i < (pl.crystals ? 0 : sp.crystals); i++) {
+      const p = place(rng, placed, 6, C.L + 14, C.R - 14, 80, 195, 10);
+      if (p) rocks.push(Object.assign(p, { crystal: true }));
     }
     const cropTypes = Object.keys(G.CROPS);
     for (let i = 0; i < (pl.crops ? 0 : sp.crops); i++) {

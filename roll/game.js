@@ -148,7 +148,7 @@
       x.fillRect(Math.round(p.x + p.r * 0.2), Math.round(p.y + p.r * 0.3), 3, 1);
     }
     const tile = tileFn(x);
-    for (const r of run.rocks) tile(31, 4, Math.round(r.x - 8), Math.round(r.y - 9));
+    for (const r of run.rocks) if (!r.crystal) tile(31, 4, Math.round(r.x - 8), Math.round(r.y - 9));
     return c;
   }
 
@@ -246,7 +246,7 @@
     } else {
       banner(`웨이브 ${run.wave}`, '#ffe066', '');
     }
-    if (run.boss) { ui.boss.classList.remove('hidden'); updateBossBar(); }
+    if (run.boss) { ui.boss.querySelector('.nm').textContent = run.boss.def.name; ui.boss.classList.remove('hidden'); updateBossBar(); }
 
     // 처음 보는 적: 설명 대신 머리 위에 "!" 가 잠깐 뜬다. 어떤 녀석인지는 맞아 보며 알게 된다.
     const fresh = [...new Set(run.enemies.map(e => e.type))].filter(t => !run.seen.has(t));
@@ -476,7 +476,7 @@
     const f = run.farmer;
     let { dmg, heavy, crit } = farmerHitDamage(f, impact);
     let cls = crit ? 'boom' : dmg > 1 ? 'gold' : '';
-    if (e.def.boss) {
+    if (e.def.shield) {
       // 두목의 방패: 앞(아래)에서 받으면 1, 옆은 2배, 뒤(위)는 3배
       const ny = (f.y - e.y) / (Math.hypot(f.x - e.x, f.y - e.y) || 1);
       if (ny > 0.5) {
@@ -521,6 +521,20 @@
     hitstop(0.03);
     damage(a, 1);
     damage(b, 1);
+  }
+
+  // 수정: 농부가 부딪히면 '팅!' 하고 거의 처음 속도로 다시 튕겨 나간다 (당구 쿠션처럼)
+  function onCrystalHit(r, b, impact) {
+    if (impact < 30) return;
+    r.hitT = 0.35;
+    if (b === run.farmer && run.phase === 'roll') {
+      const sp = speedOf(b), want = Math.max(sp, C.MAX_SPEED * 0.9);
+      if (sp > 1) { b.vx *= want / sp; b.vy *= want / sp; }
+      addVfx('Hit Sparks/Critical Star', r.x, r.y - 6);
+      if (run.wallSndT <= 0) { S.ting(); run.wallSndT = 0.08; }
+    } else if (impact > 60) {
+      addVfx('Hit Sparks/Hit Spark', r.x, r.y - 6, { alpha: 0.8 });
+    }
   }
 
   function onCowHit(c, e, impact, mx, my) {
@@ -805,7 +819,10 @@
       }
       // 움직이지 않는 것들: 바위, 양(범퍼), 닭장
       for (const m of [f, ...es, ...cs]) {
-        for (const r of run.rocks) collideStatic(m, r, C.E_WALL);
+        for (const r of run.rocks) {
+          if (r.crystal) collideStatic(m, r, 1, imp => onCrystalHit(r, m, imp));
+          else collideStatic(m, r, C.E_WALL);
+        }
         for (const a of sh) collideStatic(m, a, C.E_SHEEP, imp => onSheepHit(a, m, imp));
         for (const a of cg) collideStatic(m, a, C.E_WALL, imp => onCageHit(a, m, imp));
       }
@@ -915,23 +932,26 @@
   // 다음에 나올 자리는 숨는 순간 정하고, 땅속 턴 동안 그 자리 흙이 들썩여서 미리 보여 준다.
   // 갈 곳: 아래쪽 가까운 작물 옆. 없으면 곧장 두 칸 아래.
   function moleTarget(e) {
-    const others = run.enemies.filter(o => o !== e && !o.dead).map(o => (o.under && o.tx != null ? { x: o.tx, y: o.ty } : o));
-    const free = (x, y) => x > C.L + 8 && x < C.R - 8 && y > C.T + 10 &&
-      !run.ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + 7) &&
-      ![...run.rocks, ...run.animals.filter(a => !a.broken)].some(o => Math.hypot(o.x - x, o.y - y) < o.r + 8) &&
-      !others.some(o => Math.hypot(o.x - x, o.y - y) < 14);
+    // 대장은 몸이 커서 넓게 비우고, 한 번에 한 칸만 내려온다
+    const big = e.r > 6, reach = big ? 1 : 3, down = big ? 1 : 2, pad = e.r + 2, gap = big ? 12 : 6;
+    const others = run.enemies.filter(o => o !== e && !o.dead).map(o => (o.under && o.tx != null ? { x: o.tx, y: o.ty, r: o.r } : o));
+    const free = (x, y) => x > C.L + pad && x < C.R - pad && y > C.T + 10 + (big ? 10 : 0) &&
+      !run.ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + e.r + 1) &&
+      ![...run.rocks, ...run.animals.filter(a => !a.broken)].some(o => Math.hypot(o.x - x, o.y - y) < o.r + e.r + 2) &&
+      !others.some(o => Math.hypot(o.x - x, o.y - y) < o.r + e.r + 2);
     const near = run.crops
-      .filter(c => c.y > e.y + 6 && c.y < e.y + C.STEP * 3 + 6 && Math.abs(c.x - e.x) < 50)
+      .filter(c => c.y > e.y + 6 && c.y < e.y + C.STEP * reach + 6 && Math.abs(c.x - e.x) < 50)
       .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y));
     for (const c of near) {
       const side = c.x >= e.x ? -1 : 1;   // 두더지가 오는 쪽 옆
-      for (const s of [side, -side]) if (free(c.x + s * 12, c.y)) return [c.x + s * 12, c.y];
+      const off = e.r + gap;
+      for (const s of [side, -side]) if (free(c.x + s * off, c.y)) return [c.x + s * off, c.y];
     }
-    for (const dx of [0, 10, -10, 20, -20]) {
-      const x = Math.max(C.L + 9, Math.min(C.R - 9, e.x + dx)), y = e.y + C.STEP * 2;
+    for (const dx of [0, 10, -10, 20, -20, 30, -30]) {
+      const x = Math.max(C.L + pad, Math.min(C.R - pad, e.x + dx)), y = e.y + C.STEP * down;
       if (free(x, y)) return [x, y];
     }
-    return [e.x, e.y + C.STEP * 2];
+    return [e.x, e.y + C.STEP * down];
   }
 
   // 땅속 두더지 가운데 아직 갈 곳이 없는 것에 자리를 정한다 (차례가 시작될 때)
@@ -949,6 +969,13 @@
     addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 1);
     addVfx('Smoke and Dust/Landing Dust', e.x, e.y + 3, { front: false });
     S.dig(1);
+    if (e.def.boss) {
+      // 대장이 튀어나오면 땅이 울린다
+      addVfx('Smoke and Dust/Dust Cloud', e.x - 10, e.y + 4, { front: false });
+      addVfx('Smoke and Dust/Dust Cloud', e.x + 10, e.y + 4, { front: false });
+      floater('쿵!', e.x, e.y - 30, 'boom');
+      shake(4); S.heavy();
+    }
   }
 
   function waveClear() {
@@ -1022,10 +1049,13 @@
 
   // 두목: 양옆에 부하 둘
   function summon(b) {
-    for (const dx of [-24, 24]) {
-      const x = Math.max(C.L + 8, Math.min(C.R - 8, b.x + dx));
-      run.enemies.push(makeEnemy({ type: 'goblin', x, y: b.y + 2 }));
-      addVfx('Smoke and Dust/Smoke Puff', x, b.y);
+    const type = b.def.minion || 'goblin';
+    // 두더지 대장은 땅속에 부하가 둘 넘게 있으면 더 부르지 않는다
+    if (type === 'mole' && run.enemies.filter(e => !e.dead && e.type === 'mole').length >= 2) return;
+    for (const dx of type === 'mole' ? [-22] : [-24, 24]) {
+      const x = Math.max(C.L + 8, Math.min(C.R - 8, b.x + (type === 'mole' && b.x < 72 ? -dx : dx)));
+      run.enemies.push(makeEnemy({ type, x, y: b.y + 2 }));
+      addVfx(type === 'mole' ? 'Smoke and Dust/Dirt Kick' : 'Smoke and Dust/Smoke Puff', x, b.y);
     }
     floater('얘들아!', b.x, b.y - 34, 'boom');
     S.newEnemy();
@@ -1286,13 +1316,13 @@
   // 두더지 한 마리. 몸(안전모~앞발)을 흙더미 뒤로 sink px 만큼 내려 그려서 숨기·튀어나오기를 만든다.
   // sink 9 = 흙더미 위로 안전모만 (숨은 그림 down 과 같은 높이)
   function drawMole(e) {
-    const M = A.monsters.mole;
-    const cx = Math.round(e.x), foot = Math.round(e.y + 6);
+    const M = A.monsters.mole, sc = e.def.scale || 1;
+    const cx = Math.round(e.x), foot = Math.round(e.y + 6 * sc);
     let wob = e.wobT > 0 ? (Math.floor(e.wobT * 30) % 2 ? 1 : -1) : 0;
     if (e.hurtT > 0) wob = Math.floor(e.hurtT * 40) % 2 ? 1 : -1;
     ctx.save();
-    ctx.translate(cx + wob, foot);
-    if (e.facing < 0) ctx.scale(-1, 1);
+    ctx.translate(cx + wob * sc, foot);
+    ctx.scale(e.facing < 0 ? -sc : sc, sc);
     if (e.under && !e.dead) {
       ctx.drawImage(M.down, -9, -M.down.height);
       // 흙더미 옆으로 흙 알갱이가 톡톡 (파는 중)
@@ -1312,7 +1342,38 @@
       ctx.globalAlpha = 1;
     }
     ctx.restore();
-    return Math.round(e.y - (e.under ? 4 : 13));   // 머리 위 표시 높이
+    return Math.round(e.y - (e.under ? 4 : 13) * sc);   // 머리 위 표시 높이
+  }
+
+  // 수정 범퍼: 은은하게 빛나고, 맞으면 하얗게 번쩍
+  const CRYSTAL_ROWS = [
+    '....k......',
+    '...kwk.....',
+    '...kCk..k..',
+    '..kCwCk.kwk',
+    '..kCCck.kCk',
+    'k.kCCck.kck',
+    'kwkCCckkkck',
+    'kCkCcckCkck',
+    'kckCcckckUk',
+    '.kkkkkkkkk.',
+  ];
+  let crystalImg = null, crystalFlash = null;
+  function drawCrystals() {
+    if (!crystalImg) {
+      crystalImg = G.pixelArtCanvas(CRYSTAL_ROWS);
+      crystalFlash = G.pixelArtCanvas(CRYSTAL_ROWS.map(r => r.replace(/[cCUk]/g, m => (m === 'k' ? 'k' : 'w'))));
+    }
+    for (const r of run.rocks) {
+      if (!r.crystal) continue;
+      r.hitT = Math.max(0, (r.hitT || 0) - 1 / 60);
+      const x = Math.round(r.x), y = Math.round(r.y);
+      const glow = 0.18 + 0.08 * Math.sin(time * 3 + x);
+      ctx.fillStyle = `rgba(44,232,245,${glow + r.hitT})`;
+      ctx.beginPath(); ctx.ellipse(x, y + 2, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(r.hitT > 0.15 ? crystalFlash : crystalImg, x - 5, y + 4 - crystalImg.height);
+      if (Math.floor(time * 2 + x) % 5 === 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2, y - 4, 1, 1); }
+    }
   }
 
   let bombImg = null;
@@ -1367,6 +1428,8 @@
     if (run.phase !== 'aim' && run.phase !== 'roll') return;
     for (const e of run.enemies) {
       if (e.dead || !e.def.burrow || !e.under || e.tx == null) continue;
+      const sc = e.def.scale || 1;
+      if (sc > 1) { ctx.save(); ctx.translate(Math.round(e.tx), Math.round(e.ty + 4 * sc)); ctx.scale(sc, sc); ctx.translate(-Math.round(e.tx), -Math.round(e.ty + 4)); }
       const x = Math.round(e.tx), y = Math.round(e.ty + 4);
       const k = Math.floor(time * 5 + e.id) % 2;   // 흙이 들썩들썩
       ctx.fillStyle = '#733e39';
@@ -1376,6 +1439,7 @@
       ctx.fillStyle = '#3e2731';   // 갈라진 금
       ctx.fillRect(x - 2, y + 1 - k, 2, 1); ctx.fillRect(x, y - k, 1, 1); ctx.fillRect(x + 1, y - 1 - k, 2, 1);
       pebbles(x, y - 1, e.id + 7);
+      if (sc > 1) ctx.restore();
     }
   }
 
@@ -1400,14 +1464,14 @@
 
   // 머리 위 체력·"!"·방패, 발밑 경고 화살표
   function drawEnemyMarks(e, headY) {
-    if (e.def.boss) {
+    if (e.def.shield) {
       // 방패 (앞쪽)
       const sx = Math.round(e.x), sy = Math.round(e.y + 1);
       ctx.fillStyle = '#2a1d12'; ctx.fillRect(sx - 6, sy, 12, 10);
       ctx.fillStyle = '#8a5a2b'; ctx.fillRect(sx - 5, sy + 1, 10, 8);
       ctx.fillStyle = '#c9c9c9'; ctx.fillRect(sx - 5, sy + 1, 10, 1); ctx.fillRect(sx - 1, sy + 1, 2, 8);
       ctx.fillStyle = '#6b4220'; ctx.fillRect(sx - 4, sy + 8, 8, 1);
-    } else {
+    } else if (!e.def.boss) {
       const n = e.maxHp;
       for (let i = 0; i < n; i++) {
         const px = Math.round(e.x - n * 1.5 + i * 3);
@@ -1663,6 +1727,7 @@
       drawGroundOverlay();
       drawLives();
       drawCrops();
+      drawCrystals();
       drawMoleMarks();
       drawVfx(false);
       const list = [
