@@ -59,7 +59,7 @@ window.G = window.G || {};
 
   const img = {};
   const sheets = { goblin: {}, skeleton: {} };
-  const TINTS = { blue: ['#2a7bff', 'hue'], gold: ['#ffd23a', 'multiply'], red: ['#ff3b2f', 'hue'] };
+  const TINTS = { blue: ['#2a7bff', 'hue'], gold: ['#ffd23a', 'multiply'], red: ['#ff3b2f', 'hue'], orange: ['#ff8a1a', 'hue'] };
 
   function tint(src, color, mode) {
     const c = document.createElement('canvas');
@@ -108,6 +108,8 @@ window.G = window.G || {};
     const M = G.MONSTER_ART, px = rows => G.pixelArtCanvas(rows);
     const body = px(M.mole.up.slice(0, 13));   // 안전모 ~ 앞발
     monsters.mole = { body, base: px(M.mole.up.slice(13)), down: px(M.mole.down), flash: silhouette(body, '#ffffff') };
+    const big = px(M.slime.big), small = px(M.slime.small);
+    monsters.slime = { big, small, bigFlash: silhouette(big, '#ffffff'), smallFlash: silhouette(small, '#ffffff') };
   }
 
   function load(onProgress) {

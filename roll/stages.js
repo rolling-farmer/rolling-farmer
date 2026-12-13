@@ -21,8 +21,8 @@
 //   1-1 곧게 쏘면 다 익은 당근을 밟고 → 불붙은 채 고블린 한 방
 //   1-3 곧게 쏘면 바로 앞 고블린이 뒤의 연못으로 풍덩
 //   1-4 곧게 쏘면 약한 닭장이 부서지며 닭이 나온다 → 위 카운터가 1/2
-//   1-7 곧게 쏘면 소가 밀려 해골을 들이받는다
-//   1-10 곧게 쏘면 고블린 사이의 폭탄 해골이 터져 한꺼번에 날아간다
+//   1-7 세게 곧게 쏘면 슬라임이 둘로 갈라져 양옆 고블린을 친다 (약하게 쏘면 통 튕겨 나옴)
+//   1-10 곧게 쏘면 고블린 사이의 폭탄 고블린이 터져 한꺼번에 날아간다
 //   2-1 곧게 쏘면 땅속 두더지 흙더미를 그냥 지나쳐 뒤의 해골을 친다 → 적 턴에 두더지가 당근 옆으로 튀어나온다
 // spawn  rescue·survive에서 적이 다 없어지거나 spawnEvery턴마다 위에서 새로 나오는 줄
 //
@@ -67,14 +67,14 @@ const CH1 = [
   { name: '두목 등장', goal: 'boss', par: 8,
     waves: [{ e: { chief: 1, goblin: 2 }, form: 'boss', rocks: 2, crops: 4 }] },
 
-  { name: '통뼈', goal: 'clear', par: 9,
+  { name: '말랑말랑', goal: 'clear', par: 9,
     waves: [
       { place: {
-        e: [['skeleton', 72, 133], ['skeleton', 36, 84], ['goblin', 104, 92], ['goblin', 56, 72], ['goblin', 98, 128]],
-        cow: [[72, 150]],
-        crops: [['carrot', 32, 176, 5], ['wheat', 112, 170, 2], ['sunflower', 46, 132, 1]],
-      } },
-      { e: { skeleton: 2, goblin: 3, runner: 1 }, form: 'column', cows: 1, rocks: 1 },
+        e: [['slime', 72, 136], ['goblin', 46, 128], ['goblin', 98, 128], ['slime', 36, 82], ['goblin', 96, 78]],
+        cow: [[34, 152]],
+        crops: [['carrot', 22, 186, 5], ['wheat', 112, 170, 2], ['sunflower', 118, 120, 1]],
+      }, hp: { goblin: 1 } },
+      { e: { slime: 2, goblin: 3, runner: 1 }, form: 'column', cows: 1, rocks: 1 },
     ] },
 
   { name: '비 오는 날', goal: 'survive', turns: 8, kills: 10, spawnEvery: 2, spawn: { goblin: 2, runner: 1 },
@@ -83,24 +83,24 @@ const CH1 = [
   { name: '진흙탕 구출', goal: 'rescue', par: 7, spawn: { goblin: 2, runner: 1 },
     waves: [{ e: { goblin: 4, runner: 1 }, form: 'scatter', ground: 'mud', cages: 3, sheep: 1 }] },
 
-  { name: '펑!', goal: 'clear', par: 8,
+  { name: '펑!', goal: 'clear', par: 9,
     waves: [
       { place: {
-        e: [['bomber', 72, 104], ['goblin', 57, 95], ['goblin', 87, 95], ['goblin', 58, 120], ['goblin', 86, 120],
-            ['bomber', 108, 66]],
+        e: [['gbomber', 72, 104], ['goblin', 57, 95], ['goblin', 87, 95], ['goblin', 58, 120], ['goblin', 86, 120],
+            ['gbomber', 108, 66]],
         ponds: [[28, 96, 12]],
         crops: [['cabbage', 110, 176, 5], ['pumpkin', 34, 160, 3]],
-      }, hp: { bomber: 1 } },
-      { e: { skeleton: 2, bomber: 2, goblin: 2 }, form: 'ring', rocks: 1 },
+      }, hp: { gbomber: 1 } },
+      { e: { slime: 2, gbomber: 2, goblin: 2 }, form: 'ring', rocks: 1 },
     ] },
 
-  { name: '버텨라', goal: 'survive', turns: 10, kills: 12, spawnEvery: 2, spawn: { goblin: 2, skeleton: 1 },
-    waves: [{ e: { goblin: 3, skeleton: 2 }, form: 'row', cows: 1, rocks: 1 }] },
+  { name: '버텨라', goal: 'survive', turns: 10, kills: 12, spawnEvery: 2, spawn: { goblin: 2, slime: 1 },
+    waves: [{ e: { goblin: 3, slime: 2 }, form: 'row', cows: 1, rocks: 1 }] },
 
   { name: '두목의 복수', goal: 'boss', par: 12,
     waves: [
-      { e: { goblin: 4, skeleton: 2 }, form: 'row', sheep: 1 },
-      { e: { chief: 1, skeleton: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 18 } },
+      { e: { goblin: 4, slime: 2 }, form: 'row', sheep: 1 },
+      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 18 } },
     ] },
 ];
 

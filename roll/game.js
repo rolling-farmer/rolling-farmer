@@ -629,16 +629,35 @@
 
   function damage(e, dmg, cls) {
     if (e.dead) return;
-    e.hp -= dmg;
+    const split = e.def.split && dmg >= 2;   // 슬라임은 세게 맞으면 체력 대신 갈라진다
+    if (!split) e.hp -= dmg;
     e.hurtT = 0.25;
     run.shotCombo++;
     run.score += 10 * run.shotCombo;
     if (run.phase === 'roll') chargeGauge();
     bumpShot();
-    floater(String(dmg), e.x, e.y - 12 - (e.def.boss ? 12 : 0), cls || (dmg > 1 ? 'gold' : ''));
+    floater(split ? '뿅!' : String(dmg), e.x, e.y - 12 - (e.def.boss ? 12 : 0), split ? 'gold' : cls || (dmg > 1 ? 'gold' : ''));
     S.hit(run.shotCombo);
     if (e.def.boss) updateBossBar();
-    if (e.hp <= 0) kill(e);
+    if (split) splitSlime(e);
+    else if (e.hp <= 0) kill(e);
+  }
+
+  // 슬라임이 작은 슬라임 둘로: 맞은 방향의 양옆으로 튀어 나간다 (벽꿍·알까기로 정리)
+  function splitSlime(e) {
+    e.dead = true; e.split = true; e.deathT = 0;
+    const sp = speedOf(e), dx = sp > 5 ? e.vx / sp : 0, dy = sp > 5 ? e.vy / sp : -1;
+    const px = -dy, py = dx;
+    for (const s of [1, -1]) {
+      const c = makeEnemy({ type: 'slimeS', x: e.x + px * s * 7, y: e.y + py * s * 7 });
+      c.vx = px * s * 200 + dx * 50; c.vy = py * s * 200 + dy * 50;
+      c.hitCD = 0.03;   // 갈라지는 순간 농부에게 바로 맞지 않게만
+      run.enemies.push(c);
+    }
+    e.vx = e.vy = 0;
+    addVfx('Explosions/Small Pop', e.x, e.y - 3);
+    addVfx('Magic/Water Splash', e.x, e.y - 2, { alpha: 0.85 });
+    S.jump();
   }
 
   function kill(e) {
@@ -773,7 +792,7 @@
       for (const c of cs) integrate(c, h);
       for (const e of es) {
         if (f.skill === 'pierce') pierceHit(f, e);
-        else collide(f, e, C.E_ENEMY, (imp, mx, my) => onFarmerHit(e, imp, mx, my));
+        else collide(f, e, e.def.bouncy ? 1.25 : C.E_ENEMY, (imp, mx, my) => onFarmerHit(e, imp, mx, my));   // 슬라임은 통 튕겨 낸다
       }
       for (let i = 0; i < es.length; i++)
         for (let j = i + 1; j < es.length; j++)
@@ -1131,7 +1150,7 @@
       if (e.alertT > 0) e.alertT -= dt;
       if (e.dead) e.deathT += dt;
     }
-    run.enemies = run.enemies.filter(e => !(e.dead && (e.deathT > 0.9 || e.drowned || e.stolen || (e.fled && e.deathT > 0.1))));
+    run.enemies = run.enemies.filter(e => !(e.dead && (e.deathT > 0.9 || e.drowned || e.stolen || e.split || (e.fled && e.deathT > 0.1))));
     for (const a of run.animals) {
       a.animT += dt;
       a.hitT = Math.max(0, a.hitT - dt);
@@ -1293,6 +1312,43 @@
       ctx.globalAlpha = 1;
     }
     ctx.restore();
+    return Math.round(e.y - (e.under ? 4 : 13));   // 머리 위 표시 높이
+  }
+
+  let bombImg = null;
+  const BOMB_IMG = () => bombImg || (bombImg = G.pixelArtCanvas([
+    '.....o.',
+    '....B..',
+    '..kkk..',
+    '.kKGKk.',
+    '.kKKKk.',
+    '.kkKkk.',
+    '..kkk..',
+  ]));
+
+  // 슬라임: 말랑말랑 숨쉬기, 맞으면 납작, 전진할 때는 통통 뛰어 내려온다. 죽으면 퍼지며 사라짐
+  function drawSlime(e) {
+    const M = A.monsters.slime, small = e.def.art === 'slimeS';
+    const im = small ? M.small : M.big, fl = small ? M.smallFlash : M.bigFlash;
+    const foot = Math.round(e.y + e.r);
+    let w = im.width, h = im.height, lift = 0, alpha = 1;
+    if (e.dead) {
+      const k = Math.min(1, e.deathT / 0.35);
+      h = Math.max(2, Math.round(h * (1 - k * 0.7))); w += Math.round(k * 4); alpha = Math.max(0, 1 - e.deathT / 0.9);
+    } else if (e.hurtT > 0) { w += 4; h -= small ? 2 : 3; }
+    else if (run.phase === 'advance') {
+      const u = Math.min(1, run.advT / C.ADVANCE_TIME);
+      lift = Math.round(Math.sin(u * Math.PI) * (small ? 4 : 6));
+      if (lift > 2) { w -= 2; h += 1; }
+    } else if (Math.floor(e.animT * 2.2 + e.id) % 2) { w += 2; h -= 1; }
+    if (!e.dead) {
+      ctx.fillStyle = 'rgba(40,25,10,0.28)';
+      ctx.fillRect(Math.round(e.x) - (small ? 3 : 5), foot - 1, small ? 6 : 10, 2);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(e.hurtT > 0.12 && !e.dead ? fl : im, Math.round(e.x - w / 2), foot - h - lift, w, h);
+    ctx.globalAlpha = 1;
+    return foot - h - lift - 1;
   }
 
   // 흙 알갱이가 톡톡 튀는 자리 (땅속 두더지 옆, 다음에 나올 자리)
@@ -1325,10 +1381,9 @@
 
   function drawEnemy(e) {
     if (e.drowned || e.stolen || e.fled) return;
-    if (e.def.art === 'mole') {
-      drawMole(e);
-      if (e.dead) return;
-      drawEnemyMarks(e, Math.round(e.y - (e.under ? 4 : 13)));
+    if (e.def.art) {
+      const headY = e.def.art === 'mole' ? drawMole(e) : drawSlime(e);
+      if (!e.dead) drawEnemyMarks(e, headY);
       return;
     }
     const [im, f] = enemyFrame(e);
@@ -1370,7 +1425,13 @@
       ctx.drawImage(ic, Math.round(e.x - ic.width / 2), headY - 5 - ic.height + bob);
       ctx.globalAlpha = 1;
     }
-    if (e.def.explode) {
+    if (e.def.carryBomb) {
+      // 폭탄 고블린: 머리 위에 든 폭탄, 심지 불꽃이 깜빡
+      const bob = Math.round(Math.sin(time * 6 + e.id));
+      ctx.drawImage(BOMB_IMG(), Math.round(e.x - 3), headY - 6 + bob);
+      ctx.fillStyle = Math.floor(time * 10 + e.id) % 2 ? '#fee761' : '#f77622';
+      ctx.fillRect(Math.round(e.x + 2), headY - 7 + bob, 1, 1);
+    } else if (e.def.explode) {
       const ic = A.img['icon.alert'];
       ctx.drawImage(ic, Math.round(e.x - ic.width / 2), headY - 4 - ic.height + Math.round(Math.sin(time * 8 + e.id)));
     }
