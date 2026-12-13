@@ -1,4 +1,7 @@
-// 굴러라 농부 — 스테이지 데이터 (1장 · 텃밭)
+// 굴러라 농부 — 스테이지 데이터 (1장 · 텃밭, 2장 · 동굴)
+//
+// G.STAGES 는 장 구분 없이 한 줄 (저장의 별 기록 번호가 그대로 이어지게). 각 판의 ch = 몇 장.
+// 화면에 보이는 번호는 G.stageLabel(i) → '2-1' 처럼 장 안에서 다시 센다.
 //
 // goal: clear(전멸) | rescue(닭장 전부 부수기) | boss(두목 쓰러뜨리기) | survive(N턴 버티기)
 // 별 3개: ① 클리어 ② 호박 안 뺏김 ③ par발 이내 (survive는 kills마리 이상 처치)
@@ -20,14 +23,18 @@
 //   1-4 곧게 쏘면 약한 닭장이 부서지며 닭이 나온다 → 위 카운터가 1/2
 //   1-7 곧게 쏘면 소가 밀려 해골을 들이받는다
 //   1-10 곧게 쏘면 고블린 사이의 폭탄 해골이 터져 한꺼번에 날아간다
+//   2-1 곧게 쏘면 땅속 두더지 흙더미를 그냥 지나쳐 뒤의 해골을 친다 → 적 턴에 두더지가 당근 옆으로 튀어나온다
 // spawn  rescue·survive에서 적이 다 없어지거나 spawnEvery턴마다 위에서 새로 나오는 줄
 //
 // 배치는 스테이지마다 고정 시드 → 같은 스테이지는 늘 같은 판.
 window.G = window.G || {};
 
-G.CHAPTER = { name: '텃밭', n: 1 };
+G.CHAPTERS = [
+  { n: 1, name: '텃밭' },
+  { n: 2, name: '동굴' },
+];
 
-G.STAGES = [
+const CH1 = [
   { name: '첫 서리', goal: 'clear', par: 3, tutorial: true,
     waves: [{ place: {
       e: [['goblin', 72, 138], ['goblin', 40, 92], ['goblin', 104, 92]],
@@ -96,3 +103,29 @@ G.STAGES = [
       { e: { chief: 1, skeleton: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 18 } },
     ] },
 ];
+
+// 2장 동굴: 해골·두더지 같은 동굴 몬스터만 (고블린 없음). 처음 나오는 두더지는 손으로 놓는다.
+const CH2 = [
+  { name: '두더지 굴', goal: 'clear', par: 5,
+    waves: [{ place: {
+      e: [['mole', 72, 150], ['skeleton', 72, 92], ['skeleton', 36, 112]],
+      crops: [['carrot', 102, 180, 3], ['sunflower', 30, 150, 5], ['wheat', 112, 70, 1]],
+    }, hp: { skeleton: 3 } }] },
+
+  { name: '뼈다귀 갱도', goal: 'clear', par: 11,
+    waves: [
+      { e: { mole: 2, skeleton: 2 }, form: 'row', crops: 5, rocks: 1, hp: { skeleton: 3 } },
+      { e: { mole: 2, skeleton: 1, bomber: 2 }, form: 'scatter', crops: 5, ponds: 1, hp: { skeleton: 3 } },
+    ] },
+
+  { name: '갱도 구출', goal: 'rescue', par: 7, spawn: { mole: 1, skeleton: 1 },
+    waves: [{ e: { mole: 2, skeleton: 2 }, form: 'scatter', cages: 2, crops: 5 }] },
+];
+
+G.STAGES = [...CH1.map(s => Object.assign(s, { ch: 1 })), ...CH2.map(s => Object.assign(s, { ch: 2 }))];
+for (const c of G.CHAPTERS) {
+  c.from = G.STAGES.findIndex(s => s.ch === c.n);
+  c.count = G.STAGES.filter(s => s.ch === c.n).length;
+}
+G.chapterOf = i => G.CHAPTERS[G.STAGES[i].ch - 1];
+G.stageLabel = i => `${G.STAGES[i].ch}-${i - G.chapterOf(i).from + 1}`;

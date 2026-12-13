@@ -58,14 +58,16 @@
     }
   }
 
-  function buildField(seed) {
+  // theme: farm(1장 텃밭) | cave(2장 동굴 — 돌바닥, 울타리 대신 바위 벽, 벽에 횃불)
+  function buildField(seed, theme) {
     const rng = G.makeRng((seed ^ 0x2468ace) >>> 0);
     const c = document.createElement('canvas');
     c.width = C.W; c.height = C.H;
     const x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
-    const tile = tileFn(x);
-    for (let ty = 0; ty < C.PANEL_Y; ty += 16)
+    const tile = tileFn(x), cave = theme === 'cave';
+    if (cave) G.Scene.stoneFloor(x, 0, 0, C.W, C.PANEL_Y, seed);
+    else for (let ty = 0; ty < C.PANEL_Y; ty += 16)
       for (let tx = 0; tx < C.W; tx += 16)
         rng.chance(0.72) ? tile(1, 1, tx, ty) : tile(rng.int(1, 6), 2, tx, ty);
     // 마당 (방어선 아래)
@@ -78,16 +80,41 @@
     for (let gx = C.L; gx < C.R; gx += 6) {
       x.fillStyle = '#c0392b'; x.fillRect(gx, C.STEAL_Y, 3, 1);
     }
-    // 울타리
-    for (let ty = 18; ty < C.B; ty += 16) { tile(40, 3, 0, ty); tile(40, 3, C.W - 16, ty); }
-    for (let tx = 0; tx < C.W; tx += 16) { tile(39, 2, tx, 18); tile(39, 2, tx, C.B - 1); }
-    for (const [cx, cy] of [[0, 18], [C.W - 16, 18], [0, C.B - 1], [C.W - 16, C.B - 1]]) tile(40, 2, cx, cy);
+    if (cave) {
+      // 바위 벽 (울타리 자리). 바닥은 조금 어둡게, 벽 쪽으로 갈수록 더
+      x.fillStyle = 'rgba(14,10,26,0.2)';
+      x.fillRect(0, 0, C.W, C.STEAL_Y);
+      for (let i = 0; i < 10; i++) {
+        x.fillStyle = `rgba(14,10,26,${(0.05 * (10 - i) / 10).toFixed(3)})`;
+        x.fillRect(C.L + i, C.T, 1, C.B - C.T); x.fillRect(C.R - 1 - i, C.T, 1, C.B - C.T); x.fillRect(C.L, C.T + i, C.R - C.L, 1);
+      }
+      G.Scene.rocks(x, (cx, cy) => cy < C.PANEL_Y - 4 && (cx < 6 || cx > C.W - 6 || cy < 22 || cy > C.B + 6), seed & 1023, 7);
+      for (const [tx, ty] of CAVE_TORCHES) G.Scene.torchPost(x, tx, ty);
+    } else {
+      // 울타리
+      for (let ty = 18; ty < C.B; ty += 16) { tile(40, 3, 0, ty); tile(40, 3, C.W - 16, ty); }
+      for (let tx = 0; tx < C.W; tx += 16) { tile(39, 2, tx, 18); tile(39, 2, tx, C.B - 1); }
+      for (const [cx, cy] of [[0, 18], [C.W - 16, 18], [0, C.B - 1], [C.W - 16, C.B - 1]]) tile(40, 2, cx, cy);
+    }
     // 파티 패널 바닥
     x.fillStyle = '#2a1d12';
     x.fillRect(0, C.PANEL_Y, C.W, C.H - C.PANEL_Y);
     x.fillStyle = '#3b2a1e';
     x.fillRect(0, C.PANEL_Y + 1, C.W, C.H - C.PANEL_Y - 1);
     return c;
+  }
+
+  // 동굴 벽 횃불 자리 [x, 밑동 y] (불꽃은 매 프레임 그린다)
+  const CAVE_TORCHES = [[6, 80], [138, 80], [6, 160], [138, 160]];
+  function drawTorches() {
+    if (run.theme !== 'cave') return;
+    const v = A.vfx('Fire/Torch');
+    for (const [tx, ty] of CAVE_TORCHES) {
+      ctx.globalAlpha = 0.1;
+      pixelCircle(ctx, tx, ty - 14, 13 + Math.round(Math.sin(time * 9 + tx) * 1), '#feae34');
+      ctx.globalAlpha = 1;
+      ctx.drawImage(v.img, (Math.floor(time * 14 + tx) % v.n) * 32, 0, 32, 32, tx - 16, ty - 41, 32, 32);
+    }
   }
 
   function buildWaveLayer() {
@@ -113,7 +140,7 @@
       }
     }
     for (const p of run.ponds) {
-      pixelCircle(x, p.x, p.y + 1, p.r + 1, '#3d7a31');
+      pixelCircle(x, p.x, p.y + 1, p.r + 1, run.theme === 'cave' ? '#262b44' : '#3d7a31');   // 동굴 웅덩이는 돌 테두리
       pixelCircle(x, p.x, p.y, p.r, '#2a7fc0');
       pixelCircle(x, p.x, p.y + 1, p.r - 2, '#4fb5f0');
       x.fillStyle = '#b6ecff';
@@ -128,14 +155,15 @@
   // ---------------------------------------------------------------- 런·웨이브
   function bestKey(mode, seed) { return mode === 'daily' ? `roll.best.daily.${seed}` : 'roll.best.endless'; }
   function getBest(mode, seed) { return parseInt(localStorage.getItem(bestKey(mode, seed)) || '0', 10); }
-  const stageLabel = () => `${G.CHAPTER.n}-${run.stageIdx + 1}`;
+  const stageLabel = () => G.stageLabel(run.stageIdx);
 
   let uid = 0;
   function makeEnemy(spec) {
     const def = DEFS[spec.type];
     const hp = (spec.hp || def.hp) + (spec.hpBonus || 0);
     return { kind: 'enemy', id: ++uid, type: spec.type, def, x: spec.x, y: spec.y, vx: 0, vy: 0, r: def.r, m: def.mass,
-             hp, maxHp: hp, hitCD: 0, hurtT: 0, dead: false, deathT: 0, facing: 1, animT: Math.random() * 2 };
+             hp, maxHp: hp, hitCD: 0, hurtT: 0, dead: false, deathT: 0, facing: 1, animT: Math.random() * 2,
+             under: !!def.burrow, tx: null, ty: null, popT: 1, wobT: 0, over: false, digT: 0 };   // 두더지는 땅속에서 시작
   }
 
   function makeAnimal(a) {
@@ -171,7 +199,8 @@
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
       hitstop: 0, shake: 0, seen: new Set(), hand: null, tutSkill: false, result: null,
     };
-    fieldBg = buildField(seed);
+    run.theme = st && st.ch === 2 ? 'cave' : 'farm';
+    fieldBg = buildField(seed, run.theme);
     state = 'play';
     paused = false;
     aim = null;
@@ -205,6 +234,7 @@
     run.boss = run.enemies.find(e => e.def.boss) || null;
     waveLayer = buildWaveLayer();
     resolveOverlaps();
+    planMoles();
     for (const e of run.enemies) addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 2, { front: false });
 
     // 시작 배너는 이름만. 목표·지면은 글로 알려 주지 않고 플레이로 알게 한다.
@@ -331,6 +361,7 @@
 
   // ---------------------------------------------------------------- 물리
   const alive = () => run.enemies.filter(e => !e.dead);
+  const solid = () => run.enemies.filter(e => !e.dead && !e.under);   // 땅속 두더지는 맞지도 막지도 않는다
   const speedOf = b => Math.hypot(b.vx, b.vy);
   const cows = () => run.animals.filter(a => a.type === 'cow');
   const sheeps = () => run.animals.filter(a => a.type === 'sheep');
@@ -345,7 +376,7 @@
 
   function nearestEnemy(x, y) {
     let best = null, bd = 1e9;
-    for (const e of alive()) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
+    for (const e of solid()) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
     return best;
   }
 
@@ -641,7 +672,7 @@
 
   // 범위 안의 적을 밀쳐 내고 데미지, 닭장도 부순다, 소는 밀려난다
   function blast(x, y, rad, dmg, push) {
-    for (const o of alive()) {
+    for (const o of solid()) {
       const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy);
       if (d > rad + o.r) continue;
       const k = push / o.m;
@@ -703,7 +734,7 @@
         break;
       case 'thunder': {
         addVfx('Lightning/Chain Lightning', c.x, c.y - 4);
-        const targets = alive().sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)).slice(0, 3);
+        const targets = solid().sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)).slice(0, 3);
         for (const t of targets) strike(t);
         S.zap();
         shake(2);
@@ -736,7 +767,7 @@
     const SUB = 4, h = dt / SUB;
     const f = run.farmer;
     for (let s = 0; s < SUB; s++) {
-      const es = alive(), cs = cows(), sh = sheeps(), cg = cages();
+      const es = solid(), cs = cows(), sh = sheeps(), cg = cages();
       integrate(f, h);
       for (const e of es) integrate(e, h);
       for (const c of cs) integrate(c, h);
@@ -762,6 +793,14 @@
 
       // 연못: 적은 빠지면 즉사, 농부는 크게 느려짐
       for (const e of es) if (!e.dead && !e.def.noDrown && speedOf(e) > 4 && inPond(e)) drown(e);
+      // 두더지: 나와 있으면 구멍에 박혀 안 밀리고, 땅속이면 농부가 흙더미 위로 그냥 지나간다
+      for (const e of run.enemies) {
+        if (e.dead || !e.def.burrow) continue;
+        if (!e.under) { e.vx = e.vy = 0; continue; }
+        const on = Math.hypot(e.x - f.x, e.y - f.y) < f.r + e.r;
+        if (on && !e.over) { e.wobT = 0.4; addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 2, { front: false, alpha: 0.8 }); S.dig(0); }
+        e.over = on;
+      }
       const p = inPond(f);
       if (p && !f.inPond) addVfx('Magic/Water Splash', f.x, f.y - 2);
       f.inPond = !!p;
@@ -775,7 +814,7 @@
     for (const pr of run.projectiles) {
       pr.t += dt;
       pr.x += pr.vx * dt; pr.y += pr.vy * dt;
-      for (const e of alive()) {
+      for (const e of solid()) {
         if (Math.hypot(e.x - pr.x, e.y - pr.y) < e.r + 3) {
           addVfx('Hit Sparks/Pierce Spark', pr.x, pr.y);
           damage(e, 1);
@@ -841,10 +880,56 @@
     run.phase = 'advance';
     run.advT = 0;
     for (const e of alive()) {
-      e.ay0 = e.y;
-      e.ay1 = e.y + C.STEP * e.def.steps;
+      e.ax0 = e.ax1 = e.x; e.ay0 = e.y;
+      if (e.def.burrow && e.under) { e.ax1 = e.tx; e.ay1 = e.ty; }   // 땅속: 정해 둔 자리로 파고 간다
+      else e.ay1 = e.y + C.STEP * e.def.steps;                       // 나와 있는 두더지는 제자리에서 숨는다 (steps 0)
       e.facing = f.x >= e.x ? 1 : -1;
     }
+    for (const e of run.enemies) e.over = false;
+  }
+
+  // 적 턴 뒤 같은 줄에 설 자리 (방어선 경고 화살표용)
+  const nextY = e => e.def.burrow ? (e.under ? e.ty : e.y) : e.y + C.STEP * e.def.steps;
+
+  // ---------------------------------------------------------------- 두더지
+  // 땅속 턴 → 적 턴에 정해 둔 자리로 파고 가서 튀어나옴 → 땅 위 턴(이때만 맞는다) → 적 턴에 제자리에서 숨음 → …
+  // 다음에 나올 자리는 숨는 순간 정하고, 땅속 턴 동안 그 자리 흙이 들썩여서 미리 보여 준다.
+  // 갈 곳: 아래쪽 가까운 작물 옆. 없으면 곧장 두 칸 아래.
+  function moleTarget(e) {
+    const others = run.enemies.filter(o => o !== e && !o.dead).map(o => (o.under && o.tx != null ? { x: o.tx, y: o.ty } : o));
+    const free = (x, y) => x > C.L + 8 && x < C.R - 8 && y > C.T + 10 &&
+      !run.ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + 7) &&
+      ![...run.rocks, ...run.animals.filter(a => !a.broken)].some(o => Math.hypot(o.x - x, o.y - y) < o.r + 8) &&
+      !others.some(o => Math.hypot(o.x - x, o.y - y) < 14);
+    const near = run.crops
+      .filter(c => c.y > e.y + 6 && c.y < e.y + C.STEP * 3 + 6 && Math.abs(c.x - e.x) < 50)
+      .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y));
+    for (const c of near) {
+      const side = c.x >= e.x ? -1 : 1;   // 두더지가 오는 쪽 옆
+      for (const s of [side, -side]) if (free(c.x + s * 12, c.y)) return [c.x + s * 12, c.y];
+    }
+    for (const dx of [0, 10, -10, 20, -20]) {
+      const x = Math.max(C.L + 9, Math.min(C.R - 9, e.x + dx)), y = e.y + C.STEP * 2;
+      if (free(x, y)) return [x, y];
+    }
+    return [e.x, e.y + C.STEP * 2];
+  }
+
+  // 땅속 두더지 가운데 아직 갈 곳이 없는 것에 자리를 정한다 (차례가 시작될 때)
+  function planMoles() {
+    for (const e of alive()) if (e.def.burrow && e.under && e.tx == null) [e.tx, e.ty] = moleTarget(e);
+  }
+
+  function moleDive(e) {
+    e.under = true; e.tx = e.ty = null; e.popT = 1; e.over = false;
+    addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 2, { front: false });
+  }
+
+  function molePop(e) {
+    e.under = false; e.tx = e.ty = null; e.popT = 0;
+    addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 1);
+    addVfx('Smoke and Dust/Landing Dust', e.x, e.y + 3, { front: false });
+    S.dig(1);
   }
 
   function waveClear() {
@@ -945,6 +1030,7 @@
 
   function afterAdvance() {
     run.turn++;
+    for (const e of alive()) if (e.def.burrow) e.under ? molePop(e) : moleDive(e);
     for (const e of alive()) if (e.y >= C.STEAL_Y) steal(e);
     // 작물 성장 (+ 가끔 새로 심기)
     for (const c of run.crops) {
@@ -982,12 +1068,13 @@
         return;
       }
     }
+    planMoles();
     run.phase = 'aim';
     onTurnStart();
   }
 
   function resolveOverlaps() {
-    const bodies = [run.farmer, ...alive(), ...cows()];
+    const bodies = [run.farmer, ...solid(), ...cows()];
     const statics = [...run.rocks, ...sheeps(), ...cages()];
     for (let it = 0; it < 6; it++) {
       for (let i = 0; i < bodies.length; i++)
@@ -1039,6 +1126,8 @@
       e.animT += dt;
       e.hitCD = Math.max(0, e.hitCD - dt);
       e.hurtT = Math.max(0, e.hurtT - dt);
+      e.wobT = Math.max(0, e.wobT - dt);
+      if (e.popT < 1) e.popT += dt;
       if (e.alertT > 0) e.alertT -= dt;
       if (e.dead) e.deathT += dt;
     }
@@ -1069,7 +1158,15 @@
         run.advT += dt;
         const u = Math.min(1, run.advT / C.ADVANCE_TIME);
         const k = u * u * (3 - 2 * u);
-        for (const e of alive()) e.y = e.ay0 + (e.ay1 - e.ay0) * k;
+        for (const e of alive()) {
+          e.x = e.ax0 + (e.ax1 - e.ax0) * k;
+          e.y = e.ay0 + (e.ay1 - e.ay0) * k;
+          // 땅속으로 파고 가는 두더지 뒤로 흙이 튄다
+          if (e.def.burrow && e.under && u < 0.95 && (e.digT -= dt) <= 0) {
+            e.digT = 0.08;
+            addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 3, { front: false, alpha: 0.75 });
+          }
+        }
         if (u >= 1) afterAdvance();
         break;
       }
@@ -1167,8 +1264,73 @@
     return [sh.img, f];
   }
 
+  // 두더지 한 마리. 몸(안전모~앞발)을 흙더미 뒤로 sink px 만큼 내려 그려서 숨기·튀어나오기를 만든다.
+  // sink 9 = 흙더미 위로 안전모만 (숨은 그림 down 과 같은 높이)
+  function drawMole(e) {
+    const M = A.monsters.mole;
+    const cx = Math.round(e.x), foot = Math.round(e.y + 6);
+    let wob = e.wobT > 0 ? (Math.floor(e.wobT * 30) % 2 ? 1 : -1) : 0;
+    if (e.hurtT > 0) wob = Math.floor(e.hurtT * 40) % 2 ? 1 : -1;
+    ctx.save();
+    ctx.translate(cx + wob, foot);
+    if (e.facing < 0) ctx.scale(-1, 1);
+    if (e.under && !e.dead) {
+      ctx.drawImage(M.down, -9, -M.down.height);
+      // 흙더미 옆으로 흙 알갱이가 톡톡 (파는 중)
+      pebbles(0, 0, e.id);
+    } else {
+      let sink = 0, alpha = 1;
+      if (e.dead) { sink = Math.min(9, Math.round(e.deathT * 30)); alpha = Math.max(0, 1 - e.deathT / 0.9); }
+      else if (run.phase === 'advance') { const u = Math.min(1, run.advT / C.ADVANCE_TIME); sink = Math.round(9 * u * u); }
+      else if (e.popT < 0.22) { const k = e.popT / 0.22; sink = Math.round(9 * (1 - k) - Math.sin(k * Math.PI) * 3); }
+      else sink = Math.floor(e.animT * 1.6 + e.id) % 2;   // 숨 쉬듯 1px 오르내림
+      ctx.globalAlpha = alpha;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-12, -40, 24, 37); ctx.clip();   // 흙더미 아래로는 안 보이게
+      ctx.drawImage(e.hurtT > 0.12 ? M.flash : M.body, -9, -17 + sink);
+      ctx.restore();
+      ctx.drawImage(M.base, -9, -M.base.height);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  // 흙 알갱이가 톡톡 튀는 자리 (땅속 두더지 옆, 다음에 나올 자리)
+  function pebbles(x, y, seed) {
+    for (let i = 0; i < 3; i++) {
+      const ph = (time * 2.2 + i * 0.37 + seed * 0.13) % 1;
+      if (ph > 0.5) continue;
+      const hop = Math.round(Math.sin(ph * 2 * Math.PI) * 4);
+      ctx.fillStyle = i === 1 ? '#733e39' : '#b86f50';
+      ctx.fillRect(Math.round(x + (i - 1) * 5 + (i === 1 ? 0 : (i - 1) * 2)), Math.round(y - 3 - hop), 1, 1);
+    }
+  }
+
+  // 땅속 두더지가 다음에 튀어나올 자리: 땅이 갈라지고 흙이 들썩인다 (차례 동안만)
+  function drawMoleMarks() {
+    if (run.phase !== 'aim' && run.phase !== 'roll') return;
+    for (const e of run.enemies) {
+      if (e.dead || !e.def.burrow || !e.under || e.tx == null) continue;
+      const x = Math.round(e.tx), y = Math.round(e.ty + 4);
+      const k = Math.floor(time * 5 + e.id) % 2;   // 흙이 들썩들썩
+      ctx.fillStyle = '#733e39';
+      ctx.fillRect(x - 4, y - k, 9, 2); ctx.fillRect(x - 3, y - 1 - k, 7, 1); ctx.fillRect(x - 3, y + 2 - k, 7, 1);
+      ctx.fillStyle = '#b86f50';
+      ctx.fillRect(x - 3, y - k, 7, 2); ctx.fillRect(x - 2, y - 1 - k, 5, 1);
+      ctx.fillStyle = '#3e2731';   // 갈라진 금
+      ctx.fillRect(x - 2, y + 1 - k, 2, 1); ctx.fillRect(x, y - k, 1, 1); ctx.fillRect(x + 1, y - 1 - k, 2, 1);
+      pebbles(x, y - 1, e.id + 7);
+    }
+  }
+
   function drawEnemy(e) {
     if (e.drowned || e.stolen || e.fled) return;
+    if (e.def.art === 'mole') {
+      drawMole(e);
+      if (e.dead) return;
+      drawEnemyMarks(e, Math.round(e.y - (e.under ? 4 : 13)));
+      return;
+    }
     const [im, f] = enemyFrame(e);
     const sc = e.def.scale || 1;
     if (run.phase === 'roll' && Math.abs(e.vx) > 20) e.facing = Math.sign(e.vx);
@@ -1178,7 +1340,11 @@
     }
     drawChar(im, f, e.x, e.y + 6 * sc, e.facing < 0, e.dead ? Math.max(0, 1 - e.deathT / 0.9) : null, sc);
     if (e.dead) return;
-    const headY = Math.round(e.y - 13 * sc);
+    drawEnemyMarks(e, Math.round(e.y - 13 * sc));
+  }
+
+  // 머리 위 체력·"!"·방패, 발밑 경고 화살표
+  function drawEnemyMarks(e, headY) {
     if (e.def.boss) {
       // 방패 (앞쪽)
       const sx = Math.round(e.x), sy = Math.round(e.y + 1);
@@ -1209,7 +1375,7 @@
       ctx.drawImage(ic, Math.round(e.x - ic.width / 2), headY - 4 - ic.height + Math.round(Math.sin(time * 8 + e.id)));
     }
     // 다음 전진에서 방어선을 넘는 적: 발밑에 깜빡이는 빨간 화살표
-    if (run.phase === 'aim' && e.y + C.STEP * e.def.steps >= C.STEAL_Y && Math.floor(time * 4) % 2 === 0) {
+    if (run.phase === 'aim' && nextY(e) >= C.STEAL_Y && Math.floor(time * 4) % 2 === 0) {
       const ax = Math.round(e.x), ay = Math.round(e.y + e.r + 3);
       ctx.fillStyle = '#ff3b30';
       ctx.fillRect(ax - 3, ay, 7, 1); ctx.fillRect(ax - 2, ay + 1, 5, 1); ctx.fillRect(ax - 1, ay + 2, 3, 1); ctx.fillRect(ax, ay + 3, 1, 1);
@@ -1323,7 +1489,7 @@
     let x = f.x, y = f.y, vx = p.dx / p.len, vy = p.dy / p.len;
     const r = f.r;
     let remain = 50 + p.power * 130, dist = 0, target = null;
-    const es = alive();
+    const es = solid();
     const bumpers = [...run.rocks, ...sheeps(), ...cages(), ...cows()];
     while (remain > 0) {
       const st = 2;
@@ -1432,9 +1598,11 @@
     ctx.drawImage(fieldBg, 0, 0);
     if (run) {
       if (waveLayer) ctx.drawImage(waveLayer, 0, 0);
+      drawTorches();
       drawGroundOverlay();
       drawLives();
       drawCrops();
+      drawMoleMarks();
       drawVfx(false);
       const list = [
         ...run.enemies.map(e => ({ y: e.y, draw: () => drawEnemy(e) })),

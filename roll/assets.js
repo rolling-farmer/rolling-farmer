@@ -17,7 +17,7 @@ window.G = window.G || {};
     'Hit Sparks/Fire Hit', 'Hit Sparks/Pierce Spark', 'Hit Sparks/Blunt Thud',
     'Explosions/Big Boom', 'Explosions/Blast', 'Explosions/Shockwave', 'Explosions/Small Pop',
     'Lightning/Bolt Strike', 'Lightning/Chain Lightning', 'Lightning/Thunder Impact',
-    'Fire/Fire Puff', 'Projectiles/Magic Missile', 'Magic/Wind Gust', 'Magic/Buff Up', 'Magic/Water Splash',
+    'Fire/Fire Puff', 'Fire/Torch', 'Projectiles/Magic Missile', 'Magic/Wind Gust', 'Magic/Buff Up', 'Magic/Water Splash',
     'Smoke and Dust/Smoke Puff', 'Smoke and Dust/Dust Cloud', 'Smoke and Dust/Landing Dust', 'Smoke and Dust/Dirt Kick',
     'Pickups and UI/Coin Sparkle', 'Pickups and UI/Star Burst', 'Pickups and UI/Level Up', 'Pickups and UI/Item Glow',
     'Ambient/Rain', 'Ambient/Bubbles',
@@ -52,6 +52,7 @@ window.G = window.G || {};
   manifest['deco.tree'] = `${SS}Elements/Plants/spr_deco_tree_01_strip4.png`;
   manifest['deco.pine'] = `${SS}Elements/Plants/spr_deco_tree_02_strip4.png`;
   manifest['deco.mushroom'] = `${SS}Elements/Plants/spr_deco_mushroom_red_01_strip4.png`;
+  manifest['deco.mushroomBlue'] = `${SS}Elements/Plants/spr_deco_mushroom_blue_01_strip4.png`;   // 2장 동굴
   manifest['icon.love'] = SS + 'UI/expression_love.png';
   manifest['icon.basket'] = SS + 'UI/basket.png';
   manifest['icon.indicator'] = SS + 'UI/indicator.png';
@@ -90,6 +91,25 @@ window.G = window.G || {};
     }
   }
 
+  // 새 몬스터 (monster-art.js 의 직접 찍은 픽셀). 두더지는 몸과 흙더미를 나눠서
+  // 몸만 흙더미 뒤로 내려 숨기·튀어나오기를 그린다.
+  const monsters = {};
+  function silhouette(src, color) {
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const x = c.getContext('2d');
+    x.drawImage(src, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color;
+    x.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+  function buildMonsters() {
+    const M = G.MONSTER_ART, px = rows => G.pixelArtCanvas(rows);
+    const body = px(M.mole.up.slice(0, 13));   // 안전모 ~ 앞발
+    monsters.mole = { body, base: px(M.mole.up.slice(13)), down: px(M.mole.down), flash: silhouette(body, '#ffffff') };
+  }
+
   function load(onProgress) {
     const keys = Object.keys(manifest);
     let done = 0;
@@ -98,7 +118,7 @@ window.G = window.G || {};
       im.onload = () => { img[k] = im; done++; onProgress && onProgress(done / keys.length); resolve(); };
       im.onerror = () => reject(new Error('에셋을 불러오지 못했어요: ' + manifest[k]));
       im.src = encodeURI(manifest[k]);
-    }))).then(buildDerived);
+    }))).then(() => { buildDerived(); buildMonsters(); });
   }
 
   const humanFrames = anim => Math.round(img[`human.base.${anim}`].width / CHAR_FW);
@@ -285,6 +305,6 @@ window.G = window.G || {};
   }
   const coinIcon = () => { coin(); return coinUrl; };
 
-  G.Assets = { load, img, sheets, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, coin, coinIcon,
+  G.Assets = { load, img, sheets, monsters, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, coin, coinIcon,
                 HAIRS, CHAR_FW, CHAR_FH, CHAR_AX, CHAR_AY };
 })();

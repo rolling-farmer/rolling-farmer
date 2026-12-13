@@ -1,81 +1,263 @@
-// 굴러라 농부 — 스테이지 지도
-// 로비처럼 하늘·언덕·풀밭 한 장면. 흙길이 화면 아래에서 들어와 1-1 → 1-12 칸을 차례로 지나
-// 울타리 문을 넘어 언덕 너머(다음 장)로 사라진다. 길가에 연못·밭·나무·동물.
+// 굴러라 농부 — 스테이지 지도 (장마다 한 장면)
+// 흙길이 화면 아래에서 들어와 칸을 차례로 지나 위로 나간다.
+//   1장 텃밭: 하늘·언덕·풀밭. 연못·밭·나무·동물, 길은 윗 울타리 문을 넘어 언덕 너머(2장)로.
+//   2장 동굴: 1장 문에서 이어져 아래 왼쪽 굴 입구(바깥 풀밭이 보임)로 들어온다. 돌바닥·바위 벽,
+//            횃불이 비추는 데만 밝다. 광차 레일·광석·수정·해골 뼈·두더지 흙더미(가끔 두더지가 고개를 내민다),
+//            맨 위 벽의 갱도 입구로 길이 들어간다. 아직 없는 판 앞은 나무 울타리로 막고, 그 뒤 횃불은 꺼져 있다.
 // 칸(버튼)은 screens.js가 HTML로 얹고, 여기서는 풍경과 내 농부만 그린다.
 // 내 농부는 지금 할 칸 바로 앞 길 위에 서 있고, 새 칸이 열린 뒤 지도로 오면 그 칸까지 굴러간다.
+// 앞 장을 다 깨고 처음 오면 화면 아래에서 굴러 들어온다.
 (function () {
   const A = G.Assets, S = G.Scene;
   const W = 144, H = 296, LAND_Y = 64;
-  const NODES = [[38, 258], [72, 250], [108, 258], [118, 226], [86, 207], [50, 200],
-                 [24, 176], [44, 150], [80, 146], [114, 132], [104, 104], [68, 90]];
-  const ROUTE = [[28, 318], [32, 288], ...NODES, [50, 74], [40, 60], [34, 48], [30, 40]];
   const FIRST = 2;     // ROUTE 안에서 첫 칸의 순번
   const BEHIND = 19;   // 농부는 칸보다 이만큼 앞(길 위, 앞 칸과의 사이쯤)에 선다
-  const GATE = 32;     // 윗 울타리 문 자리 (16px 칸)
-  const POND = { x: 36, y: 229, rx: 19, ry: 9 };
-  const PLOTS = [[96, 174], [112, 174], [128, 174], [96, 188], [112, 188], [128, 188]];
+
+  // ---------------------------------------------------------------- 장별 지도
+  const MAPS = {
+    1: {
+      nodes: [[38, 258], [72, 250], [108, 258], [118, 226], [86, 207], [50, 200],
+              [24, 176], [44, 150], [80, 146], [114, 132], [104, 104], [68, 90]],
+      head: [[28, 318], [32, 288]], tail: [[50, 74], [40, 60], [34, 48], [30, 40]],
+      gate: 32,   // 윗 울타리 문 자리 (16px 칸)
+      exit: [30, 50],
+      pond: { x: 36, y: 229, rx: 19, ry: 9 },
+      plots: [[96, 174], [112, 174], [128, 174], [96, 188], [112, 188], [128, 188]],
+      rocks: [[126, 262], [0, 204]],
+      mushrooms: [[56, 126, 0], [64, 130, 2], [132, 226, 1]],
+      grassSeed: 777, pathSeed: 5,
+      animals: rand => [
+        S.makeAnimal(rand, 'sheep', 80, 237, 64, 96),
+        S.makeAnimal(rand, 'cow', 24, 136, 14, 34),
+        S.makeAnimal(rand, 'chicken', 108, 200, 100, 134),
+        S.makeAnimal(rand, 'chicken', 126, 203, 104, 136),
+      ],
+      trees: [
+        { key: 'deco.pine', fw: 28, x: 8, y: 140, ph: 0.4 },
+        { key: 'deco.tree', fw: 32, x: 24, y: 122, ph: 1.1 },
+        { key: 'deco.pine', fw: 28, x: 134, y: 100, ph: 2.3 },
+        { key: 'deco.tree', fw: 32, x: 136, y: 294, ph: 0.2 },
+      ],
+      duck: true,
+    },
+    2: {
+      cave: true,
+      nodes: [[44, 264], [80, 256], [112, 240], [98, 210], [62, 214], [28, 196],
+              [36, 166], [70, 158], [106, 150], [118, 120], [86, 104], [54, 92]],
+      head: [[30, 318], [34, 290]], tail: [[46, 78], [42, 66]],
+      tunnel: 42,                 // 윗 벽 갱도 입구의 가운데 x (길이 여기로 들어간다)
+      entry: [62, 288],
+      pond: { x: 124, y: 276, rx: 15, ry: 7 },   // 지하 웅덩이
+      plots: [], rocks: [], mushrooms: [],
+      pillars: [[132, 194, 11], [8, 122, 10]],    // 바닥에 솟은 바위 [x, y, 반지름]
+      rails: [0, 230, 50],                        // 광차 레일 [x0, y, x1] — 광차는 그 위
+      ores: [[128, 92, 'gold'], [16, 106, 'blue'], [126, 222, 'gold', 1], [84, 128, 'blue', 1]],   // [x, 밑동 y, 색, 작은 것]
+      crystals: [[134, 150], [20, 148]],
+      bones: [[68, 186], [116, 272]],
+      hills: [[54, 132], [126, 176], [100, 184], [22, 178]],   // 두더지 흙더미 (앞 둘에 두더지)
+      blueShrooms: [[10, 186, 0], [132, 132, 2], [92, 228, 1], [60, 120, 3]],
+      // 횃불 [x, 밑동 y, 칸] — 그 칸이 있는 판이면 불이 켜져 있다 (아직 없는 판 쪽은 꺼진 채)
+      torches: [[98, 272, 1], [134, 254, 2], [14, 224, 4], [16, 156, 6], [88, 140, 8], [108, 92, 10]],
+      wallTorches: [[22, 58, 11], [62, 58, 11]],
+      grassSeed: 919, pathSeed: 11,
+      animals: () => [],
+      trees: [],
+    },
+  };
+  for (const m of Object.values(MAPS)) m.route = [...m.head, ...m.nodes, ...m.tail];
 
   const canvas = document.getElementById('stageMap');
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  let sky = null, land = null, route = null;
+  let sky = null, map = null, ch = 0, open = 12;   // open = 이 장에서 실제로 있는 판 수 (뒤는 울타리로 막음)
+  const built = {};   // 장별 { land, route, open }
   let sheets = null, trailVfx = null;
   let t = 0, last = performance.now();
   const rand = (a, b) => a + Math.random() * (b - a);
 
-  let clouds = [], birds = [], birdT = 2, animals = [], trees = [], hearts = [], vfx = [], crops = [], duck = null;
-  const farmer = { s: 0, x: 0, y: 0, facing: 1, anim: 'idle', at: 0, node: -1, travel: null, cheer: 0, puff: 0 };
+  let clouds = [], birds = [], birdT = 2, animals = [], trees = [], hearts = [], vfx = [], crops = [], duck = null, moles = [], bats = [];
+  const farmer = { s: 0, x: 0, y: 0, facing: 1, anim: 'idle', at: 0, node: -1, ch: 0, travel: null, cheer: 0, puff: 0 };
+  const route = () => built[ch].route;
+  const shade = S.makeCanvas(W, H);   // 동굴 어둠 (빛 자리만 뚫는다)
 
-  // ---------------------------------------------------------------- 배경 (한 번만)
+  // ---------------------------------------------------------------- 배경 (장마다 한 번만)
   function buildSky() {
     const [c, x] = S.makeCanvas(W, H);
     S.sky(x, W, LAND_Y);
     return c;
   }
 
-  function buildLand() {
+  // 두더지 흙더미 (두더지 그림의 흙더미 줄과 같은 색)
+  function paintHill(x, hx, hy) {
+    const rows = ['....kkkkkk....', '..kkeeeeeekk..', '.keeReeeeReeek.', 'kRRrRRRrRRRrRRk', '.kkkkkkkkkkkkk.'];
+    x.drawImage(G.pixelArtCanvas(rows), hx - 7, hy - rows.length);
+  }
+
+  function buildFarm(m, sp) {
     const [c, x] = S.makeCanvas(W, H);
     const tile = S.tileFn(x);
     S.hills(x, W, LAND_Y, LAND_Y - 22, LAND_Y - 9);
-    S.grass(x, 0, LAND_Y, W, H - LAND_Y, 777);
-    S.paintPond(x, POND.x, POND.y, POND.rx, POND.ry);
-    S.paintPath(x, [{ sp: route, width: 13, fade: 26 }], { seed: 5, tuftEvery: 14 });
+    S.grass(x, 0, LAND_Y, W, H - LAND_Y, m.grassSeed);
+    S.paintPond(x, m.pond.x, m.pond.y, m.pond.rx, m.pond.ry);
+    S.paintPath(x, [{ sp, width: 13, fade: 26 }], { seed: m.pathSeed, tuftEvery: 14 });
     // 윗 울타리 (길 지나는 자리는 문)
     for (let tx = 0; tx < W; tx += 16) {
-      if (tx === GATE) continue;
-      tile(tx === GATE - 16 ? 42 : tx === GATE + 16 ? 38 : 39, 2, tx, LAND_Y - 12);
+      if (tx === m.gate) continue;
+      tile(tx === m.gate - 16 ? 42 : tx === m.gate + 16 ? 38 : 39, 2, tx, LAND_Y - 12);
     }
-    for (const [px, py] of PLOTS) x.drawImage(A.img.soil, px - 8, py - 6);
-    tile(31, 4, 126, 262);   // 바위
-    tile(31, 4, 0, 204);
-    // 버섯 무더기
+    for (const [px, py] of m.plots) x.drawImage(A.img.soil, px - 8, py - 6);
+    for (const [rx, ry] of m.rocks) tile(31, 4, rx, ry);
     const mu = A.img['deco.mushroom'], mw = mu.width / 4;
-    for (const [mx, my, f] of [[56, 126, 0], [64, 130, 2], [132, 226, 1]])
+    for (const [mx, my, f] of m.mushrooms)
       x.drawImage(mu, f * mw, 0, mw, mu.height, mx - mw / 2, my - mu.height, mw, mu.height);
     return c;
+  }
+
+  // ---- 2장 동굴
+  const MINECART = [
+    '.....kk.kk......',
+    '....kYykyYk.k...',
+    '..kkyYyyYyykYk..',
+    '.kkkkkkkkkkkkkk.',
+    '.kGGGGGGGGGGGGk.',
+    '.kgNNNNNNNNNNgk.',
+    '.kgNnnNNNNnnNgk.',
+    '..kgNNNNNNNNgk..',
+    '..kkkkkkkkkkkk..',
+    '...kKk....kKk...',
+    '...kgk....kgk...',
+    '....k......k....',
+  ];
+  const CRYSTAL = [
+    '....k......',
+    '...kwk.....',
+    '...kCk..k..',
+    '..kCwCk.kwk',
+    '..kCCck.kCk',
+    'k.kCCck.kck',
+    'kwkCCckkkck',
+    'kCkCcckCkck',
+    'kckCcckckUk',
+    'kkkkkkkkkkk',
+  ];
+  // 광석 바위 (타일셋 오른쪽의 채광 바위: 금·파랑 / 큰 것·작은 것)
+  const ORE = { gold: [432, 784, 848], blue: [400, 784, 848] };
+
+  function buildCave(m, sp) {
+    const [c, x] = S.makeCanvas(W, H);
+    const tile = S.tileFn(x);
+    // 바닥: 돌바닥 타일, 아래 왼쪽 굴 입구 너머로 바깥 풀밭이 보인다
+    S.stoneFloor(x, 0, LAND_Y - 8, W, H - LAND_Y + 8, m.grassSeed);
+    const [gc, gx] = S.makeCanvas(W, H);
+    S.grass(gx, 0, H - 32, W, 32, 5);
+    for (let py = H - 24; py < H; py++) {
+      const k = (py - (H - 24)) / 24, half = Math.round(30 * Math.sqrt(Math.max(0, k)) + (S.hash(0, py, 4) - 0.5) * 2);
+      x.drawImage(gc, 30 - half, py, half * 2, 1, 30 - half, py, half * 2, 1);
+    }
+    // 지하 웅덩이, 흙길 (가장자리는 풀 대신 돌)
+    S.paintPond(x, m.pond.x, m.pond.y, m.pond.rx, m.pond.ry, S.CAVE_POND);
+    S.paintPath(x, [{ sp, width: 13, fade: 10 }], { seed: m.pathSeed, pal: S.CAVE_PATH, tufts: false, crumbs: 0.03 });
+    // 광차 레일: 나무 침목 + 쇠 레일 두 줄, 끝에 막이
+    const [rx0, ry, rx1] = m.rails;
+    for (let px = rx0; px < rx1; px += 5) {
+      x.fillStyle = '#3e2731'; x.fillRect(px, ry - 2, 3, 9);
+      x.fillStyle = '#733e39'; x.fillRect(px, ry - 2, 2, 8);
+    }
+    for (const yy of [ry - 1, ry + 4]) {
+      x.fillStyle = '#262b44'; x.fillRect(rx0, yy + 1, rx1 - rx0, 1);
+      x.fillStyle = '#c0cbdc'; x.fillRect(rx0, yy, rx1 - rx0, 1);
+    }
+    x.fillStyle = '#181425'; x.fillRect(rx1, ry - 3, 4, 10);
+    x.fillStyle = '#b86f50'; x.fillRect(rx1 + 1, ry - 2, 2, 8);
+    // 바위 벽: 양옆은 들쭉날쭉, 바닥 군데군데 바위 기둥
+    const leftW = py => 9 + 5 * Math.sin(py * 0.06 + 1) + 3 * Math.sin(py * 0.17) + (py > 250 ? (py - 250) * 0.25 : 0);
+    const rightW = py => 9 + 5 * Math.sin(py * 0.05 + 2.4) + 3 * Math.sin(py * 0.21 + 1);
+    S.rocks(x, (cx, cy) => cy > LAND_Y - 4 && cy < H - 14 && (cx < leftW(cy) || cx > W - rightW(cy)), 31, 8);
+    S.rocks(x, (cx, cy) => m.pillars.some(([px, py, r]) => Math.hypot(cx - px, (cy - py) * 1.3) < r), 57, 7);
+    // 굴 입구 양옆 바위 (바깥 빛이 들어오는 아치)
+    S.rocks(x, (cx, cy) => cy > H - 30 && (cx < 8 || (cx > 52 && cx < 70)), 77, 6);
+    // 뒤 벽: 커다란 바위 면, 위로 갈수록 어둡게, 천장에서 종유석
+    S.rocks(x, (cx, cy) => cy < LAND_Y - 3, 13, 10);
+    for (let py = 0; py < LAND_Y; py++) {
+      x.fillStyle = `rgba(24,20,37,${(0.5 * (1 - py / LAND_Y)).toFixed(3)})`;
+      x.fillRect(0, py, W, 1);
+    }
+    const r = G.makeRng(404);
+    for (let i = 0; i < 11; i++) {
+      const sx = Math.round(r.range(2, W - 2)), len = r.int(6, 15), w = r.int(2, 4);
+      for (let k = 0; k < len; k++) {
+        const hw = Math.max(0, Math.round(w * (1 - k / len)));
+        x.fillStyle = '#181425'; x.fillRect(sx - hw - 1, k, hw * 2 + 3, 1);
+        x.fillStyle = '#3a4466'; x.fillRect(sx - hw, k, hw * 2 + 1, 1);
+        x.fillStyle = '#5a6988'; x.fillRect(sx - hw, k, 1, 1);
+      }
+    }
+    // 벽 속 광맥 반짝이
+    for (let i = 0; i < 26; i++) {
+      const vx = r.int(2, W - 3), vy = r.int(6, LAND_Y - 6);
+      x.fillStyle = r.chance(0.5) ? '#feae34' : '#2ce8f5'; x.fillRect(vx, vy, 1, 1);
+      if (r.chance(0.4)) { x.fillStyle = '#ffffff'; x.fillRect(vx, vy - 1, 1, 1); }
+    }
+    // 벽과 바닥이 만나는 그늘
+    x.fillStyle = 'rgba(24,20,37,0.45)'; x.fillRect(0, LAND_Y - 3, W, 3);
+    // 갱도 입구: 까만 아치 + 나무 틀. 길이 그 안으로 사라진다
+    const gx0 = m.tunnel, top = LAND_Y - 26;
+    for (let py = top; py <= LAND_Y + 1; py++) {
+      const k = (py - top) / 10, half = Math.round(12 * Math.min(1, Math.sqrt(Math.max(0, k))));
+      x.fillStyle = '#181425'; x.fillRect(gx0 - half, py, half * 2, 1);
+    }
+    for (const px of [gx0 - 15, gx0 + 12]) {
+      x.fillStyle = '#181425'; x.fillRect(px - 1, top - 2, 5, LAND_Y - top + 5);
+      x.fillStyle = '#733e39'; x.fillRect(px, top - 1, 3, LAND_Y - top + 3);
+      x.fillStyle = '#b86f50'; x.fillRect(px, top - 1, 1, LAND_Y - top + 3);
+    }
+    x.fillStyle = '#181425'; x.fillRect(gx0 - 18, top - 5, 37, 5);
+    x.fillStyle = '#733e39'; x.fillRect(gx0 - 17, top - 4, 35, 3);
+    x.fillStyle = '#b86f50'; x.fillRect(gx0 - 17, top - 4, 35, 1);
+    // 바닥 장식: 흙더미, 광석, 수정, 해골 뼈, 파란 버섯, 광차
+    for (const [hx, hy] of m.hills) paintHill(x, hx, hy);
+    for (const [ox, oy, kind, small] of m.ores) {
+      const [sy, bx, smx] = ORE[kind];
+      if (small) x.drawImage(A.img.tiles, smx, sy, 32, 32, ox - 16, oy - 29, 32, 32);
+      else x.drawImage(A.img.tiles, bx, sy, 32, 32, ox - 16, oy - 29, 32, 32);
+    }
+    const cr = G.pixelArtCanvas(CRYSTAL);
+    for (const [cx, cy] of m.crystals) x.drawImage(cr, cx - 5, cy - cr.height);
+    const bone = A.sheets.skeleton.none.death;
+    for (const [bx, by] of m.bones) S.drawChar(x, bone.img, bone.n - 1, bx, by + 6, bx > W / 2);
+    const mu = A.img['deco.mushroomBlue'], mw = mu.width / 4;
+    for (const [mx, my, f] of m.blueShrooms) x.drawImage(mu, f * mw, 0, mw, mu.height, mx - mw / 2, my - mu.height, mw, mu.height);
+    x.drawImage(G.pixelArtCanvas(MINECART), 22, ry - 10);
+    // 횃불 막대 (불꽃은 켜진 것만 매번 그린다)
+    for (const [tx, ty] of [...m.torches, ...m.wallTorches]) S.torchPost(x, tx, ty);
+    return c;
+  }
+
+  function buildLand(m, sp) { return m.cave ? buildCave(m, sp) : buildFarm(m, sp); }
+
+  // 아직 없는 판 앞: 길을 가로막는 나무 울타리 (칸 open-1 과 open 사이)
+  function paintBarrier(x, m, sp) {
+    if (open >= m.nodes.length) return;
+    const s = (sp.knotS[FIRST + open - 1] + sp.knotS[FIRST + open]) / 2, p = S.along(sp, s);
+    const tile = S.tileFn(x), bx = Math.round(p.x - 16), by = Math.round(p.y - 10);
+    tile(38, 2, bx, by); tile(42, 2, bx + 16, by);
   }
 
   function reset() {
     t = 0;
     clouds = [];
-    for (let i = 0; i < 5; i++) clouds.push(S.makeCloud(rand, rand(-20, W + 20), 8, 34));
+    if (!map.cave) for (let i = 0; i < 5; i++) clouds.push(S.makeCloud(rand, rand(-20, W + 20), 8, 34));
     birds = []; hearts = []; vfx = [];
-    animals = [
-      S.makeAnimal(rand, 'sheep', 80, 237, 64, 96),
-      S.makeAnimal(rand, 'cow', 24, 136, 14, 34),
-      S.makeAnimal(rand, 'chicken', 108, 200, 100, 134),
-      S.makeAnimal(rand, 'chicken', 126, 203, 104, 136),
-    ];
-    trees = [
-      { key: 'deco.pine', fw: 28, x: 8, y: 140, ph: 0.4 },
-      { key: 'deco.tree', fw: 32, x: 24, y: 122, ph: 1.1 },
-      { key: 'deco.pine', fw: 28, x: 134, y: 100, ph: 2.3 },
-      { key: 'deco.tree', fw: 32, x: 136, y: 294, ph: 0.2 },
-    ];
+    animals = map.animals(rand);
+    trees = map.trees;
     const types = Object.keys(G.CROPS);
-    crops = PLOTS.map(([px, py], i) => ({ x: px, y: py, type: types[i % types.length], stage: [5, 4, 5, 3, 5, 4][i] }));
-    duck = { x: POND.x, y: POND.y + 1, tx: POND.x, facing: 1, at: 0, wait: 1 };
+    crops = map.plots.map(([px, py], i) => ({ x: px, y: py, type: types[i % types.length], stage: [5, 4, 5, 3, 5, 4][i] }));
+    duck = map.duck ? { x: map.pond.x, y: map.pond.y + 1, tx: map.pond.x, facing: 1, at: 0, wait: 1 } : null;
+    // 흙더미 앞 둘에는 두더지: 가끔 쏙 올라왔다가 숨는다 (누르면 바로)
+    moles = (map.hills || []).slice(0, 2).map(([x, y], i) => ({ x, y, up: 0, wait: 1.5 + i * 2.2, ph: 0 }));
+    // 박쥐: 어두운 위쪽을 빙글빙글
+    bats = map.cave ? [0, 1, 2].map(i => ({ cx: rand(30, 114), cy: rand(80, 150), r: rand(10, 22), w: rand(0.6, 1.1) * (i % 2 ? 1 : -1), ph: rand(0, 6), x: 0, y: 0 })) : [];
   }
 
   function addVfx(name, x, y, o) {
@@ -86,12 +268,12 @@
   // ---------------------------------------------------------------- 내 농부
   const FPS = { idle: 8, roll: 16, jump: 12 };
   const setAnim = a => { if (farmer.anim !== a) { farmer.anim = a; farmer.at = 0; } };
-  const standS = i => Math.max(0, route.knotS[FIRST + i] - BEHIND);
+  const standS = i => Math.max(0, route().knotS[FIRST + i] - BEHIND);
 
   function place(i) {
-    const f = farmer, p = S.along(route, standS(i));
-    Object.assign(f, { s: p.s, x: p.x, y: p.y, node: i, travel: null, cheer: 0 });
-    f.facing = NODES[i][0] >= p.x ? 1 : -1;
+    const f = farmer, p = S.along(route(), standS(i));
+    Object.assign(f, { s: p.s, x: p.x, y: p.y, node: i, ch, travel: null, cheer: 0 });
+    f.facing = map.nodes[i][0] >= p.x ? 1 : -1;
     setAnim('idle');
   }
 
@@ -103,7 +285,7 @@
       if (tr.delay > 0) { tr.delay -= dt; return; }
       const px = f.x;
       f.s = Math.min(tr.to, f.s + 90 * dt);
-      const p = S.along(route, f.s);
+      const p = S.along(route(), f.s);
       f.x = p.x; f.y = p.y;
       if (Math.abs(p.x - px) > 0.02) f.facing = p.x > px ? 1 : -1;
       setAnim('roll');
@@ -115,7 +297,7 @@
       }
       if (f.s >= tr.to) {
         f.node = tr.node; f.travel = null; f.cheer = 0.75;
-        f.facing = NODES[f.node][0] >= f.x ? 1 : -1;
+        f.facing = map.nodes[f.node][0] >= f.x ? 1 : -1;
         setAnim('jump');
         addVfx('Pickups and UI/Star Burst', f.x, f.y - 12);
       }
@@ -127,19 +309,36 @@
 
   // ---------------------------------------------------------------- 움직임
   function update(dt) {
-    S.moveClouds(clouds, dt, W, rand, 8, 34);
-    birdT -= dt;
-    if (birdT <= 0) { birdT = rand(9, 18); birds.push(...S.flock(rand, W, 10, 40)); }
-    for (const b of birds) b.x += b.vx * dt;
-    birds = birds.filter(b => b.x > -60 && b.x < W + 60);
+    if (!map.cave) {
+      S.moveClouds(clouds, dt, W, rand, 8, 34);
+      birdT -= dt;
+      if (birdT <= 0) { birdT = rand(9, 18); birds.push(...S.flock(rand, W, 10, 40)); }
+      for (const b of birds) b.x += b.vx * dt;
+      birds = birds.filter(b => b.x > -60 && b.x < W + 60);
+    }
     for (const a of animals) S.moveAnimal(a, dt, rand);
     // 오리: 연못 안에서만 왔다 갔다
-    duck.at += dt;
-    if (duck.wait > 0) { duck.wait -= dt; if (duck.wait <= 0) duck.tx = rand(POND.x - POND.rx + 7, POND.x + POND.rx - 7); }
-    else {
-      const dx = duck.tx - duck.x;
-      if (Math.abs(dx) < 0.5) duck.wait = rand(1.5, 4);
-      else { duck.facing = dx > 0 ? 1 : -1; duck.x += Math.sign(dx) * 4 * dt; }
+    if (duck) {
+      const P = map.pond;
+      duck.at += dt;
+      if (duck.wait > 0) { duck.wait -= dt; if (duck.wait <= 0) duck.tx = rand(P.x - P.rx + 7, P.x + P.rx - 7); }
+      else {
+        const dx = duck.tx - duck.x;
+        if (Math.abs(dx) < 0.5) duck.wait = rand(1.5, 4);
+        else { duck.facing = dx > 0 ? 1 : -1; duck.x += Math.sign(dx) * 4 * dt; }
+      }
+    }
+    // 두더지: 숨어 있다가(wait) 쏙 올라와서(up 1) 잠깐 두리번, 다시 쏙
+    for (const m of moles) {
+      if (m.wait > 0) { m.wait -= dt; m.up = Math.max(0, m.up - dt * 6); if (m.wait <= 0) m.ph = rand(1.2, 2.2); continue; }
+      m.up = Math.min(1, m.up + dt * 6);
+      m.ph -= dt;
+      if (m.ph <= 0) m.wait = rand(2.5, 6);
+    }
+    for (const b of bats) {
+      b.ph += b.w * dt * 1.6;
+      b.x = b.cx + Math.cos(b.ph) * b.r * 1.6;
+      b.y = b.cy + Math.sin(b.ph * 2) * b.r * 0.4;
     }
     for (const h of hearts) h.t += dt;
     hearts = hearts.filter(h => h.t < 1.2);
@@ -172,6 +371,28 @@
     ctx.fillRect(Math.round(duck.x - 4), Math.round(duck.y) + 1, 8, 1);
   }
 
+  // 흙더미 속 두더지: up 0 = 안전모만, 1 = 다 올라옴
+  function drawMole(m) {
+    const M = A.monsters.mole, foot = Math.round(m.y);
+    const sink = Math.round(9 * (1 - m.up));
+    ctx.save();
+    ctx.translate(Math.round(m.x), foot);
+    ctx.beginPath(); ctx.rect(-12, -40, 24, 37); ctx.clip();
+    ctx.drawImage(M.body, -9, -17 + sink);
+    ctx.restore();
+    ctx.drawImage(M.base, Math.round(m.x) - 9, foot - M.base.height);
+  }
+
+  // 박쥐: 2장짜리 날갯짓 (직접 찍은 픽셀)
+  function drawBat(b) {
+    const up = Math.floor(t * 10 + b.ph) % 2 === 0, x = Math.round(b.x), y = Math.round(b.y);
+    ctx.fillStyle = '#181425';
+    ctx.fillRect(x - 1, y - 1, 3, 3);
+    if (up) { ctx.fillRect(x - 4, y - 3, 3, 1); ctx.fillRect(x - 2, y - 2, 1, 1); ctx.fillRect(x + 2, y - 3, 3, 1); ctx.fillRect(x + 2, y - 2, 1, 1); }
+    else { ctx.fillRect(x - 4, y, 3, 1); ctx.fillRect(x - 2, y + 1, 1, 1); ctx.fillRect(x + 2, y, 3, 1); ctx.fillRect(x + 2, y + 1, 1, 1); }
+    ctx.fillStyle = '#e43b44'; ctx.fillRect(x - 1, y - 1, 1, 1); ctx.fillRect(x + 1, y - 1, 1, 1);
+  }
+
   function drawFarmer() {
     const f = farmer, sh = sheets[f.anim], fps = FPS[f.anim] || 8;
     let fr = Math.floor(f.at * fps);
@@ -189,55 +410,124 @@
     ctx.globalAlpha = 1;
   }
 
+  // 동굴: 켜진 횃불 목록 (그 칸의 판이 있으면 켜짐)
+  const litTorches = () => [...map.torches, ...map.wallTorches].filter(([, , n]) => n < open);
+
+  // 동굴 어둠: 전체를 어둡게 칠하고 빛 자리만 계단식으로 뚫는다. 횃불 빛은 살짝 일렁인다.
+  function drawDark() {
+    const [, x] = shade;
+    x.globalCompositeOperation = 'source-over';
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = 'rgba(14,10,26,0.62)';
+    x.fillRect(0, 0, W, H);
+    x.globalCompositeOperation = 'destination-out';
+    for (const [tx, ty] of litTorches()) S.light(x, tx, ty - 14, 25 + Math.round(Math.sin(t * 9 + tx) * 1.2));
+    S.light(x, farmer.x, farmer.y - 2, 17);
+    S.light(x, 30, H + 4, 46);   // 굴 입구로 들어오는 바깥 빛
+    for (const [cx, cy] of map.crystals) S.light(x, cx, cy - 4, 9);
+    for (const [mx, my] of map.blueShrooms) S.light(x, mx, my - 4, 6);
+    x.globalCompositeOperation = 'source-over';
+    ctx.drawImage(shade[0], 0, 0);
+    // 빛 색: 횃불 둘레는 따뜻하게, 수정 둘레는 푸르게
+    ctx.globalAlpha = 0.13;
+    for (const [tx, ty] of litTorches()) S.disc(ctx, tx, ty - 14, 15, '#feae34');
+    for (const [cx, cy] of map.crystals) S.disc(ctx, cx, cy - 4, 6, '#2ce8f5');
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFlames() {
+    const v = A.vfx('Fire/Torch');
+    for (const [tx, ty] of litTorches()) {
+      const f = Math.floor(t * 14 + tx) % v.n;
+      ctx.drawImage(v.img, f * 32, 0, 32, 32, Math.round(tx - 16), Math.round(ty - 13 - 28), 32, 32);
+    }
+  }
+
   function draw() {
-    ctx.drawImage(sky, 0, 0);
-    for (const c of clouds) if (c.far) S.drawCloud(ctx, c);
-    for (const b of birds) S.drawBird(ctx, b, t);
-    for (const c of clouds) if (!c.far) S.drawCloud(ctx, c);
-    ctx.drawImage(land, 0, 0);
-    drawDuck();
+    if (!map.cave) {
+      ctx.drawImage(sky, 0, 0);
+      for (const c of clouds) if (c.far) S.drawCloud(ctx, c);
+      for (const b of birds) S.drawBird(ctx, b, t);
+      for (const c of clouds) if (!c.far) S.drawCloud(ctx, c);
+    }
+    ctx.drawImage(built[ch].land, 0, 0);
+    if (duck) drawDuck();
     drawVfx(true);
     const things = [
       ...trees.map(tr => ({ y: tr.y, d: () => S.drawTree(ctx, tr, t) })),
       ...crops.map(c => ({ y: c.y, d: () => drawCrop(c) })),
       ...animals.map(a => ({ y: a.y, d: () => S.drawAnimal(ctx, a) })),
+      ...moles.map(m => ({ y: m.y, d: () => drawMole(m) })),
       { y: farmer.y + 4, d: drawFarmer },
     ];
     things.sort((a, b) => a.y - b.y).forEach(o => o.d());
     drawVfx(false);
+    if (map.cave) {
+      for (const b of bats) drawBat(b);
+      drawDark();
+      drawFlames();
+    }
     S.drawHearts(ctx, hearts);
   }
 
-  // ---------------------------------------------------------------- 입력: 동물 누르기
+  // ---------------------------------------------------------------- 입력: 동물·두더지 누르기
   canvas.addEventListener('pointerdown', e => {
-    if (!land) return;
+    if (!map) return;
     const r = canvas.getBoundingClientRect();
-    S.poke(animals, hearts, (e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H);
+    const px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H;
+    if (S.poke(animals, hearts, px, py)) return;
+    for (const m of moles) {
+      if (Math.hypot(m.x - px, m.y - 6 - py) < 10) {
+        m.wait = 0; m.ph = 1.4;
+        addVfx('Smoke and Dust/Dirt Kick', m.x, m.y - 2);
+        hearts.push({ x: m.x, y: m.y - 20, t: 0 });
+        return;
+      }
+    }
   });
 
   // ---------------------------------------------------------------- 루프
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (land && canvas.offsetParent) { t += dt; update(dt); draw(); }
+    if (map && canvas.offsetParent) { t += dt; update(dt); draw(); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  // 지도를 열 때마다. cur = 지금 할 칸 (농부가 그 앞에 선다)
-  function show(look, cur) {
-    if (!land) { route = S.spline(ROUTE); sky = buildSky(); land = buildLand(); reset(); }
+  // 지도를 열 때마다. c = 보여 줄 장, cur = 그 장 안에서 농부가 설 칸 (그 칸 앞에 선다),
+  // n = 그 장에 실제로 있는 판 수 (뒤의 칸 자리는 길만 있고 울타리로 막힘)
+  function show(look, c, cur, n) {
+    if (!sky) sky = buildSky();
+    const prevCh = ch, prevNode = farmer.node;
+    if (c !== ch || n !== open) {
+      ch = c; map = MAPS[c]; open = n;
+      if (!built[c] || built[c].open !== n) {
+        const sp = S.spline(map.route), land = buildLand(map, sp);
+        paintBarrier(land.getContext('2d'), map, sp);
+        built[c] = { land, route: sp, open: n };
+      }
+      reset();
+    }
     sheets = A.farmerSheets(look);
     trailVfx = G.lookItem('trail', look.trail).vfx || null;
     const f = farmer;
-    if (f.node >= 0 && cur > f.node && cur - f.node <= 3) f.travel = { to: standS(cur), node: cur, delay: 0.45 };
-    else if (cur !== f.node || f.travel) place(cur);
+    if (prevCh === c && prevNode >= 0 && cur > prevNode && cur - prevNode <= 3) f.travel = { to: standS(cur), node: cur, delay: 0.45 };
+    else if (MAPS[prevCh] && prevCh === c - 1 && prevNode === MAPS[prevCh].nodes.length - 1 && cur === 0) {
+      // 앞 장 마지막 칸에서 넘어옴: 화면 아래 길 끝에서 굴러 들어온다
+      const p = S.along(route(), 0);
+      Object.assign(f, { s: 0, x: p.x, y: p.y, node: -1, ch: c, cheer: 0 });
+      f.travel = { to: standS(0), node: 0, delay: 0.3 };
+    } else if (cur !== f.node || f.travel || prevCh !== c) place(cur);
   }
 
   G.StageMap = {
-    NODES, show,
+    show,
+    nodes: c => MAPS[c].nodes,
+    exit: c => MAPS[c].exit || null,     // 다음 장으로 가는 자리 (윗 울타리 문)
+    entry: c => MAPS[c].entry || null,   // 앞 장으로 돌아가는 자리 (아래 길 입구)
     // 테스트용
-    peek: () => ({ node: farmer.node, anim: farmer.anim, x: Math.round(farmer.x), y: Math.round(farmer.y), travel: !!farmer.travel }),
+    peek: () => ({ ch, node: farmer.node, anim: farmer.anim, x: Math.round(farmer.x), y: Math.round(farmer.y), travel: !!farmer.travel }),
     step: (dt, n) => { for (let i = 0; i < (n || 1); i++) { t += dt; update(dt); } draw(); },
   };
 })();

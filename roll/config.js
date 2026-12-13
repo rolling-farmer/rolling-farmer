@@ -156,6 +156,10 @@ G.ENEMY_DEFS = {
               name: '폭탄 해골', tip: '죽으면 폭발해서 주변 적에게 2 데미지' },
   chief:    { sheet: 'goblin',   hp: 12, mass: 3.2, r: 11, steps: 1, tint: 'red', boss: true, scale: 2, noDrown: true,
               name: '고블린 두목', tip: '앞은 방패! 위로 돌아가서 뒤통수를 노려요' },
+  // 2장 들판. art = monster-art.js 의 직접 찍은 그림 (sheet 대신)
+  // burrow: 땅속 턴(흙더미, 굴러도 지나감)과 땅 위 턴(구멍에 박혀 안 밀림)을 번갈아. 땅속에서 다른 작물 옆으로 파고 간다
+  mole:     { art: 'mole', hp: 2, mass: 1000, r: 6, steps: 0, burrow: true, noDrown: true,
+              name: '두더지 광부', tip: '나와 있을 때만 맞아요. 숨으면 다음 턴에 다른 작물 옆에서 튀어나와요' },
 };
 
 // 밭 위의 동물·물건

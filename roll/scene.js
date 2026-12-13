@@ -66,7 +66,7 @@
 
   // ---------------------------------------------------------------- 흙길
   // 타일셋 색: 흙·자갈은 (9,7)~(10,8) 흙길 타일, 풀 테두리·그늘은 흙/풀 경계 타일에서.
-  const PAL = {
+  const PAL0 = {
     dirt: [0xe4, 0xa6, 0x72], pebble: [0xc2, 0x85, 0x69],
     shade: [0xbc, 0x79, 0x5c],                                   // 풀 밑 흙 그늘
     line: [0x54, 0xb2, 0x63], line2: [0x4f, 0xa7, 0x48],          // 풀 가장자리
@@ -123,6 +123,7 @@
   // 안쪽은 타일셋 흙길 무늬, 가장자리는 풀 테두리 + 풀 밑 그늘(위쪽은 두 줄), 바깥엔 흙 부스러기와 풀 포기.
   function paintPath(x, paths, o) {
     o = o || {};
+    const PAL = Object.assign({}, PAL0, o.pal);   // o.pal: 동굴처럼 가장자리 색을 바꿀 때
     const W = x.canvas.width, H = x.canvas.height;
     const rng = G.makeRng(o.seed || 7);
     const sd = new Float32Array(W * H).fill(99), ny = new Float32Array(W * H);
@@ -176,8 +177,8 @@
         else if (hash(px, py, 4) < crumbs * (1 - v / 6)) put(i, hash(px, py, 5) < 0.55 ? PAL.dirt : PAL.pebble);
       }
     }
-    // 길가로 삐져나온 풀 포기
-    for (const [ex, ey] of edges) {
+    // 길가로 삐져나온 풀 포기 (o.tufts === false 면 없음)
+    if (o.tufts !== false) for (const [ex, ey] of edges) {
       for (const [dx, dy, c] of [[0, -2, PAL.lip], [-1, -1, PAL.grass], [0, -1, PAL.grass], [1, -1, PAL.lip], [-1, 0, PAL.line], [0, 0, PAL.grass], [1, 0, PAL.line]]) {
         const px = ex + dx, py = ey + dy;
         if (px >= 0 && py >= 0 && px < W && py < H) put(py * W + px, c);
@@ -187,7 +188,8 @@
   }
 
   // 연못: 물 → 옅은 물결 테두리 → 흙 기슭 → 풀 테두리. 위쪽 기슭 밑은 그늘져 진하다.
-  function paintPond(x, cx, cy, rx, ry) {
+  function paintPond(x, cx, cy, rx, ry, pal) {
+    const PAL = Object.assign({}, PAL0, pal);
     const W = x.canvas.width, H = x.canvas.height;
     const img = x.getImageData(0, 0, W, H), D = img.data;
     const put = (i, c) => { const j = i * 4; D[j] = c[0]; D[j + 1] = c[1]; D[j + 2] = c[2]; D[j + 3] = 255; };
@@ -206,6 +208,60 @@
       }
     }
     x.putImageData(img, 0, 0);
+  }
+
+  // ---------------------------------------------------------------- 동굴
+  // 길·연못 가장자리를 풀 대신 돌로
+  const rgbOf = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const CAVE_PATH = { shade: rgbOf('#b86f50'), line: rgbOf('#3a4466'), line2: rgbOf('#262b44'), lip: rgbOf('#8b9bb4') };
+  const CAVE_POND = { shade: rgbOf('#3a4466'), dirt: rgbOf('#5a6988'), pebble: rgbOf('#8b9bb4'), line: rgbOf('#181425'), lip: rgbOf('#262b44') };
+
+  // 바위 하나: 왼쪽 위에서 빛, 진한 테두리 (ENDESGA 돌 색)
+  function rock(x, cx, cy, rx, ry, seed) {
+    const inside = (px, py) => ((px + 0.5 - cx) / rx) ** 2 + ((py + 0.5 - cy) / ry) ** 2 <= 1;
+    for (let py = Math.floor(cy - ry) - 1; py <= cy + ry + 1; py++)
+      for (let px = Math.floor(cx - rx) - 1; px <= cx + rx + 1; px++) {
+        if (!inside(px, py)) continue;
+        const edge = !inside(px - 1, py) || !inside(px + 1, py) || !inside(px, py - 1) || !inside(px, py + 1);
+        const u = (px + 0.5 - cx) / rx, v = (py + 0.5 - cy) / ry;
+        const l = -u * 0.45 - v * 0.9 + (hash(px, py, seed) - 0.5) * 0.35;
+        x.fillStyle = edge ? '#181425' : l > 0.8 ? '#8b9bb4' : l > 0.05 ? '#5a6988' : l > -0.55 ? '#3a4466' : '#262b44';
+        x.fillRect(px, py, 1, 1);
+      }
+  }
+  // 바위 무더기: keep(cx, cy) 인 자리에만 바위를 겹겹이 (아래 것이 위 것을 덮는다) — 동굴 벽·기둥
+  function rocks(x, keep, seed, size) {
+    const r = G.makeRng(seed), s = size || 7, list = [];
+    const W = x.canvas.width, H = x.canvas.height;
+    for (let y = -s; y < H + s; y += s * 0.85)
+      for (let xx = -s; xx < W + s; xx += s * 1.1) {
+        const cx = xx + r.range(-s * 0.4, s * 0.4), cy = y + r.range(-s * 0.3, s * 0.3);
+        if (keep(cx, cy)) list.push([cx, cy, s * r.range(0.6, 1.0), s * r.range(0.45, 0.72)]);
+      }
+    list.sort((a, b) => a[1] - b[1]).forEach(([cx, cy, rx, ry], i) => rock(x, cx, cy, rx, ry, seed + i));
+  }
+  // 돌바닥: 타일셋의 회색 돌바닥 (민무늬 + 자갈 섞인 것)
+  function stoneFloor(x, x0, y0, w, h, seed) {
+    const tile = tileFn(x), r = G.makeRng(seed || 99);
+    for (let ty = y0; ty < y0 + h; ty += 16)
+      for (let tx = x0; tx < x0 + w; tx += 16)
+        r.chance(0.72) ? tile(8, 16, tx, ty) : tile(r.pick([13, 14]), r.pick([15, 16]), tx, ty);
+  }
+  // 횃불 막대 (불꽃은 이펙트 Fire/Torch 를 위에 얹는다). 밑동이 (px, py)
+  function torchPost(x, px, py) {
+    x.fillStyle = '#181425'; x.fillRect(px - 2, py - 11, 4, 12);
+    x.fillStyle = '#733e39'; x.fillRect(px - 1, py - 10, 2, 10);
+    x.fillStyle = '#b86f50'; x.fillRect(px - 1, py - 10, 1, 10);
+    x.fillStyle = '#181425'; x.fillRect(px - 3, py - 13, 6, 3);   // 불 받침
+    x.fillStyle = '#5a6988'; x.fillRect(px - 2, py - 12, 4, 1);
+  }
+  // 어둠 위에 빛 구멍: 계단식 원 3겹 (픽셀이 뭉개지지 않게)
+  function light(x, cx, cy, r) {
+    for (const [k, a] of [[1, 0.35], [0.72, 0.6], [0.45, 1]]) {
+      x.globalAlpha = a;
+      disc(x, cx, cy, Math.max(1, Math.round(r * k)), '#000');
+    }
+    x.globalAlpha = 1;
   }
 
   // ---------------------------------------------------------------- 구름·새
@@ -333,6 +389,7 @@
   G.Scene = {
     makeCanvas, tileFn, disc, hash, sky, hills, grass,
     spline, along, paintPath, paintPond,
+    CAVE_PATH, CAVE_POND, rock, rocks, stoneFloor, torchPost, light,
     makeCloud, drawCloud, moveClouds, flock, drawBird,
     strip, drawChar, shadow, drawTree,
     makeAnimal, moveAnimal, drawAnimal, poke, drawHearts,

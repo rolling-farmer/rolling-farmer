@@ -186,7 +186,7 @@
     $('lookGrid').innerHTML = G.SKILL_ORDER.map(k => {
       const d = SK[k], open = Save.skillOpen(k);
       return `<button class="it${k === cur ? ' on' : ''}${open ? '' : ' locked'}" data-id="${k}"${open ? '' : ' disabled'}>` +
-        `<img class="fx" src="${A.vfxIcon(d.icon)}" alt=""><span class="nm">${open ? d.name : `${G.CHAPTER.n}-${d.unlock}`}</span>` +
+        `<img class="fx" src="${A.vfxIcon(d.icon)}" alt=""><span class="nm">${open ? d.name : G.stageLabel(d.unlock - 1)}</span>` +
         `${k === cur ? '<span class="tag worn">장착</span>' : ''}</button>`;
     }).join('');
     for (const b of $('lookGrid').querySelectorAll('.it:not(.locked)')) b.addEventListener('click', () => pickSkill(b.dataset.id));
@@ -322,29 +322,43 @@
   $('lookName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 
   // ---------------------------------------------------------------- 스테이지 선택
-  function stages() {
+  // c = 보여 줄 장 (없으면 지금 할 판이 있는 장)
+  function stages(c) {
     G.game.toMenu();
     show('stages');
-    $('chapterName').textContent = `${G.CHAPTER.n}장 · ${G.CHAPTER.name}`;
-    $('chapterStars').innerHTML = `<i>★</i>${Save.totalStars()}/${G.STAGES.length * 3}`;
     // 지금 할 칸: 열렸는데 아직 못 깬 첫 칸, 다 깼으면 열린 마지막 칸. 내 농부가 그 앞에 선다.
     const nextOpen = G.STAGES.findIndex((_, i) => Save.stageOpen(i) && !Save.cleared(i));
     let cur = nextOpen;
     if (cur < 0) for (let i = G.STAGES.length - 1; i >= 0 && cur < 0; i--) if (Save.stageOpen(i)) cur = i;
-    G.StageMap.show(Save.look(), Math.max(0, cur));
+    cur = Math.max(0, cur);
+    const ch = G.CHAPTERS[(c || G.STAGES[cur].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
+    $('chapterName').textContent = `${ch.n}장 · ${ch.name}`;
+    $('chapterStars').innerHTML = `<i>★</i>${idx.reduce((n, i) => n + Save.stars(i), 0)}/${ch.count * 3}`;
+    // 다 지나온 장이면 내 농부는 마지막 칸 앞 (다음 장으로 가는 길목), 아직 안 온 장이면 첫 칸 앞
+    const P = G.StageMap.nodes(ch.n), curCh = G.STAGES[cur].ch;
+    G.StageMap.show(Save.look(), ch.n, curCh === ch.n ? cur - ch.from : curCh > ch.n ? P.length - 1 : 0, ch.count);
     // 칸은 지도 위 길에 얹는 버튼
-    const P = G.StageMap.NODES, mark = A.img['icon.indicator'].src;
-    $('stageNodes').innerHTML = G.STAGES.map((s, i) => {
-      const open = Save.stageOpen(i), n = Save.stars(i);
+    const mark = A.img['icon.indicator'].src;
+    let html = idx.map(i => {
+      const s = G.STAGES[i], open = Save.stageOpen(i), n = Save.stars(i), [x, y] = P[i - ch.from];
       const ic = { boss: 'boss', rescue: 'chicken', survive: 'timer' }[s.goal];
       const tag = ic ? `<img class="tag ${s.goal}" src="${A.icon(ic)}" alt="">` : '';
       const cls = ['node', open ? '' : 'locked', i === nextOpen ? 'next' : '', s.goal === 'boss' ? 'boss' : ''].filter(Boolean).join(' ');
-      return `<button class="${cls}" data-i="${i}" style="left:calc(var(--u) * ${P[i][0]});top:calc(var(--u) * ${P[i][1]})"${open ? '' : ' disabled'}>` +
-        `${i === nextOpen ? `<img class="mark" src="${mark}" alt="">` : ''}${tag}<b>${i + 1}</b>` +
+      return `<button class="${cls}" data-i="${i}" style="left:calc(var(--u) * ${x});top:calc(var(--u) * ${y})"${open ? '' : ' disabled'}>` +
+        `${i === nextOpen ? `<img class="mark" src="${mark}" alt="">` : ''}${tag}<b>${i - ch.from + 1}</b>` +
         `${open ? `<span class="stars">${starRow(n)}</span>` : ''}</button>`;
     }).join('');
+    // 장 넘기기: 다음 장은 윗 울타리 문에, 앞 장은 아래 길 입구에 팻말
+    const nx = G.CHAPTERS[ch.n], ex = G.StageMap.exit(ch.n), en = G.StageMap.entry(ch.n);
+    if (nx && ex && Save.stageOpen(nx.from))
+      html += `<button class="chgo up" data-c="${nx.n}" style="left:calc(var(--u) * ${ex[0]});top:calc(var(--u) * ${ex[1]})"><i>▲</i>${nx.n}장</button>`;
+    if (ch.n > 1 && en)
+      html += `<button class="chgo down" data-c="${ch.n - 1}" style="left:calc(var(--u) * ${en[0]});top:calc(var(--u) * ${en[1]})"><i>▼</i>${ch.n - 1}장</button>`;
+    $('stageNodes').innerHTML = html;
     for (const b of $('stageNodes').querySelectorAll('.node:not(.locked)'))
       b.addEventListener('click', () => { S.init(); go(+b.dataset.i); });
+    for (const b of $('stageNodes').querySelectorAll('.chgo'))
+      b.addEventListener('click', () => { S.init(); stages(+b.dataset.c); });
   }
 
   const go = i => G.game.startStage(i, Save.skill());   // 출발 준비 화면 없이 바로
@@ -355,7 +369,7 @@
     show('result');
     const s = G.STAGES[r.stage];
     el.result.classList.toggle('lose', !r.win);
-    $('resStage').textContent = `${G.CHAPTER.n}-${r.stage + 1} ${s.name}`;
+    $('resStage').textContent = `${G.stageLabel(r.stage)} ${s.name}`;
     $('resTitle').textContent = r.win ? '클리어!' : '실패…';
     // 별 아래에는 글 대신 그 별에 걸린 숫자만: 지킨 호박, 쓴 발수(버티기는 쫓아낸 수)
     if (r.win) {
@@ -424,7 +438,7 @@
   $('btnStagesBack').addEventListener('click', title);
   $('btnNext').addEventListener('click', next);
   $('btnResRetry').addEventListener('click', retry);
-  $('btnResList').addEventListener('click', stages);
+  $('btnResList').addEventListener('click', () => stages());
 
   G.Screens = { hideAll, title, stages, openCloset, result, onKey };
 })();
