@@ -4,11 +4,12 @@
 
 | 파일 | 나오는 곳 | 우선순위 |
 |---|---|---|
-| `roll/music/title.mp3` | 메인(로비)·지도·캐릭터·상점 | **꼭** |
+| `roll/music/title.mp3` | 메인(로비)·1장 지도 | **꼭** |
 | `roll/music/farm.mp3` | 1장 판 (게임할 때) | **꼭** |
 | `roll/music/cave.mp3` | 2장 판 | 있으면 좋음 (없으면 farm) |
 | `roll/music/boss.mp3` | 두목이 나올 때 | 있으면 좋음 (없으면 그 장 음악) |
 | `roll/music/myfarm.mp3` | 내 농장 (동물들이 있는 꾸미기 화면) | 있으면 좋음 (없으면 메인 곡) |
+| `roll/music/map2.mp3` | 2장 지도 (동굴 판 곡 Field Scramble 과 같은 악기로, 더 느긋하게) | 있으면 좋음 (없으면 메인 곡). 후보: SUNO 'Lantern Tunnels (Map Loop)' [1:16](https://suno.com/song/349b4c7e-f429-403d-b9fa-ef13dadfed6d) · [1:36](https://suno.com/song/b59fac76-6859-455a-85a5-b7bc5a6fda41) (2026-12-15) |
 
 - 효과음(퍽·팅·코인·클리어 팡파레)은 지금처럼 게임이 직접 만듭니다. SUNO 는 노래 단위로 만드는 도구라 0.2초짜리 효과음에는 맞지 않습니다.
 - 결과 판넬이 뜨면 음악이 작아지고, 설정 창을 열면 줄어듭니다. 설정 창의 '음악'으로 음악만 끌 수 있고, '소리'를 끄면 전부 꺼집니다.

@@ -593,13 +593,14 @@ G.Fade = (function () {
   function stages(c) {
     G.game.toMenu();
     show('stages');
-    G.Music.play('title');
     // 지금 할 칸: 열렸는데 아직 못 깬 첫 칸, 다 깼으면 열린 마지막 칸. 내 농부가 그 앞에 선다.
     const nextOpen = G.STAGES.findIndex((_, i) => Save.stageOpen(i) && !Save.cleared(i));
     let cur = nextOpen;
     if (cur < 0) for (let i = G.STAGES.length - 1; i >= 0 && cur < 0; i--) if (Save.stageOpen(i)) cur = i;
     cur = Math.max(0, cur);
     const ch = G.CHAPTERS[(c || G.STAGES[cur].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
+    // 지도 음악은 장마다: 1장은 메인 곡, 2장은 동굴 판 곡과 어울리는 지도 곡 (없으면 메인 곡)
+    G.Music.play(ch.n === 2 ? 'map2' : 'title');
     // 장 이름은 머리에 두지 않고 리본으로만: 처음 지도를 열 때와 다른 장으로 넘어올 때 내려왔다 올라간다
     if (shownCh !== ch.n) chapterCard(ch, false);   // 다른 장으로 넘어올 때 어둠에서 밝아지는 건 G.Fade 가 한다
     shownCh = ch.n;
