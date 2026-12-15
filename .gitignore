@@ -2,9 +2,5 @@
 .DS_Store
 __MACOSX/
 
-# 원본 에셋 압축파일 (압축 푼 폴더만 게임에서 씀)
-assets/*.zip
-assets/*.rar
-
 # Claude Code 개인 설정
 .claude/settings.local.json
