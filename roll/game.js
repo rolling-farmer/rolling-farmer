@@ -41,8 +41,10 @@
   // ---------------------------------------------------------------- 화면 크기
   function resize() {
     let s = Math.min(innerWidth / C.W, innerHeight / C.H);
-    const fs = Math.floor(s);
-    if (fs >= 2 && fs / s >= 0.85) s = fs;   // 정수 배율이 너무 작아지지 않을 때만 정수 배율(픽셀 선명)
+    // 화면에 꽉 차게. 기기 픽셀로 딱 떨어지는 배율(픽셀 크기가 고르게)은 거의 줄지 않을 때만 쓴다.
+    // 예전엔 CSS 정수 배율로 15%까지 줄여서, 휴대폰(배율 2.24 → 2)에서 사방에 빈 테두리가 생겼다.
+    const dpr = window.devicePixelRatio || 1, fd = Math.floor(s * dpr);
+    if (fd >= 2 && fd / (s * dpr) >= 0.97) s = fd / dpr;
     stage.style.width = C.W * s + 'px';
     stage.style.height = C.H * s + 'px';
     stage.style.setProperty('--u', s + 'px');
