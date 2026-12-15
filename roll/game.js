@@ -397,7 +397,16 @@
   function pullVec() {
     if (!aim) return null;
     const dx = aim.sx - aim.cx, dy = aim.sy - aim.cy, len = Math.hypot(dx, dy);
-    return { dx, dy, len, power: Math.min(1, len / C.MAX_PULL) };
+    return { dx, dy, len, power: Math.pow(Math.min(1, len / C.MAX_PULL), C.PULL_CURVE) };
+  }
+
+  // 구르는 중 화면 속 시간 배율: 가장 빠른 것(농부·적·소)이 빠를수록 느리게. 물리는 같은 길을 가고 보이는 빠르기만 준다
+  function rollPace() {
+    let v = speedOf(run.farmer);
+    for (const e of solid()) v = Math.max(v, speedOf(e));
+    for (const c of cows()) v = Math.max(v, speedOf(c));
+    const k = Math.min(1, Math.max(0, (v - C.PACE_FROM) / (C.MAX_SPEED - C.PACE_FROM)));
+    return 1 - (1 - C.PACE_MIN) * k;
   }
 
   // 동물 친구가 폴짝 (heart: 머리 위 하트)
@@ -1360,6 +1369,8 @@
     if (run.tutSlow) dt *= 0.12;                          // 처음 연못 앞: 거의 멈추고 손가락이 톡톡
     updateCoins(dt);
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
+    // 구르는 중에는 물리·맞는 쿨타임을 늦춘 시간으로 (그림·이펙트는 제 빠르기)
+    const pace = run.pace = run.phase === 'roll' ? rollPace() : 1;
     run.farmer.animT += dt;
     if (run.farmer.sunk) run.farmer.sinkT += dt;
     run.farmer.popT = Math.max(0, run.farmer.popT - dt);
@@ -1378,7 +1389,7 @@
     run.shake = Math.max(0, run.shake - dt * 20);
     for (const e of run.enemies) {
       e.animT += dt;
-      e.hitCD = Math.max(0, e.hitCD - dt);
+      e.hitCD = Math.max(0, e.hitCD - dt * pace);
       e.hurtT = Math.max(0, e.hurtT - dt);
       e.wobT = Math.max(0, e.wobT - dt);
       if (e.popT < 1) e.popT += dt;
@@ -1389,7 +1400,7 @@
     for (const a of run.animals) {
       a.animT += dt;
       a.hitT = Math.max(0, a.hitT - dt);
-      a.hitCD = Math.max(0, a.hitCD - dt);
+      a.hitCD = Math.max(0, a.hitCD - dt * pace);
       a.mooT -= dt;
     }
     for (const c of run.chickens) { c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vy *= 0.96; }
@@ -1398,6 +1409,7 @@
 
     switch (run.phase) {
       case 'roll': {
+        dt *= pace;   // 구르는 동안의 시간은 모두 늦춘 시간
         run.rollT += dt;
         physics(dt);
         const f = run.farmer;
@@ -1773,7 +1785,7 @@
     let anim = 'idle', fps = 8, loop = true;
     const sp = speedOf(f);
     if (run.phase === 'dying') { anim = 'death'; fps = 10; loop = false; }
-    else if (run.phase === 'roll' && sp > 12) { anim = 'roll'; fps = 8 + sp / 18; }
+    else if (run.phase === 'roll' && sp > 12) { anim = 'roll'; fps = 8 + sp * (run.pace || 1) / 18; }
     const n = f.sheets[anim].n;
     let fr = Math.floor(f.animT * fps);
     fr = loop ? fr % n : Math.min(fr, n - 1);
