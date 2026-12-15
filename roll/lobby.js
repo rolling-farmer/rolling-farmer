@@ -518,6 +518,7 @@
       if (!a) return;
       a.hop = 0.5;
       hearts.push({ x: a.x, y: a.y - 22, t: 0 });
+      if (G.AnimalSfx) G.AnimalSfx.play(a.type);
       if (k === 'animal') addVfx('Pickups and UI/Coin Sparkle', a.x, a.y - 10);
       return;
     }

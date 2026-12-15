@@ -257,6 +257,14 @@
 - **마지막 한 방:** 판을 끝내는 한 방(전멸 판의 마지막 적, 두목, 마지막 닭장)이면 0.9초 동안 0.3배로 느려지고 그 자리로 살짝(12%) 당겨 봅니다. 슬로모션이 끝나면 굴러가는 걸 기다리지 않고 바로 끝내고, 곧 '클리어!' 도장이 크게 떨어져 비스듬히 쾅 찍힙니다(찍히는 순간 흔들림·쿵 소리·먼지). 도장은 결과 판넬이 뜰 때까지 남습니다. 마지막 웨이브에서는 '좋아요' 배너·반짝이를 띄우지 않습니다(도장과 겹쳐서).
 - 코드: `roll/game.js` `drawChar`(가로·세로 따로 키우기, 흰 실루엣) · `drawFarmer` · `bumpShot` · `lastHit` · `stageClear`, `roll/style.css` `.floater.dmg` · `#shotCombo[data-tier]` · `#stamp`.
 
+### 동물 소리 (2026-12-15, 사용자)
+
+"부딪혔을 때 화면에 '메에'만 뜬다"는 말에 Pixabay 무료 효과음(상업 가능·출처 표기 불필요, 사용자가 고른 세 개)을 받아 넣었다. 출처·다듬은 구간은 [roll/sfx/SOURCES.md](../roll/sfx/SOURCES.md).
+- **전투:** 양에 튕기면 '메에~', 소가 몬스터를 들이받거나 농부가 소에 세게(속도 40 넘게) 부딪히면 '음메!'(예전엔 농부가 부딪힐 땐 아무 반응 없었음), 닭장을 부수면 닭이 '꼭꼭꼭' 하며 뛰쳐나감. 소리는 글자와 같은 간격(양 1.5초, 소 1.2초)으로만.
+- **로비·지도:** 동물을 눌러 하트가 뜰 때, 내 농장에서 동물을 사거나 친구로 고를 때도 그 동물 소리. 돼지·오리는 녹음이 없어 짧은 합성음.
+- 닭은 9.3초 원본에서 가운데 '꼭꼭꼭' 0.4초만. 모두 모노 96kbps(합쳐서 약 50KB). 같은 동물을 연달아 누르면 앞 소리를 끊고 새로, 높낮이는 매번 조금씩 다르게. '소리'를 끄면 안 난다.
+- 코드: [roll/animal-sfx.js](../roll/animal-sfx.js) `G.AnimalSfx.play(종류)`, `moo`·`onFarmerCow`·`onSheepHit`·`onCageHit`(`roll/game.js`), `poke`(`roll/scene.js`), `burst`(`roll/lobby.js`).
+
 ### 농장 꾸미기 (2026-12-15)
 
 로비 마당이 곧 내 농장입니다. 시안: [farm-deco-lobby.png](concepts/farm-deco-lobby.png) · [farm-deco-farm.png](concepts/farm-deco-farm.png) · [farm-deco-pick.png](concepts/farm-deco-pick.png) · [farm-deco-battle.png](concepts/farm-deco-battle.png).

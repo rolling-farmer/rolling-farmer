@@ -371,6 +371,7 @@
       if (Math.hypot(a.x - px, a.y - 8 - py) < 11) {
         a.hop = 0.5; a.wait = Math.max(a.wait, 0.6);
         hearts.push({ x: a.x, y: a.y - 22, t: 0 });
+        if (G.AnimalSfx) G.AnimalSfx.play(a.type);
         return true;
       }
     }

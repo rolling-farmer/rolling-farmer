@@ -681,15 +681,22 @@
     addVfx('Hit Sparks/Blunt Thud', mx, my - 3);
     hitstop(0.04);
     shake(2);
-    if (c.mooT <= 0) { floater('음메!', c.x, c.y - 16, 'gold'); c.mooT = 1.2; }
+    moo(c);
     damage(e, impact > 200 ? 2 : 1);
   }
+  // 소: 몬스터를 들이받거나 농부가 세게 부딪히면 '음메!' (소리는 1.2초에 한 번)
+  function moo(c) {
+    if (c.mooT > 0) return;
+    floater('음메!', c.x, c.y - 16, 'gold'); c.mooT = 1.2;
+    G.AnimalSfx.play('cow');
+  }
+  function onFarmerCow(c, impact) { if (impact >= 40) moo(c); }
 
   function onSheepHit(sh, b, impact) {
     if (impact < 30) return;
     sh.hitT = 0.3;
     addVfx('Hit Sparks/Blunt Thud', sh.x, sh.y - 4, { alpha: 0.7 });
-    if (sh.mooT <= 0) { floater('메에~', sh.x, sh.y - 16, 'good'); sh.mooT = 1.5; }
+    if (sh.mooT <= 0) { floater('메에~', sh.x, sh.y - 16, 'good'); sh.mooT = 1.5; G.AnimalSfx.play('sheep'); }
     S.jump();
   }
 
@@ -728,6 +735,7 @@
     S.harvest();
     const dir = cg.x < (C.L + C.R) / 2 ? -1 : 1;
     run.chickens.push({ x: cg.x, y: cg.y, vx: dir * 70, vy: -25, t: 0, facing: dir });
+    G.AnimalSfx.play('chicken');
     updateHud(true);
   }
 
@@ -1268,7 +1276,7 @@
           collide(es[i], es[j], C.E_ENEMY_ENEMY, (imp, mx, my) => onClash(es[i], es[j], imp, mx, my));
       for (let i = 0; i < cs.length; i++) {
         const c = cs[i];
-        collide(f, c, 0.7, noop);
+        collide(f, c, 0.7, imp => onFarmerCow(c, imp));
         for (const e of es) collide(c, e, 0.8, (imp, mx, my) => onCowHit(c, e, imp, mx, my));
         for (let j = i + 1; j < cs.length; j++) collide(c, cs[j], 0.8, noop);
       }
