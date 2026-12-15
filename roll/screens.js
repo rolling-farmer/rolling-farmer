@@ -146,7 +146,6 @@
     $('lobbyCoins').innerHTML = `<img src="${A.coinIcon()}" alt="">${Save.coins().toLocaleString()}`;
     $('farmIcon').outerHTML = G.UIArt.iconImg('house').replace('<img', '<img id="farmIcon"');
     $('farmNew').classList.toggle('hidden', !farmNew());
-    $('btnStages').classList.toggle('dot', G.Chests.any());   // 열 수 있는 장 상자
   }
 
   function play() {

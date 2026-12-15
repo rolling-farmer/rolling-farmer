@@ -535,11 +535,6 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   74%  { transform: translateY(calc(var(--u) * -1.2)) rotate(18deg) scale(0.97, 1.03); }
   86%, 100% { transform: translateY(0) rotate(18deg) scale(1, 1); }
 }
-.lmenu .dot::after {
-  content: ''; position: absolute; top: -0.3em; right: -0.3em; width: 0.65em; height: 0.65em;
-  background: #ff3b30; border: max(2px, calc(var(--u) * 0.6)) solid #2a1d12; border-radius: 50%;
-  animation: bump 0.9s ease-in-out infinite alternate;
-}
 
 #menu .switch {
   bottom: calc(var(--u) * 3); right: calc(var(--u) * 3); font-size: max(9px, calc(var(--u) * 3.6));
