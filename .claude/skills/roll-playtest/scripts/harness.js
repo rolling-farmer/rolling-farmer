@@ -107,13 +107,13 @@ export function play(i, power = 1, maxShots = 45, jump = true) {
   const r = G.game.run, res = r.result || {};
   return {
     stage: G.stageLabel(i), power, win: !!res.win, stars: res.n || 0,
-    shots: r.shots, kills: r.kills, livesLost: r.livesLost, stuck: G.game.state === 'play', sunk: !!r.farmer.sunk,
+    shots: r.shots, kills: r.kills, livesLost: r.livesLost, stuck: G.game.state === 'play', sinks: r.sinks || 0,
     conds: (res.conds || []).map(c => ({ t: c.t, got: c.got, need: c.need, ok: c.ok })),
   };
 }
 
 // 한 줄 요약: "2-4 W★3 5발 safe3/3✓ shots5/6✓ @1"
-export const line = o => `${o.stage} ${o.stuck ? '멈춤' : o.win ? 'W' : o.sunk ? 'L풍덩' : 'L'}★${o.stars} ${o.shots}발 ` +
+export const line = o => `${o.stage} ${o.stuck ? '멈춤' : o.win ? 'W' : 'L'}${o.sinks ? '(풍덩' + o.sinks + ')' : ''}★${o.stars} ${o.shots}발 ` +
   o.conds.slice(1).map(c => `${c.t}${c.got}/${c.need}${c.ok ? '✓' : '✗'}`).join(' ') + ` @${o.power}`;
 
 // 여러 판 × 여러 힘. stages 생략 시 전부

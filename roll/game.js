@@ -245,7 +245,7 @@
       phase: 'aim', ground: 'normal',
       farmer: makeFarmer(G.Save.look(), cfg.skill || G.Save.skill()),
       coins: 0, coinsShown: 0, coinFx: [], coinSndT: 0,
-      lives: C.LIFE_XS.map(x => ({ x, y: C.LIFE_Y, alive: true, t: 9, stolenT: null })), livesLost: 0,
+      lives: C.LIFE_XS.map(x => ({ x, y: C.LIFE_Y, alive: true, t: 9, stolenT: null })), livesLost: 0, sinks: 0,
       enemies: [], rocks: [], ponds: [], crops: [], animals: [], chickens: [], projectiles: [], vfx: [],
       cagesTotal: 0, cagesBroken: 0, boss: null, extraShot: false,
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
@@ -325,10 +325,12 @@
 
   // ---------------------------------------------------------------- 차례
   // 차례가 시작될 때: 1-1 첫 발에만 당기는 손 모양을 보여 준다 (글 없음)
+  // 농부가 위로 멀리 가 있으면: 아래 당기기 자리에서 당기는 손 (거기서 한 번 쏘면 다시 안 나옴)
   function onTurnStart() {
-    if (!run.stage || !run.stage.tutorial) return;
-    if (run.shots === 0) run.hand = { mode: 'drag' };
+    if (run.stage && run.stage.tutorial && run.shots === 0) { run.hand = { mode: 'drag' }; return; }
+    if (padFar() && !G.Save.tut('pad')) run.hand = { mode: 'drag', at: { x: C.PAD_X, y: C.PAD_Y } };
   }
+  const padFar = () => Math.hypot(run.farmer.x - C.PAD_X, run.farmer.y - C.PAD_Y) > C.PAD_SHOW_DIST;
 
   // ---------------------------------------------------------------- 연출 유틸
   function addVfx(name, x, y, o) {
@@ -466,6 +468,7 @@
       if (run.stage && run.stage.tutorial && run.shots === 0) onTurnStart();   // 튜토리얼 다시 보여주기
       return;
     }
+    if (run.hand && run.hand.at) { run.hand = null; G.Save.setTut('pad'); }
     launchWith(p.dx, p.dy, p.power);
   }
 
@@ -962,7 +965,7 @@
   // 농부가 연못에 빠짐 → 그 판 실패
   function sinkFarmer(p) {
     const f = run.farmer;
-    f.sunk = true; f.sinkT = 0; f.airT = 0; f.fire = false;
+    f.sunk = true; f.sinkT = 0; f.airT = 0; f.fire = false; f.quakeDone = true;   // 물에 빠지면 땅울림도 없음
     f.x += (p.x - f.x) * 0.25; f.y += (p.y - f.y) * 0.25;
     for (const b of [f, ...run.enemies, ...run.animals]) b.vx = b.vy = 0;
     run.projectiles = [];
@@ -971,11 +974,44 @@
     addVfx('Magic/Water Splash', f.x - 6, f.y, { alpha: 0.8 });
     addVfx('Magic/Water Splash', f.x + 6, f.y, { alpha: 0.8 });
     floater('풍덩!', f.x, f.y - 16, 'miss');
-    flashRed(); shake(3); hitstop(0.08);
-    S.wind(); S.hurt();
+    shake(3); hitstop(0.08);
+    S.wind();
     ui.shot.classList.remove('show');
-    run.phase = 'dying';
-    run.dyingT = 1.5;
+    run.sinks = (run.sinks || 0) + 1;
+    run.sinkPond = p;
+    run.phase = 'sunk';   // 가라앉았다가 물가로 기어 나오며 호박 하나를 잃는다 (그 발은 끝)
+    run.sunkT = 0;
+  }
+
+  // 빠진 연못에서 가장 가까운, 다른 연못·울타리 밖이 아닌 물가
+  function shoreSpot(p, f) {
+    const R = C.FARMER_R, base = Math.atan2(f.y - p.y, f.x - p.x) || Math.PI / 2;
+    for (let da = 0; da <= 180; da += 15) for (const sg of da ? [1, -1] : [1]) {
+      const a = base + sg * da * Math.PI / 180, d = p.r + R + 2;
+      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+      if (x < C.L + R || x > C.R - R || y < C.T + R || y > C.B - R) continue;
+      if (run.ponds.some(o => o !== p && Math.hypot(x - o.x, y - o.y) < o.r + R)) continue;
+      if (run.rocks.some(o => Math.hypot(x - o.x, y - o.y) < o.r + R)) continue;
+      return { x, y };
+    }
+    return { x: Math.min(C.R - R, Math.max(C.L + R, p.x)), y: Math.min(C.B - R, p.y + p.r + R + 2) };
+  }
+
+  // 물가로 기어 나오기: 가까운 호박 하나가 연기와 함께 사라진다
+  function climbOut() {
+    const f = run.farmer, p = run.sinkPond, at = shoreSpot(p, f);
+    f.sunk = false; f.x = at.x; f.y = at.y; f.vx = f.vy = 0; f.popT = 0.3; f.animT = 0;
+    addVfx('Magic/Water Splash', f.x, f.y - 2, { alpha: 0.7 });
+    S.dig(0);
+    const l = run.lives.filter(o => o.alive).sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x))[0];
+    if (l) {
+      l.alive = false; l.stolenT = 0;
+      run.livesLost++;
+      addVfx('Smoke and Dust/Smoke Puff', l.x, l.y - 4);
+      floater('호박 -1', l.x, l.y - 14, 'miss');
+      flashRed(); S.hurt();
+    }
+    updateHud(true);
   }
   // 걸어 내려오다 연못에 들어간 적 (날개 달린 적·두목·두더지는 noDrown)
   function sinkWalker(e) {
@@ -1454,6 +1490,14 @@
         run.clearT -= dt;
         if (run.clearT <= 0) showResult();
         break;
+      case 'sunk':
+        run.sunkT += dt;
+        if (run.farmer.sunk && run.sunkT >= 1.0) climbOut();
+        if (!run.farmer.sunk && run.sunkT >= 1.5) {
+          if (livesLeft() <= 0) { run.phase = 'dying'; run.dyingT = 1.2; run.farmer.animT = 0; }
+          else endShot();
+        }
+        break;
       case 'dying':
         run.dyingT -= dt;
         if (run.dyingT <= 0) { if (run.stage) fail(); else gameOver(); }
@@ -1893,21 +1937,77 @@
 
   // 조준선: 벽·바위·양·닭장에 튕기는 경로를 미리 보여줘서 각도 계산 부담을 줄인다
   function drawAim() {
+    drawPadSpot();
+    drawAimLine();
+    drawPad();
+  }
+
+  const powerColor = pw => pw < 1 / 3 ? '#fee761' : pw < 2 / 3 ? '#feae34' : '#f77622';
+
+  // 1px 고리 (아래에 진한 그림자 1px)
+  function pixelRing(cx, cy, r, color, shadow) {
+    const n = Math.max(12, Math.round(r * 6.3));
+    for (const [c, oy] of shadow ? [[shadow, 1], [color, 0]] : [[color, 0]]) {
+      ctx.fillStyle = c;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2;
+        ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r) + oy, 1, 1);
+      }
+    }
+  }
+
+  // 조준 차례인데 농부가 위로 멀리 있으면: 엄지 닿는 아래 자리에 희미한 고리 (여기서 당겨도 된다)
+  function drawPadSpot() {
+    if (run.phase !== 'aim' || aim || !padFar()) return;
+    ctx.globalAlpha = 0.45 + 0.2 * Math.sin(time * 3);
+    pixelRing(C.PAD_X, C.PAD_Y, C.MIN_PULL, '#ffffff', 'rgba(24,20,37,0.6)');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(C.PAD_X - 1, C.PAD_Y - 1, 2, 2);
+    ctx.globalAlpha = 1;
+  }
+
+  // 손가락 쪽 당기기 고리: 처음 누른 자리가 가운데(= 취소 칸), 거기서 손가락까지 고무줄, 손가락 밑에 손잡이.
+  // 한 번 당겼다가 가운데로 되돌리면 칸이 빨간 × — 여기서 놓으면 안 쏘고 취소
+  function drawPad() {
+    if (!aim || run.phase !== 'aim') return;
+    const p = pullVec(), ax = aim.sx, ay = aim.sy;
+    const inside = p.len < C.MIN_PULL, cancel = inside && aim.maxLen >= C.MIN_PULL;
+    if (cancel) {
+      pixelCircle(ctx, ax, ay, C.MIN_PULL - 1, 'rgba(228,59,68,0.35)');
+      pixelRing(ax, ay, C.MIN_PULL, '#e43b44', '#181425');
+      const cx = Math.round(ax), cy = Math.round(ay);
+      ctx.fillStyle = '#181425';
+      for (let k = -4; k <= 4; k++) { ctx.fillRect(cx + k - 1, cy + k - 1, 3, 3); ctx.fillRect(cx - k - 1, cy + k - 1, 3, 3); }
+      ctx.fillStyle = '#ffffff';
+      for (let k = -3; k <= 3; k++) { ctx.fillRect(cx + k, cy + k, 1, 1); ctx.fillRect(cx - k, cy + k, 1, 1); }
+      // 엄지가 가운데를 덮으니: 고리 위쪽에 빨간 × 딱지를 하나 더 (손가락에 안 가리는 자리)
+      const bx = cx, by = Math.max(C.T + 6, cy - C.MIN_PULL - 9);
+      pixelCircle(ctx, bx, by, 6, '#181425');
+      pixelCircle(ctx, bx, by, 5, '#e43b44');
+      ctx.fillStyle = '#ffffff';
+      for (let k = -2; k <= 2; k++) { ctx.fillRect(bx + k, by + k, 1, 1); ctx.fillRect(bx - k, by + k, 1, 1); }
+      return;
+    }
+    pixelRing(ax, ay, C.MIN_PULL, 'rgba(255,255,255,0.8)', 'rgba(24,20,37,0.5)');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(ax) - 1, Math.round(ay) - 1, 2, 2);
+    if (inside) return;
+    const col = powerColor(p.power), ux = (aim.cx - ax) / p.len, uy = (aim.cy - ay) / p.len;
+    for (let d = C.MIN_PULL + 3; d < p.len - 4; d += 3) {
+      const x = Math.round(ax + ux * d), y = Math.round(ay + uy * d);
+      ctx.fillStyle = 'rgba(24,20,37,0.6)'; ctx.fillRect(x, y + 1, 1, 1);
+      ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1);
+    }
+    const full = p.power > 0.98, kr = full && Math.floor(time * 12) % 2 ? 5 : 4;
+    pixelCircle(ctx, aim.cx, aim.cy, kr, '#181425');
+    pixelCircle(ctx, aim.cx, aim.cy, kr - 1, col);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(Math.round(aim.cx) - 1, Math.round(aim.cy) - 2, 2, 1);
+  }
+
+  function drawAimLine() {
     const p = pullVec();
     if (!p || run.phase !== 'aim') return;
     const f = run.farmer;
     const valid = p.len >= C.MIN_PULL;
-    if (!valid) {
-      // 당겼다가 처음 누른 자리로 돌아오면: 고무줄 대신 회색 × — 여기서 놓으면 안 쏘고 취소
-      if (aim.maxLen >= C.MIN_PULL) {
-        const cx = Math.round(f.x), cy = Math.round(f.y) - 22;
-        ctx.fillStyle = '#181425';
-        for (let k = -3; k <= 3; k++) { ctx.fillRect(cx + k - 1, cy + k - 1, 3, 3); ctx.fillRect(cx - k - 1, cy + k - 1, 3, 3); }
-        ctx.fillStyle = '#c0cbdc';
-        for (let k = -2; k <= 2; k++) { ctx.fillRect(cx + k, cy + k, 1, 1); ctx.fillRect(cx - k, cy + k, 1, 1); }
-      }
-      return;
-    }
+    if (!valid) return;
     // 당기는 고무줄
     const bx = f.x - p.dx / (p.len || 1) * Math.min(p.len, C.MAX_PULL) * 0.45;
     const by = f.y - p.dy / (p.len || 1) * Math.min(p.len, C.MAX_PULL) * 0.45;
@@ -1917,7 +2017,7 @@
     // 힘 게이지: 약·중·강 세 칸 (칸마다 색이 진해진다). 손가락을 되돌리면 줄어든다
     const gx = Math.round(f.x) - 8, gy = Math.round(f.y) - 16;
     ctx.fillStyle = '#2a1d12'; ctx.fillRect(gx - 1, gy - 1, 18, 3);
-    ctx.fillStyle = p.power < 1 / 3 ? '#fee761' : p.power < 2 / 3 ? '#feae34' : '#f77622';
+    ctx.fillStyle = powerColor(p.power);
     ctx.fillRect(gx, gy, Math.round(16 * p.power), 1);
     ctx.fillStyle = '#2a1d12';
     ctx.fillRect(gx + 5, gy - 2, 1, 2); ctx.fillRect(gx + 10, gy - 2, 1, 2);   // 눈금 (위로 1px 튀어나옴)
@@ -1981,6 +2081,10 @@
     if (!h || h.mode !== 'drag' || run.phase !== 'aim' || aim) return;
     const f = run.farmer, g = handDrag();
     if (!g.pressed) return;
+    if (h.at) {   // 아래 당기기 자리: 고리에서 손가락까지 고무줄
+      pixelRing(h.at.x, h.at.y, C.MIN_PULL, 'rgba(255,255,255,0.8)', 'rgba(24,20,37,0.5)');
+      for (let d = C.MIN_PULL + 3; d < g.pull - 3; d += 3) { ctx.fillStyle = powerColor(g.pull / 26 * 0.7); ctx.fillRect(Math.round(h.at.x), Math.round(h.at.y + d), 1, 1); }
+    }
     ctx.strokeStyle = 'rgba(255,230,140,0.9)';
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(Math.round(f.x) + 0.5, Math.round(f.y) + 0.5); ctx.lineTo(Math.round(f.x) + 0.5, Math.round(f.y + g.pull * 0.45) + 0.5); ctx.stroke();
@@ -2002,7 +2106,8 @@
     let x, y, closed;
     if (h.mode === 'drag') {
       const g = handDrag();
-      x = run.farmer.x + 1; y = run.farmer.y + 1 + g.pull; closed = g.pressed;
+      const o = h.at || { x: run.farmer.x + 1, y: run.farmer.y + 1 };
+      x = o.x; y = o.y + g.pull; closed = g.pressed;
     } else if (h.mode === 'tapFarmer') {
       closed = Math.floor(time * 5) % 2 === 0;
       x = run.farmer.x + 5; y = run.farmer.y + 2 + (closed ? 1 : 0);
