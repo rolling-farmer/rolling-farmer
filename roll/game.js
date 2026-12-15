@@ -405,8 +405,8 @@
     let v = speedOf(run.farmer);
     for (const e of solid()) v = Math.max(v, speedOf(e));
     for (const c of cows()) v = Math.max(v, speedOf(c));
-    const k = Math.min(1, Math.max(0, (v - C.PACE_FROM) / (C.MAX_SPEED - C.PACE_FROM)));
-    return 1 - (1 - C.PACE_MIN) * k;
+    if (v <= C.PACE_FROM) return 1;
+    return (C.PACE_FROM + (v - C.PACE_FROM) * C.PACE_RATE) / v;
   }
 
   // 동물 친구가 폴짝 (heart: 머리 위 하트)
@@ -1786,14 +1786,18 @@
     const sp = speedOf(f);
     if (run.phase === 'dying') { anim = 'death'; fps = 10; loop = false; }
     else if (run.phase === 'roll' && sp > 12) { anim = 'roll'; fps = 8 + sp * (run.pace || 1) / 18; }
+    // 점프: 구르던 몸을 펴고 폴짝 자세로, 뜰수록 높이·크게(화면 쪽으로 다가오듯). 그림자는 땅에 남아 작아진다
+    const airK = f.airT > 0 ? 1 - f.airT / C.JUMP_T : -1;
+    const air = airK >= 0 ? Math.sin(airK * Math.PI) : 0, lift = Math.round(air * C.JUMP_H);
+    if (airK >= 0 && run.phase !== 'dying') anim = 'jump';
     const n = f.sheets[anim].n;
     let fr = Math.floor(f.animT * fps);
-    fr = loop ? fr % n : Math.min(fr, n - 1);
-    // 점프: 그림자는 땅에 두고 몸만 포물선으로 (높이 뜰수록 그림자가 작아진다)
-    const air = f.airT > 0 ? Math.sin((1 - f.airT / C.JUMP_T) * Math.PI) : 0, lift = Math.round(air * C.JUMP_H);
-    const sw = Math.round(10 - air * 4);
-    ctx.fillStyle = 'rgba(40,25,10,0.3)';
-    ctx.fillRect(Math.round(f.x - sw / 2), Math.round(f.y + 5), sw, 2);
+    fr = anim === 'jump' ? Math.min(n - 2, 1 + Math.floor(airK * (n - 2))) : loop ? fr % n : Math.min(fr, n - 1);
+    const sw = Math.round(11 - air * 4), sy0 = Math.round(f.y + 4);
+    ctx.fillStyle = airK >= 0 ? 'rgba(24,14,6,0.5)' : 'rgba(40,25,10,0.3)';
+    ctx.fillRect(Math.round(f.x - sw / 2) + 1, sy0, sw - 2, 1);
+    ctx.fillRect(Math.round(f.x - sw / 2), sy0 + 1, sw, 1);
+    if (airK >= 0) ctx.fillRect(Math.round(f.x - sw / 2) + 1, sy0 + 2, sw - 2, 1);
     // 필살기 대기: 발밑에 빛
     if (f.armed) {
       ctx.globalAlpha = 0.55 + 0.35 * Math.sin(time * 10);
@@ -1814,6 +1818,7 @@
       const k = 1 - f.bumpT / 0.2, v = springBack(k, 0.2);
       sx = v; sy = 2 - v;
     }
+    if (air > 0) { sx *= 1 + 0.22 * air; sy *= 1 + 0.22 * air; }
     drawChar(f.sheets[anim].img, fr, f.x + jx, f.y + 6 - lift, f.facing < 0, null, [sx, sy]);
     if (f.fire) {
       const v = A.vfx('Fire/Fire Puff');
@@ -1822,7 +1827,7 @@
       ctx.globalAlpha = 1;
     }
     // 남은 점프 (당기는 동안은 힘 게이지 자리라서 숨김)
-    if (f.jumps > 0 && !(run.phase === 'aim' && aim) && run.phase !== 'dying') drawJumps(f, f.y - 13 - lift);
+    if (f.jumps > 0 && !(run.phase === 'aim' && aim) && run.phase !== 'dying') drawJumps(f, f.y - 13 - lift - Math.round(air * 6));
   }
 
   function drawCoins() {
