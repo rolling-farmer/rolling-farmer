@@ -9,7 +9,7 @@
 | `roll/music/cave.mp3` | 2장 판 | 있으면 좋음 (없으면 farm) |
 | `roll/music/boss.mp3` | 두목이 나올 때 | 있으면 좋음 (없으면 그 장 음악) |
 | `roll/music/myfarm.mp3` | 내 농장 (동물들이 있는 꾸미기 화면) | 있으면 좋음 (없으면 메인 곡) |
-| `roll/music/map2.mp3` | 2장 지도 (동굴 판 곡 Field Scramble 과 같은 악기로, 더 느긋하게) | 있으면 좋음 (없으면 메인 곡). 후보: SUNO 'Lantern Tunnels (Map Loop)' [1:16](https://suno.com/song/349b4c7e-f429-403d-b9fa-ef13dadfed6d) · [1:36](https://suno.com/song/b59fac76-6859-455a-85a5-b7bc5a6fda41) (2026-12-15) |
+| `roll/music/map2.mp3` | 2장 지도 (동굴 판 곡 Field Scramble 과 같은 악기로, 더 느긋하게) | 있으면 좋음 (없으면 메인 곡) |
 
 - 효과음(퍽·팅·코인·클리어 팡파레)은 지금처럼 게임이 직접 만듭니다. SUNO 는 노래 단위로 만드는 도구라 0.2초짜리 효과음에는 맞지 않습니다.
 - 결과 판넬이 뜨면 음악이 작아지고, 설정 창을 열면 줄어듭니다. 설정 창의 '음악'으로 음악만 끌 수 있고, '소리'를 끄면 전부 꺼집니다.
@@ -133,7 +133,7 @@ boss — 두목 `Rolling Farmer - Goblin Chief Romp (Loop)` (단조로 급하지
 16-bit SNES-era retro boss battle music for a cute farm pinball action game, instrumental, 140 BPM, minor key, cartoon tension that stays playful and bouncy, galloping slap bass ostinato bouncing between root and octave, punchy kick and snare with tom fills every 4 bars, swung 16th shaker, fast marimba and xylophone runs, pizzicato string stabs on the offbeats, cheeky brass stabs, square-lead hook, mischievous goblin chief chase, short catchy 4-bar motif, mid-range melody that leaves space for sound effects, loop-based arrangement: one 8-bar groove repeating with small variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
 ```
 
-**넣은 곡 (2026-12-15, 다섯 곡):**
+**넣은 곡 (2026-12-15, 여섯 곡):**
 
 | 파일 | 곡 (SUNO) | 빠르기 | 되풀이 구간 (초) | vol |
 |---|---|---|---|---|
@@ -142,6 +142,7 @@ boss — 두목 `Rolling Farmer - Goblin Chief Romp (Loop)` (단조로 급하지
 | `cave.mp3` | [Field Scramble](https://suno.com/song/0427ce9c-0fff-4fed-b793-59a2d4fe4a8a) (V6, 2:00) | 127.8 BPM | 18.108798 ~ 78.229909 (32마디, 60.1초) | 0.4 |
 | `boss.mp3` | [Goblin Chief Romp (Loop)](https://suno.com/song/5caea3bb-3321-4555-8305-b2f8f314e241) (v6.1, 1:04) | 142.5 BPM | 3.561202 ~ 57.449093 (32마디, 53.9초) | 0.55 |
 | `myfarm.mp3` | Barnyard Home (Loop) (v6.1, 사용자가 고른 1:00 파일) | 90.7 BPM | 7.788299 ~ 50.150998 (16마디, 42.4초) | 0.56 (-15.4 LUFS) |
+| `map2.mp3` | [Lantern Tunnels (Map Loop)](https://suno.com/song/349b4c7e-f429-403d-b9fa-ef13dadfed6d) (v6.1, 1:16) | 105.6 BPM | 19.724807 ~ 65.193900 (20마디, 45.5초) | 0.62 (-16.5 LUFS) |
 
 어떻게 맞췄나 (다음 곡을 바꿀 때 그대로 따라 하면 된다):
 스크립트: `tools/music-loop/` (파이썬만, numpy 없이). 곡을 `ffmpeg -i 곡 -ac 1 -ar 8000 -f s16le full.raw`(낮은 소리는 `-af lowpass=150` 을 더해 low.raw)로 풀어서 `tempo.py` → `loop.py` → `finelag.py` → `bake.py`(44.1kHz 스테레오 s16le 를 받는다) 순서로 쓴다.
