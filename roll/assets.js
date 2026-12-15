@@ -120,11 +120,19 @@ window.G = window.G || {};
   function load(onProgress) {
     const keys = Object.keys(manifest);
     let done = 0;
+    // 모바일 망·터널에서는 한꺼번에 받다가 몇 장이 끊기기도 해서, 실패한 그림은 조금 쉬었다 세 번까지 다시 받는다
+    const TRIES = 4;
     return Promise.all(keys.map(k => new Promise((resolve, reject) => {
-      const im = new Image();
-      im.onload = () => { img[k] = im; done++; onProgress && onProgress(done / keys.length); resolve(); };
-      im.onerror = () => reject(new Error('에셋을 불러오지 못했어요: ' + manifest[k]));
-      im.src = encodeURI(manifest[k]);
+      const src = encodeURI(manifest[k]);
+      const attempt = n => {
+        const im = new Image();
+        im.onload = () => { img[k] = im; done++; onProgress && onProgress(done / keys.length); resolve(); };
+        im.onerror = () => n + 1 < TRIES
+          ? setTimeout(() => attempt(n + 1), 400 * (n + 1))
+          : reject(new Error('에셋을 불러오지 못했어요: ' + manifest[k]));
+        im.src = n ? `${src}?retry=${n}` : src;
+      };
+      attempt(0);
     }))).then(() => { buildDerived(); buildMonsters(); });
   }
 
