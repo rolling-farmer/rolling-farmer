@@ -328,6 +328,6 @@ window.G = window.G || {};
   }
   const coinIcon = () => { coin(); return coinUrl; };
 
-  G.Assets = { load, img, sheets, monsters, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, cropIcon, coin, coinIcon,
+  G.Assets = { load, manifest, img, sheets, monsters, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, cropIcon, coin, coinIcon,
                 HAIRS, CHAR_FW, CHAR_FH, CHAR_AX, CHAR_AY };
 })();

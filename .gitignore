@@ -4,3 +4,7 @@ __MACOSX/
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# Vercel 배포용으로 만드는 폴더 (tools/deploy/build-site.mjs)
+dist/
+.vercel/
