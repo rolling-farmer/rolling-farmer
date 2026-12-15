@@ -2807,7 +2807,14 @@
     ui.optShake.classList.toggle('on', shakeOn);
   }
 
-  const refreshMute = () => { ui.mute.textContent = S.isMuted() ? '🔇 소리 끔' : '🔊 소리 켬'; };
+  // 소리 단추는 그림만 (켬 = 물결, 끔 = 빨간 X). 글은 눌러 보는 사람용 이름표로만
+  const refreshMute = () => {
+    const off = S.isMuted();
+    ui.mute.textContent = '';
+    ui.mute.classList.toggle('off', off);
+    ui.mute.title = off ? '소리 끔 (M)' : '소리 켬 (M)';
+    ui.mute.setAttribute('aria-label', off ? '소리 켜기' : '소리 끄기');
+  };
 
   // ---------------------------------------------------------------- 입력
   let botJump = false;

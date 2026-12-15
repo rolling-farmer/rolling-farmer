@@ -96,6 +96,34 @@ window.G = window.G || {};
     'kkkkk.kkkkk',
   ];
 
+  // 소리 켬/끔 (왼쪽 아래): 일시정지처럼 단추 틀 없이 흰 스피커 그림만. 끄면 물결 대신 빨간 X
+  const SND_ON = [
+    '....kkk.....k...',
+    '...kkwk....kwk..',
+    '..kkwwk.k...kwk.',
+    'kkkwwwkkwk...kwk',
+    'kwwwwwk.kwk..kwk',
+    'kwwwwwk.kwk..kwk',
+    'kGGwwwk.kwk..kwk',
+    'kkkGwwkkwk...kwk',
+    '..kkGwk.k...kwk.',
+    '...kkGk....kwk..',
+    '....kkk.....k...',
+  ];
+  const SND_OFF = [
+    '....kkk.........',
+    '...kkwk.........',
+    '..kkwwk...k...k.',
+    'kkkwwwk..khk.khk',
+    'kwwwwwk...khkhk.',
+    'kwwwwwk....khk..',
+    'kGGwwwk...khkhk.',
+    'kkkGwwk..khk.khk',
+    '..kkGwk...k...k.',
+    '...kkGk.........',
+    '....kkk.........',
+  ];
+
   // 바구니 칸: 뒤(바구니 입구 안쪽 그늘)와 앞(엮은 몸통) 두 장 — 사이에 작물이 꽂혀 위로 솟는다. on = 쥔 칸(노랑)
   function basketBack() {
     const [c, x] = canvas(20, 6);
@@ -360,6 +388,8 @@ window.G = window.G || {};
       '--ui-star': url(art(STAR)),
       '--ui-star-off': url(art(STAR, STAR_OFF)),
       '--ui-pause': url(art(PAUSE)),
+      '--ui-snd-on': url(art(SND_ON)),
+      '--ui-snd-off': url(art(SND_OFF)),
       '--ui-basket-back': url(basketBack()),
       '--ui-basket': url(basketFront(false)),
       '--ui-basket-on': url(basketFront(true)),

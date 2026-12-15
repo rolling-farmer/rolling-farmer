@@ -3,7 +3,7 @@
 // 파일이 없으면 조용히 넘어간다 → 음악 없이도 게임은 그대로.
 //
 // 효과음(G.Sound)과 같은 AudioContext 를 쓴다. '소리'(설정·로비 왼쪽 아래)를 끄면 음악도 꺼지고,
-// '음악'(설정 창)은 음악만 끈다. 브라우저는 첫 터치 전에는 소리를 못 내서, 그 전에 고른 곡은 기억해 뒀다가 튼다.
+// '음악'(설정 창)은 음악만 끈다. 브라우저는 첫 터치 전에는 소리를 못 내서, 곡은 미리 풀어 두고 첫 터치에 바로 튼다.
 //
 // 곡은 통째로 디코드해서 AudioBufferSourceNode 로 끊김 없이 되풀이한다.
 // loopStart / loopEnd (초): 앞 전주·끝 여운을 빼고 그 구간만 되풀이. 비우면 파일 전체.
@@ -98,19 +98,25 @@ G.Music = (function () {
   function setDuck(v) { duck = v; apply(); }
   function setOn(v) { on = v; localStorage.setItem('roll.music', v ? '1' : '0'); apply(); }
 
-  // 첫 터치에 AudioContext 가 생기면 기억해 둔 곡을 튼다
+  // 첫 터치에 AudioContext 를 깨우고 기억해 둔 곡을 튼다.
+  // 휴대폰 브라우저는 손가락을 '뗄 때'(pointerup·touchend·click)만 소리를 허락하고, 닿을 때(pointerdown)는 쳐 주지 않는다.
+  // 그래서 화면 어디를 한 번 톡 쳐도(버튼이 아닌 풀밭이라도) 바로 음악이 나오게 모두 듣는다.
   function unlock() {
     G.Sound.init();
     if (ensure() && want && !(cur && cur.name === want)) play(want, wantAlt);
   }
-  addEventListener('pointerdown', unlock, true);
-  addEventListener('keydown', unlock, true);
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, unlock, true);
   if (G.Sound.onMute) G.Sound.onMute(apply);
   // 탭을 숨기면 쉰다
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) ctx.suspend(); else ctx.resume();
   });
+
+  // 페이지를 열자마자 AudioContext 를 만들어 둔다 → 메인 곡을 곧바로 받아 풀어 둔다.
+  // 브라우저가 소리를 허락하면(안드로이드 앱 WebView, 자주 들른 사이트의 크롬) 들어오자마자 나오고,
+  // 아니면 멈춘 채 기다렸다가 첫 터치에 앞부분부터 바로 나온다 (받고 푸는 시간이 없다).
+  G.Sound.init();
 
   return {
     play, stop, setDuck, setOn, isOn: () => on, TRACKS,

@@ -91,8 +91,7 @@ G.AnimalSfx = (function () {
 
   // 첫 터치에 미리 받아 둔다 (처음 누른 동물도 바로 울리게)
   const unlock = () => { G.Sound.init(); ensure(); };
-  addEventListener('pointerdown', unlock, true);
-  addEventListener('keydown', unlock, true);
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, unlock, true);
   if (G.Sound.onMute) G.Sound.onMute(m => { if (out) out.gain.value = m ? 0 : 1; });
 
   return { play, ready: k => !!bufs[k] };
