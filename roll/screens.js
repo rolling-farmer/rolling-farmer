@@ -23,9 +23,10 @@
   const coinHtml = n => `<img src="${A.coinIcon()}" alt=""><b>${n.toLocaleString()}</b>`;
 
   // 아직 안 가졌는데 지금 코인으로 살 수 있는 꾸미기가 있나 (결과 판넬 알림)
+  const farmBuyable = c => G.FARM_ORDER.some(k => G.FARM[k].items.some(o => !Save.ownsFarm(k, o.id) && o.price != null && o.price <= c));
   function canBuySomething() {
     const c = Save.coins();
-    return Save.made() && G.LOOK_ORDER.some(p => PARTS[p].items.some(o => !Save.owns(p, o.id) && o.price <= c));
+    return Save.made() && (farmBuyable(c) || G.LOOK_ORDER.some(p => PARTS[p].items.some(o => !Save.owns(p, o.id) && o.price <= c)));
   }
 
   // 로비 '내 농장' NEW: 가진 것·살 수 있게 된 것·열린 필살기 중 내 농장에서 아직 못 본 게 있으면.
@@ -35,6 +36,8 @@
     for (const p of G.LOOK_ORDER) for (const o of PARTS[p].items)
       if (o.price !== 0 && (Save.owns(p, o.id) || (o.price != null && o.price <= c))) keys.push(`${p}.${o.id}`);
     for (const k of G.SKILL_ORDER) if (SK[k].unlock && Save.skillOpen(k)) keys.push(`skill.${k}`);
+    for (const k of G.FARM_ORDER) for (const o of G.FARM[k].items)
+      if (o.price !== 0 && (Save.ownsFarm(k, o.id) || (o.price != null && o.price <= c))) keys.push(`farm.${k}.${o.id}`);
     return keys;
   }
   const farmNew = () => Save.made() && farmKeys().some(k => !Save.bag('farmSeen')[k]);
@@ -118,11 +121,66 @@
   }
   const lookPreview = makeFarmPreview($('lookCanvas'));
 
+  // '농장' 탭: 로비 마당(= 내 농장)을 1배로 그대로 보여 준다. 빈 자리엔 망치 팻말, 놓아 보는 자리엔 흰 화살표.
+  const farmCv = $('farmCanvas'), fctx = farmCv.getContext('2d');
+  fctx.imageSmoothingEnabled = false;
+  const FARM_TOP = 166;   // 로비 그림의 y 166 아래 (언덕·울타리·마당) — 판넬 위로 마당이 끝까지 보이게
+  let farmT = 0;
+  function drawFarmView(dt) {
+    farmT += dt;
+    G.Lobby.step(dt);
+    fctx.clearRect(0, 0, 144, 152);
+    fctx.drawImage(G.Lobby.canvas, 0, FARM_TOP, 144, 296 - FARM_TOP, 0, 0, 144, 296 - FARM_TOP);
+    for (const k of ['well', 'bush', 'flower']) if (!closet.farm[k]) hammerSign(G.Lobby.spot(k));
+    const t = closet.ftry;
+    if (t) {
+      const p = t.spot === 'animal' ? Object.assign({ h: 22 }, G.Lobby.animalAt(t.id)) : G.Lobby.spot(t.spot);
+      const ar = A.img['ui.arrowD'], bob = Math.round(-Math.abs(Math.sin(farmT * 5)) * 3);
+      if (p && p.x != null) fctx.drawImage(ar, Math.round(p.x - ar.width / 2), Math.round(p.y - p.h - ar.height - 3 - FARM_TOP + bob));
+    }
+  }
+  function hammerSign(s) {
+    const bob = Math.round(-Math.abs(Math.sin(farmT * 3 + s.x)) * 2);
+    const hx = Math.round(s.x - 8), hy = Math.round(s.y - 25 - FARM_TOP + bob), x = fctx;
+    // 바닥 점선
+    x.fillStyle = '#fff3dc';
+    for (let i = 0; i < 28; i += 2) {
+      const a = i / 28 * Math.PI * 2;
+      x.fillRect(Math.round(s.x + Math.cos(a) * 9), Math.round(s.y - 3 - FARM_TOP + Math.sin(a) * 3), 1, 1);
+    }
+    // 말뚝 + 나무 팻말 + 망치
+    x.fillStyle = '#743f39'; x.fillRect(Math.round(s.x) - 1, hy + 16, 2, Math.round(s.y - 3 - FARM_TOP) - hy - 16);
+    x.fillStyle = '#181425'; x.fillRect(hx - 1, hy - 1, 17, 17);
+    x.fillStyle = '#e4a672'; x.fillRect(hx, hy, 15, 15);
+    x.fillStyle = '#fff3dc'; x.fillRect(hx, hy, 15, 1);
+    x.fillStyle = '#b86f50'; x.fillRect(hx, hy + 14, 15, 1);
+    x.drawImage(A.img['ui.hammer'], hx + 1, hy + 1);
+  }
+  // 농장 그림을 누르면: 자리 근처면 그 칸으로 내려 보여 주고, 아니면 로비처럼 (동물 깡충·농부 구르기)
+  farmCv.addEventListener('pointerdown', e => {
+    if (current !== 'closet' || closet.tab !== 'farm') return;
+    const r = farmCv.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width * 144, y = (e.clientY - r.top) / r.height * 152 + FARM_TOP;
+    if (y > 296) return;
+    for (const k of ['hut', 'well', 'bush', 'flower']) {
+      const sp = G.Lobby.spot(k), h = Math.max(sp.h, 26);
+      if (Math.abs(x - sp.x) < 13 && y < sp.y + 4 && y > sp.y - h) { S.init(); S.ting(); showSec(k); return; }
+    }
+    G.Lobby.tap(x, y);
+  });
+  function showSec(k) {
+    const sec = $('lookBody').querySelector(`[data-s="${k === 'bush' || k === 'flower' ? 'bush' : k}"]`);
+    if (!sec) return;
+    $('lookBody').scrollTo({ top: sec.offsetTop - $('lookBody').offsetTop, behavior: 'smooth' });
+    const row = sec.nextElementSibling;
+    if (row) { row.classList.remove('cflash'); void row.offsetWidth; row.classList.add('cflash'); }
+  }
+
   let lastFrame = performance.now();
   (function loop(now) {
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
-    if (current === 'closet') lookPreview.draw(dt);
+    if (current === 'closet') { if (closet.tab === 'farm') drawFarmView(dt); else lookPreview.draw(dt); }
     requestAnimationFrame(loop);
   })(lastFrame);
 
@@ -139,7 +197,7 @@
     show('menu');
     G.Music.play('title');
     const made = Save.made(), look = Save.look();
-    G.Lobby.show(look);
+    G.Lobby.show(look, Save.farm());
     $('lobbyMe').classList.toggle('hidden', !made);
     $('lobbyFace').src = A.portrait(look);
     $('lobbyStars').innerHTML = `<i>★</i>${Save.totalStars()}`;
@@ -165,26 +223,32 @@
   // 이름은 따로 정하지 않는다 (화면 어디에도 안 보인다).
   const UI = G.UIArt;
   const TAB = {
+    farm:    { label: '농장',   icon: 'house', parts: [] },
     hair:    { label: '머리',   icon: 'head',  parts: ['hair', 'hairColor', 'skin'] },
     clothes: { label: '옷',     icon: 'shirt', parts: ['shirt', 'pants'] },
     trail:   { label: '구르기', icon: 'roll',  parts: ['trail'] },
     skill:   { label: '필살기', icon: 'burst', parts: [] },
   };
-  const tabsFor = mode => mode === 'create' ? ['hair', 'clothes'] : ['hair', 'clothes', 'trail', 'skill'];
-  const tabOf = part => Object.keys(TAB).find(t => t === part || TAB[t].parts.includes(part)) || 'hair';
+  const tabsFor = mode => mode === 'create' ? ['hair', 'clothes'] : ['farm', 'hair', 'clothes', 'trail', 'skill'];
+  const tabOf = part => G.FARM[part] || part === 'buddy' ? 'farm'
+    : Object.keys(TAB).find(t => t === part || TAB[t].parts.includes(part)) || 'hair';
+  const copyFarm = f => Object.assign({}, f, { animals: f.animals.slice() });
   const SEC = { hair: '모양' };   // 칸 이름 (없으면 부위 이름)
   const CARDS = { hair: 4, trail: 5 };   // 카드로 보이는 부위와 한 줄 개수. 나머지는 색 칩
   const itemsFor = part => PARTS[part].items.filter(o => closet.mode !== 'create' || o.price === 0);
   const unowned = part => PARTS[part].items.filter(o => !Save.owns(part, o.id) && o.price != null);
   function buyTab() {
     const c = Save.coins(), p = G.LOOK_ORDER.find(q => unowned(q).some(o => o.price <= c));
-    return p ? tabOf(p) : 'hair';
+    return farmBuyable(c) ? 'farm' : p ? tabOf(p) : 'farm';
   }
 
   function openCloset(mode, tab) {
     const saved = Save.look();
-    closet = { mode, saved, look: Object.assign({}, saved), tab: tabOf(tab || 'hair'), trying: null };
+    const farm = Save.farm();
+    closet = { mode, saved, look: Object.assign({}, saved), tab: tabOf(tab || (mode === 'create' ? 'hair' : 'farm')), trying: null,
+               farmSaved: farm, farm: copyFarm(farm), ftry: null };
     if (!tabsFor(mode).includes(closet.tab)) closet.tab = 'hair';
+    G.Lobby.show(saved, closet.farm);
     G.game.toMenu();
     show('closet');
     G.Music.play('title');
@@ -208,7 +272,53 @@
     ? `<span class="cost chest"><img src="${UI.src('chest')}" alt="">${o.chest}장</span>`
     : `<span class="cost"><img src="${A.coinIcon()}" alt="">${o.price}</span>`;
   const okMark = () => UI.iconImg('check', 'ok');
-  const sec = label => `<div class="csec">${label}</div>`;
+  const sec = (label, k) => `<div class="csec"${k ? ` data-s="${k}"` : ''}>${label}</div>`;
+
+  // 내 농장 꾸미기 카드 그림: 타일셋에서 오려 낸 물건, 동물은 첫 장면을 그림만큼 오려서
+  const faceCache = {};
+  function farmThumb(spot, id) {
+    const key = `${spot}.${id}`;
+    if (faceCache[key]) return faceCache[key];
+    let c;
+    if (spot === 'animal') {
+      const im = A.img[`animal.${id}`], fw = im.height;
+      const [c0, x0] = G.Scene.makeCanvas(fw, fw);
+      x0.drawImage(im, 0, 0, fw, fw, 0, 0, fw, fw);
+      const d = x0.getImageData(0, 0, fw, fw).data;
+      let l = fw, t = fw, r = 0, b = 0;
+      for (let i = 0; i < fw * fw; i++) if (d[i * 4 + 3]) { const px = i % fw, py = (i / fw) | 0; l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py); }
+      const [c1, x1] = G.Scene.makeCanvas(r - l + 1, b - t + 1);
+      x1.drawImage(c0, l, t, r - l + 1, b - t + 1, 0, 0, r - l + 1, b - t + 1);
+      c = c1;
+    } else {
+      const sp = G.farmItem(spot, id).spr, [c1, x1] = G.Scene.makeCanvas(sp[2], sp[3]);
+      x1.drawImage(A.img.tiles, sp[0], sp[1], sp[2], sp[3], 0, 0, sp[2], sp[3]);
+      c = c1;
+    }
+    return (faceCache[key] = { src: c.toDataURL(), w: c.width, h: c.height });
+  }
+  function farmFace(spot, id) {
+    const th = farmThumb(spot, id), k = Math.min(1, 19 / th.w, 18 / th.h);
+    return `<span class="dface"><img src="${th.src}" alt="" style="width:calc(var(--u) * ${+(th.w * k).toFixed(2)});height:calc(var(--u) * ${+(th.h * k).toFixed(2)})"></span>`;
+  }
+  function farmHtml() {
+    const f = closet.farm;
+    const card = (spot, o, on, own) => `<button class="ccard dcard${on ? ' on' : ''}" data-f="${spot}" data-id="${o.id}">` +
+      `${farmFace(spot === 'buddy' ? 'animal' : spot, o.id)}<span class="nm">${o.name}</span>${own ? (on ? okMark() : '') : costTag(o)}</button>`;
+    const one = spot => o => card(spot, o, f[spot] === o.id, Save.ownsFarm(spot, o.id));
+    const grid = cards => `<div class="cgrid">${cards.join('')}</div>`;
+    const huts = G.FARM.hut.items.map(o => {
+      const own = Save.ownsFarm('hut', o.id), on = f.hut === o.id;
+      const cost = own ? '' : `<img class="cost${o.chest ? ' chest' : ''}" src="${o.chest ? UI.src('chest') : A.coinIcon()}" alt="">`;
+      return `<button class="cchip${on ? ' on' : ''}" data-f="hut" data-id="${o.id}" aria-label="${o.name}"><img src="${UI.chipSrc(...o.ramp)}" alt="">${cost}</button>`;
+    }).join('');
+    const pals = G.FARM.animal.items.filter(o => closet.farmSaved.animals.includes(o.id));
+    return sec('집', 'hut') + `<div class="cchips">${huts}</div>` +
+      sec('우물', 'well') + grid(G.FARM.well.items.map(one('well'))) +
+      sec('덤불·꽃', 'bush') + grid([...G.FARM.bush.items.map(one('bush')), ...G.FARM.flower.items.map(one('flower'))]) +
+      sec('동물', 'animal') + grid(G.FARM.animal.items.map(o => card('animal', o, f.animals.includes(o.id), Save.ownsFarm('animal', o.id)))) +
+      sec('같이 가는 친구', 'buddy') + grid(pals.map(o => card('buddy', o, f.buddy === o.id, true)));
+  }
 
   function cardFace(part, o) {
     if (part === 'hair') return `<img class="pt" src="${A.portrait(Object.assign({}, closet.look, { hair: o.id }))}" alt="">`;
@@ -247,19 +357,24 @@
     // 모습이 바뀔 때만 다시 고른다 (필살기 탭에서 터뜨린 이펙트가 안 지워지게)
     const mode = c.tab === 'trail' ? 'roll' : 'idle', key = JSON.stringify(c.look) + mode;
     if (lookPreview.key !== key) { lookPreview.set(c.look, mode); lookPreview.key = key; }
+    const farmTab = c.tab === 'farm';
+    $('lookCanvas').classList.toggle('hidden', farmTab);
+    farmCv.classList.toggle('hidden', !farmTab);
+    if (farmTab) G.Lobby.show(c.look, c.farm);
 
     $('lookTabs').innerHTML = tabsFor(c.mode).map(t =>
       `<button class="ctab${t === c.tab ? ' on' : ''}" data-t="${t}">${UI.iconImg(TAB[t].icon)}<span>${TAB[t].label}</span></button>`).join('');
     for (const b of $('lookTabs').querySelectorAll('button')) b.addEventListener('click', () => pickTab(b.dataset.t));
 
     const body = $('lookBody'), top = body.scrollTop;
-    body.innerHTML = c.tab === 'skill' ? sec('필살기') + skillHtml()
+    body.innerHTML = farmTab ? farmHtml() : c.tab === 'skill' ? sec('필살기') + skillHtml()
       : TAB[c.tab].parts.map(p => sec(SEC[p] || PARTS[p].label) + partHtml(p)).join('');
-    for (const b of body.querySelectorAll('button[data-id]')) b.addEventListener('click', () => pickItem(b.dataset.p, b.dataset.id));
+    for (const b of body.querySelectorAll('button[data-p]')) b.addEventListener('click', () => pickItem(b.dataset.p, b.dataset.id));
+    for (const b of body.querySelectorAll('button[data-f]')) b.addEventListener('click', () => pickFarm(b.dataset.f, b.dataset.id));
     for (const b of body.querySelectorAll('button[data-skill]')) b.addEventListener('click', () => pickSkill(b.dataset.skill));
     body.scrollTop = picked ? top : 0;
     if (picked) {   // 누른 칸이 뽕
-      const b = body.querySelector(`[data-p="${picked[0]}"][data-id="${picked[1]}"], [data-skill="${picked[1]}"]`);
+      const b = body.querySelector(`[data-p="${picked[0]}"][data-id="${picked[1]}"], [data-f="${picked[0]}"][data-id="${picked[1]}"], [data-skill="${picked[1]}"]`);
       if (b) b.classList.add('pick');
     }
 
@@ -268,8 +383,8 @@
     let html = '';
     if (!made) {
       html = `<button class="cream" data-act="dice"><span>아무거나</span></button><button class="yellow" data-act="go"><span>이 모습으로 시작!</span></button>`;
-    } else if (c.trying) {
-      const it = G.lookItem(c.trying, c.look[c.trying]);
+    } else if (c.trying || c.ftry) {
+      const it = c.ftry ? G.farmItem(c.ftry.spot, c.ftry.id) : G.lookItem(c.trying, c.look[c.trying]);
       const buy = it.chest ? `<button class="green poor" data-act="buy"><img src="${UI.src('chest')}" alt=""><span>${it.chest}장 별 상자</span></button>`
         : Save.coins() < it.price ? `<button class="green poor" data-act="buy"><span>코인이 모자라요</span></button>`
         : `<button class="green" data-act="buy"><img src="${A.coinIcon()}" alt=""><span>${it.price} 구매</span></button>`;
@@ -280,10 +395,44 @@
     for (const b of bar.querySelectorAll('button')) b.addEventListener('click', () => closetAct(b.dataset.act));
   }
 
-  // 입어 보던 안 가진 꾸미기를 벗는다
+  // 입어 보던(놓아 보던) 안 가진 꾸미기를 벗는다
   function untry() {
     closet.look = Object.assign({}, closet.saved);
     closet.trying = null;
+    if (closet.ftry) {
+      closet.ftry = null;
+      closet.farm = copyFarm(closet.farmSaved);
+      G.Lobby.setFarm(closet.farm);
+    }
+  }
+
+  // 농장 탭: 가진 건 바로 놓고(펑 + 반짝), 안 가진 건 놓아 보기 → [되돌리기] [구매]. 가진 동물은 깡충, 친구는 바로 바꾼다.
+  function saveFarm(f) {
+    closet.farmSaved = f;
+    closet.farm = copyFarm(f);
+    Save.setFarm(f);
+    G.Lobby.setFarm(closet.farm);
+  }
+  function pickFarm(spot, id) {
+    S.init();
+    const c = closet;
+    untry();
+    if (spot === 'buddy') {
+      if (c.farmSaved.buddy !== id) saveFarm(Object.assign(copyFarm(c.farmSaved), { buddy: id }));
+      G.Lobby.burst('buddy', id);
+      S.jump();
+    } else if (Save.ownsFarm(spot, id)) {
+      if (spot === 'animal') G.Lobby.burst('animal', id);
+      else if (c.farmSaved[spot] !== id) { saveFarm(Object.assign(copyFarm(c.farmSaved), { [spot]: id })); G.Lobby.burst(spot); }
+      S.jump();
+    } else {
+      if (spot === 'animal') c.farm.animals.push(id);
+      else c.farm[spot] = id;
+      c.ftry = { spot, id };
+      G.Lobby.setFarm(c.farm);
+      S.ting();
+    }
+    renderCloset([spot, id]);
   }
 
   function pickTab(t) {
@@ -329,6 +478,25 @@
       return;
     }
     if (act === 'undo') { untry(); S.jump(); renderCloset(); return; }
+    if (act === 'buy' && c.ftry) {
+      const { spot, id } = c.ftry;
+      if (!Save.buyFarm(spot, id)) {
+        S.whiff();
+        const b = $('lookBtns').querySelector('[data-act="buy"]');
+        if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }
+        return;
+      }
+      const f = copyFarm(c.farmSaved);
+      if (spot === 'animal') { if (!f.animals.includes(id)) f.animals.push(id); }
+      else f[spot] = id;
+      c.ftry = null;
+      saveFarm(f);
+      G.Lobby.burst(spot, id);
+      farmSeen();
+      S.harvest();
+      renderCloset([spot, id]);
+      return;
+    }
     if (act === 'buy' && c.trying) {
       const part = c.trying, id = c.look[part];
       if (!Save.buy(part, id)) {   // 코인 모자람·상자 전용
@@ -350,7 +518,7 @@
   // 엔터: 만들기면 시작, 입어 보는 중이면 구매, 아니면 나가기
   function closetAction() {
     if (closet.mode === 'create') return closetAct('go');
-    if (closet.trying) return closetAct('buy');
+    if (closet.trying || closet.ftry) return closetAct('buy');
     closetBack();
   }
 
@@ -447,6 +615,10 @@
   }
   function prizeHtml(it) {
     if (it.coins) return `<img src="${A.coinIcon()}" alt=""><b class="n">+${it.coins.toLocaleString()}</b>`;
+    if (it.farm) {
+      const o = G.farmItem(it.farm[0], it.farm[1]);
+      return `<img src="${o.ramp ? UI.chipSrc(...o.ramp) : farmThumb(it.farm[0], o.id).src}" alt=""><b>${o.name}</b>`;
+    }
     const [part, id] = it.item, o = G.lookItem(part, id);
     const face = part === 'trail' ? `<img src="${A.vfxIcon(o.vfx, 0.3)}" alt="">` : `<span class="sw" style="${swatch(part, o)}"></span>`;
     return `${face}<b>${o.name}</b>`;
@@ -475,13 +647,19 @@
       prize.classList.add('show');
       S.fever();
       if (it.coins) { const n = prize.querySelector('.n'); n.textContent = '+0'; countUp(n, it.coins); }
-      $('btnChestWear').classList.toggle('hidden', !it.item);
+      $('btnChestWear').classList.toggle('hidden', !it.item && !it.farm);
+      $('btnChestWear').querySelector('span').textContent = it.farm ? '놓아 보기' : '입어 보기';
     }, 650);
   }
   function closeChest(wear) {
     $('chestPop').classList.add('hidden');
     const it = chestIt;
     chestIt = null;
+    if (wear && it && it.farm) {
+      Save.setFarm(Object.assign(Save.farm(), { [it.farm[0]]: it.farm[1] }));
+      openCloset('edit', it.farm[0]);   // 농장 탭
+      return;
+    }
     if (wear && it && it.item) {
       Save.setLook(Object.assign({}, Save.look(), { [it.item[0]]: it.item[1] }));
       openCloset('edit', it.item[0]);   // 그 부위가 있는 탭

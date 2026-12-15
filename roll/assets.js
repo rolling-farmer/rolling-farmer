@@ -58,6 +58,8 @@ window.G = window.G || {};
   manifest['icon.shot'] = SS + 'UI/arrow_up.png';
   manifest['ui.arrowL'] = SS + 'UI/arrow_left.png';
   manifest['ui.arrowR'] = SS + 'UI/arrow_right.png';
+  manifest['ui.arrowD'] = SS + 'UI/arrow_up-1.png';   // 이름과 달리 아래 화살표
+  manifest['ui.hammer'] = SS + 'UI/hammer.png';
   manifest['icon.indicator'] = SS + 'UI/indicator.png';
 
   const img = {};

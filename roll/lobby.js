@@ -3,6 +3,7 @@
 // 마당에서는 내 농부가 돌아다니며 작물에 물을 주고, 동물들이 어슬렁거린다.
 // 가끔 고블린이 다 익은 작물을 훔쳐 가면 농부가 굴러가서 튕겨 낸다.
 // 마당을 누르면 농부가 그쪽으로 구르고, 동물을 누르면 하트가 뜬다.
+// 마당 = 내 농장: 집·우물·덤불·꽃과 산 동물이 자리마다 놓이고, 동물 친구는 농부를 졸졸 따라다닌다.
 (function () {
   const A = G.Assets, S = G.Scene;
   const W = 144, H = 296;
@@ -74,6 +75,71 @@
     return c;
   }
 
+  // ---------------------------------------------------------------- 내 농장 자리
+  // 아래 가운데(밑동) 기준. 꽃은 두 군데에 같은 꽃을 깐다.
+  const SPOTS = {
+    hut: { x: 122, y: YARD_Y + 13 },
+    well: { x: 20, y: YARD_Y + 38 },
+    bush: { x: 33, y: YARD_Y + 16 },
+    flower: { x: 44, y: YARD_Y + 33 },
+  };
+  const FLOWER2 = { x: 92, y: YARD_Y + 64 };
+  // 동물이 어슬렁거리는 곳 [x, y, x0, x1] (닭은 두 마리)
+  const PENS = {
+    chicken: [[80, YARD_Y + 46, 72, 90], [118, YARD_Y + 52, 104, 132]],
+    sheep: [[28, YARD_Y + 54, 16, 40]],
+    pig: [[96, YARD_Y + 58, 84, 108]],
+    cow: [[48, YARD_Y + 62, 40, 54]],
+  };
+  let farm = null, decor = [];
+  const sprOf = (spot, id) => { const o = id && G.farmItem(spot, id); return o && o.spr; };
+  function drawSpr(r, cx, by) {
+    ctx.drawImage(A.img.tiles, r[0], r[1], r[2], r[3], Math.round(cx - r[2] / 2), Math.round(by - r[3]), r[2], r[3]);
+  }
+  function buildDecor() {
+    decor = [];
+    for (const k of ['hut', 'well', 'bush']) {
+      const r = sprOf(k, farm[k]);
+      if (r) decor.push({ k, r, x: SPOTS[k].x, y: SPOTS[k].y });
+    }
+  }
+  function buildAnimals() {
+    const old = animals;
+    animals = [];
+    for (const type of farm.animals) {
+      PENS[type].forEach(([x, y, x0, x1], i) => {
+        const prev = old.find(a => a.type === type && a.pen === i);
+        const a = prev || S.makeAnimal(rand, type, x, y, x0, x1);
+        a.pen = i;
+        a.buddy = farm.buddy === type && i === 0;
+        if (!a.buddy && prev && prev.buddy) { a.x = x; a.y = y; }   // 친구에서 풀려나면 제자리로
+        animals.push(a);
+      });
+    }
+  }
+  function setFarm(f) {
+    farm = Object.assign({}, f, { animals: (f.animals || []).slice() });
+    buildDecor();
+    if (sky) buildAnimals();
+  }
+  // 동물 친구: 농부 뒤를 졸졸 (농부가 구르면 같이 뛴다)
+  function moveBuddy(a, dt) {
+    a.at += dt;
+    if (a.hop > 0) a.hop -= dt;
+    const tx = farmer.x - farmer.facing * 16, ty = farmer.y + 2;
+    const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
+    if (d > 4) {
+      const sp = Math.min(90, 18 + d * 2.2);
+      a.x += dx / d * sp * dt; a.y += dy / d * sp * dt;
+      if (Math.abs(dx) > 1) a.facing = dx > 0 ? 1 : -1;
+      a.wait = 0;
+    } else {
+      a.wait = 1;
+      a.facing = farmer.x >= a.x ? 1 : -1;
+    }
+    if (farmer.state === 'cheer' && a.hop <= 0) { a.hop = 0.5; hearts.push({ x: a.x, y: a.y - 22, t: 0 }); }
+  }
+
   // ---------------------------------------------------------------- 움직이는 것들
   const PLOTS = [
     { x: 98, y: YARD_Y + 20 }, { x: 114, y: YARD_Y + 20 }, { x: 130, y: YARD_Y + 20 },
@@ -89,14 +155,8 @@
     clouds = [];
     for (let i = 0; i < 7; i++) clouds.push(S.makeCloud(rand, rand(-20, W + 20), 10, YARD_Y - 50));
     birds = [];
-    animals = [
-      S.makeAnimal(rand, 'sheep', 26, YARD_Y + 14, 14, 40),
-      S.makeAnimal(rand, 'sheep', 34, YARD_Y + 30, 18, 44),
-      S.makeAnimal(rand, 'cow', 22, YARD_Y + 50, 14, 42),
-      S.makeAnimal(rand, 'pig', 84, YARD_Y + 54, 76, 112),
-      S.makeAnimal(rand, 'chicken', 98, YARD_Y + 47, 84, 132),
-      S.makeAnimal(rand, 'chicken', 124, YARD_Y + 52, 96, 136),
-    ];
+    animals = [];
+    buildAnimals();
     trees = [
       // 오른쪽 숲은 버튼 오른쪽 끝(x 112) 밖으로
       { key: 'deco.pine', fw: 28, x: 121, y: YARD_Y - 10, ph: 0 },
@@ -288,7 +348,7 @@
       if (c.growT <= 0) { c.stage++; c.growT = rand(6, 11); }
     }
 
-    for (const a of animals) S.moveAnimal(a, dt, rand);
+    for (const a of animals) { if (a.buddy) moveBuddy(a, dt); else S.moveAnimal(a, dt, rand); }
 
     millSpin = Math.max(0, millSpin - dt);
     for (const h of hearts) h.t += dt;
@@ -384,10 +444,14 @@
     const mfr = Math.floor(t * (millSpin > 0 ? 30 : 7)) % 9;
     ctx.drawImage(mill, mfr * 112, 0, 112, 112, HUB[0] - 28, HUB[1] - 28, 56, 56);
     for (const tr of trees) S.drawTree(ctx, tr, t);
+    // 바닥에 깐 꽃
+    const fl = sprOf('flower', farm.flower);
+    if (fl) { drawSpr(fl, SPOTS.flower.x, SPOTS.flower.y); drawSpr(fl, FLOWER2.x, FLOWER2.y); }
     // 마당: 뒤에서 앞으로 (y 순)
     drawVfx(true);
     const things = [
       ...crops.map(c => ({ y: c.y, d: () => drawCrop(c) })),
+      ...decor.map(o => ({ y: o.y, d: () => { S.shadow(ctx, o.x, o.y - 1, o.r[2] - 6); drawSpr(o.r, o.x, o.y); } })),
       ...animals.map(a => ({ y: a.y, d: () => S.drawAnimal(ctx, a) })),
       { y: farmer.y + 4, d: drawFarmer },
     ];
@@ -403,9 +467,9 @@
     const r = canvas.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
   }
-  canvas.addEventListener('pointerdown', e => {
+  canvas.addEventListener('pointerdown', e => { const [x, y] = toLogical(e); tap(x, y); });
+  function tap(x, y) {
     if (!sky) return;
-    const [x, y] = toLogical(e);
     // 동물: 깡충 + 하트
     if (S.poke(animals, hearts, x, y)) return;
     // 풍차: 빙글빙글
@@ -417,7 +481,7 @@
       farmer.ty = Math.max(YARD_Y + 8, Math.min(H - 14, y));
       setState('rollTo');
     }
-  });
+  }
 
   // ---------------------------------------------------------------- 루프
   function frame(now) {
@@ -432,16 +496,40 @@
   }
   requestAnimationFrame(frame);
 
-  // 타이틀을 열 때마다 부른다. 내 농부 모습이 바뀌었으면 다시 칠한다.
-  function show(l) {
+  // 타이틀을 열 때마다 부른다. 내 농부 모습·내 농장이 바뀌었으면 다시 칠한다.
+  function show(l, f) {
+    if (f) setFarm(f);
+    if (!farm) setFarm(G.DEFAULT_FARM);
     if (!sky) { sky = buildSky(); land = buildLand(); reset(); }
     look = l;
     sheets = A.farmerSheets(l);
     trailVfx = G.lookItem('trail', l.trail).vfx || null;
   }
 
+  // 내 농장 화면이 쓰는 것: 자리 위치(빈 자리 망치·화살표), 놓을 때 반짝, 동물 깡충
+  function spotInfo(k) {
+    if (k === 'animal') return null;
+    const s = SPOTS[k], r = sprOf(k, farm[k]);
+    return { x: s.x, y: s.y, h: r ? r[3] : 0 };
+  }
+  function burst(k, type) {
+    if (k === 'animal' || k === 'buddy') {
+      const a = animals.find(o => o.type === type && (k !== 'buddy' || o.buddy)) || animals.find(o => o.type === type);
+      if (!a) return;
+      a.hop = 0.5;
+      hearts.push({ x: a.x, y: a.y - 22, t: 0 });
+      if (k === 'animal') addVfx('Pickups and UI/Coin Sparkle', a.x, a.y - 10);
+      return;
+    }
+    const s = SPOTS[k];
+    addVfx('Smoke and Dust/Smoke Puff', s.x, s.y - 4, { a: 0.85 });
+    addVfx('Pickups and UI/Coin Sparkle', s.x, s.y - 14);
+    if (k === 'flower') addVfx('Pickups and UI/Coin Sparkle', FLOWER2.x, FLOWER2.y - 6);
+  }
+  const animalAt = type => { const a = animals.find(o => o.type === type && !o.buddy) || animals.find(o => o.type === type); return a && { x: a.x, y: a.y }; };
+
   G.Lobby = {
-    show,
+    show, setFarm, tap, spot: spotInfo, burst, animalAt, canvas, YARD_Y,
     // 테스트용: 지금 상태 보기, 고블린 바로 부르기
     peek: () => ({ farmer: farmer && { state: farmer.state, x: Math.round(farmer.x), y: Math.round(farmer.y) },
                    goblin: goblin && { state: goblin.state, x: Math.round(goblin.x), y: Math.round(goblin.y) },

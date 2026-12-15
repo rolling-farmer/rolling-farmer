@@ -143,6 +143,41 @@ G.LOOK_PARTS = {
 };
 G.LOOK_ORDER = ['hair', 'hairColor', 'skin', 'shirt', 'pants', 'trail'];
 G.DEFAULT_LOOK = { name: '', hair: 'shorthair', hairColor: 'brown', skin: 'base', shirt: 'red', pants: 'navy', trail: 'dust' };
+// 내 농장 꾸미기: 로비 마당 = 내 농장. 자리(spot)마다 하나씩 고른다 (자리 위치는 lobby.js).
+// spr = 타일셋(16px) 안의 [x, y, w, h]. 동물은 산 만큼 마당에 나오고(닭은 두 마리), 친구는 가진 동물 중 하나가 판에 따라간다.
+G.FARM = {
+  hut: { label: '집', chips: true, items: [
+    { id: 'red',    name: '빨간 지붕', price: 0,   spr: [520, 552, 32, 56], ramp: ['#9e2835', '#e43b44', '#f6757a'] },
+    { id: 'blue',   name: '파란 지붕', price: 200, spr: [520, 168, 32, 56], ramp: ['#124e89', '#0099db', '#2ce8f5'] },
+    { id: 'green',  name: '초록 지붕', price: 200, spr: [520, 296, 32, 56], ramp: ['#265c42', '#3e8948', '#63c74d'] },
+    { id: 'orange', name: '주황 지붕', price: 300, spr: [520, 424, 32, 56], ramp: ['#be4a2f', '#f77622', '#feae34'] },
+    { id: 'purple', name: '보라 지붕', price: null, chest: 2, spr: [520, 680, 32, 56], ramp: ['#68386c', '#b55088', '#f6757a'] },
+  ] },
+  well: { label: '우물', items: [
+    { id: 'stone', name: '돌 우물',   price: 150, spr: [598, 311, 20, 25] },
+    { id: 'roof',  name: '지붕 우물', price: 300, spr: [646, 307, 20, 40] },
+  ] },
+  bush: { label: '덤불', items: [
+    { id: 'berry',  name: '열매 덤불', price: 120, spr: [788, 54, 24, 21] },
+    { id: 'orange', name: '귤 덤불',   price: 180, spr: [788, 86, 24, 21] },
+    { id: 'round',  name: '동글 덤불', price: 80,  spr: [788, 22, 24, 21] },
+  ] },
+  flower: { label: '꽃', flat: true, items: [
+    { id: 'red',   name: '빨간 꽃', price: 60, spr: [523, 33, 37, 12] },
+    { id: 'blue',  name: '파란 꽃', price: 60, spr: [523, 17, 37, 12] },
+    { id: 'wild',  name: '들꽃',    price: 60, spr: [523, 49, 51, 14] },
+  ] },
+  animal: { label: '동물', multi: true, items: [
+    { id: 'chicken', name: '닭',   price: 0 },
+    { id: 'sheep',   name: '양',   price: 0 },
+    { id: 'pig',     name: '돼지', price: 300 },
+    { id: 'cow',     name: '소',   price: 600 },
+  ] },
+};
+G.FARM_ORDER = ['hut', 'well', 'bush', 'flower', 'animal'];
+G.DEFAULT_FARM = { hut: 'red', well: null, bush: null, flower: null, animals: ['chicken', 'sheep'], buddy: 'chicken' };
+G.farmItem = (spot, id) => G.FARM[spot].items.find(o => o.id === id) || null;
+
 G.lookItem = (part, id) => G.LOOK_PARTS[part].items.find(o => o.id === id) || G.LOOK_PARTS[part].items[0];
 
 // tip 은 개발 메모 — 게임 안에서는 설명하지 않고 처음 볼 때 머리 위에 "!" 만 띄운다

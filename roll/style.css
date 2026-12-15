@@ -595,7 +595,7 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 #closet { padding: 0; gap: 0; justify-content: flex-start; background: #2a1d12; }
 #stage:has(#closet:not(.hidden)) #btnMute { display: none; }   /* 판넬 왼쪽 아래를 가려서 */
 #closet > * { position: absolute; }
-#lookCanvas { left: 0; top: 0; width: calc(var(--u) * 144); height: calc(var(--u) * 152); image-rendering: pixelated; image-rendering: crisp-edges; }
+#lookCanvas, #farmCanvas { left: 0; top: 0; width: calc(var(--u) * 144); height: calc(var(--u) * 152); image-rendering: pixelated; image-rendering: crisp-edges; }
 #closet .ctop {
   z-index: 1; top: calc(var(--u) * 3); left: calc(var(--u) * 3); right: calc(var(--u) * 3);
   display: flex; align-items: center; justify-content: space-between; font-size: calc(var(--u) * 4.4);
@@ -620,6 +620,9 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   font-size: calc(var(--u) * 3.6); font-weight: 900; color: #8a5a32; line-height: 1;
 }
 #closet button.ctab.on { border-image-source: var(--ui-card-on); color: #5a2a0a; transform: translateY(calc(var(--u) * -1.5)); }
+/* 탭 다섯 개 (농장·머리·옷·구르기·필살기) */
+#closet .ctabs { gap: calc(var(--u) * 1.2); }
+#closet button.ctab { font-size: calc(var(--u) * 3.4); }
 
 /* 칸 내용: 넘치면 안에서만 스크롤 (스크롤 막대는 숨김) */
 .cbody {
@@ -658,6 +661,13 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 .ccard .cost.chest { background: #733e39; }
 .ccard .cost.chest img { width: calc(var(--u) * 5); height: calc(var(--u) * 4.4); }
 #closet button.ccard.locked { cursor: default; }
+/* 농장 꾸미기 카드: 타일셋 그림을 칸에 맞게 (밑동을 바닥에 붙여서) */
+#closet button.ccard.dcard { height: calc(var(--u) * 29); }
+.dface { display: flex; align-items: flex-end; justify-content: center; height: calc(var(--u) * 18); }
+.dface img { image-rendering: pixelated; }
+/* 농장 그림에서 자리를 누르면 그 줄이 반짝 */
+.cflash { animation: cflash 0.6s ease-out; }
+@keyframes cflash { 0%, 40% { filter: brightness(1.35); } 100% { filter: none; } }
 .ccard.locked .fxbg img { filter: grayscale(1) brightness(0.45); }
 .ccard.locked .nm { color: #8a5a32; }
 .ccard .lk { position: absolute; top: calc(var(--u) * 6); left: 50%; margin-left: calc(var(--u) * -4.5); }

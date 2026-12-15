@@ -21,6 +21,7 @@ G.Save = (function () {
     o.owned = o.owned || [];
     o.look = o.look ? Object.assign({}, G.DEFAULT_LOOK, o.look) : null;   // null = 아직 안 만듦
     o.skill = o.skill || 'again';
+    o.farm = Object.assign({}, G.DEFAULT_FARM, o.farm || {});
     delete o.party;   // 예전 파티 저장
     return o;
   }
@@ -37,9 +38,14 @@ G.Save = (function () {
   const skillOpen = k => OPEN_ALL || !G.SKILLS[k].unlock || cleared(G.SKILLS[k].unlock - 1);
   const openSkills = () => G.SKILL_ORDER.filter(skillOpen);
   const owns = (part, id) => OPEN_ALL || G.lookItem(part, id).price === 0 || d.owned.includes(`${part}.${id}`);
+  // 내 농장 꾸미기 (키 'farm.자리.id')
+  const ownsFarm = (spot, id) => {
+    const o = G.farmItem(spot, id);
+    return !!o && (OPEN_ALL || o.price === 0 || d.owned.includes(`farm.${spot}.${id}`));
+  };
 
   return {
-    stars, cleared, stageOpen, skillOpen, openSkills, owns,
+    stars, cleared, stageOpen, skillOpen, openSkills, owns, ownsFarm,
     totalStars: () => G.STAGES.reduce((s, _, i) => s + stars(i), 0),
 
     // 스테이지 기록. 이번에 새로 연 필살기와 새로 받은 별 개수를 돌려준다.
@@ -73,6 +79,30 @@ G.Save = (function () {
       return l;
     },
     setLook(l) { d.look = Object.assign({}, G.DEFAULT_LOOK, l); write(); },
+
+    // 내 농장: 안 가진 건 빼고 준다
+    farm() {
+      const f = Object.assign({}, G.DEFAULT_FARM, d.farm);
+      for (const k of ['hut', 'well', 'bush', 'flower']) if (f[k] && !ownsFarm(k, f[k])) f[k] = G.DEFAULT_FARM[k];
+      f.animals = G.FARM.animal.items.map(o => o.id).filter(a => (d.farm.animals || []).includes(a) && ownsFarm('animal', a));
+      if (f.buddy && !f.animals.includes(f.buddy)) f.buddy = null;
+      return f;
+    },
+    setFarm(f) { d.farm = Object.assign({}, G.DEFAULT_FARM, f, { animals: (f.animals || []).slice() }); write(); },
+    // 코인으로 사기 (상자 전용이거나 모자라면 false)
+    buyFarm(spot, id) {
+      if (ownsFarm(spot, id)) return true;
+      const o = G.farmItem(spot, id);
+      if (!o || o.price == null || d.coins < o.price) return false;
+      d.coins -= o.price;
+      d.owned.push(`farm.${spot}.${id}`);
+      write();
+      return true;
+    },
+    grantFarm(spot, id) {
+      const k = `farm.${spot}.${id}`;
+      if (!d.owned.includes(k)) { d.owned.push(k); write(); }
+    },
 
     // 필살기
     skill: () => skillOpen(d.skill) ? d.skill : 'again',

@@ -8,7 +8,7 @@ window.G = window.G || {};
   // ---------------------------------------------------------------- 장 별 상자
   const CHEST_REWARDS = {
     1: [{ coins: 100 }, { coins: 200 }, { item: ['trail', 'coinspark'] }],
-    2: [{ coins: 150 }, { coins: 250 }, { item: ['shirt', 'miner'] }],
+    2: [{ coins: 150 }, { farm: ['hut', 'purple'] }, { item: ['shirt', 'miner'] }],
   };
   const chapterStars = ch => {
     const c = G.CHAPTERS[ch - 1];
@@ -33,9 +33,15 @@ window.G = window.G || {};
     Save.flush();
     if (it.coins) Save.addCoins(it.coins);
     if (it.item) Save.grant(it.item[0], it.item[1]);
+    if (it.farm) Save.grantFarm(it.farm[0], it.farm[1]);
     return it;
   }
   const anyChest = () => G.CHAPTERS.some(c => chests(c.n).some(x => x.ready));
+
+  // 보상이 바뀌기 전에 이미 연 상자(2장 가운데 상자 = 예전 250 코인): 새 보상인 농장 꾸미기도 넣어 준다
+  for (const [ch, list] of Object.entries(CHEST_REWARDS)) list.forEach((r, k) => {
+    if (r.farm && Save.bag('chests')[`${ch}-${k}`] && !Save.ownsFarm(r.farm[0], r.farm[1])) Save.grantFarm(r.farm[0], r.farm[1]);
+  });
 
   G.Chests = { list: chests, open: openChest, any: anyChest, stars: chapterStars };
 })();

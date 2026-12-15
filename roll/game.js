@@ -253,6 +253,9 @@
       slowT: 0, slowX: 0, slowY: 0, slams: 0, stampT: 0, finisher: false,
     };
     run.theme = st && st.ch === 2 ? 'cave' : 'farm';
+    // 내 농장의 동물 친구: 호박 옆에서 응원 (꾸밈뿐, 판에는 영향 없음)
+    const pal = G.Save.farm().buddy;
+    run.buddy = pal ? { type: pal, x: 50, y: 238, at: 0, hop: 0, wait: 1, facing: 1, hearts: [] } : null;
     fieldBg = buildField(seed, run.theme);
     G.Music.play(run.theme);   // 장 음악 (두목이 나오면 boss)
     state = 'play';
@@ -397,7 +400,16 @@
     return { dx, dy, len, power: Math.min(1, len / C.MAX_PULL) };
   }
 
+  // 동물 친구가 폴짝 (heart: 머리 위 하트)
+  function buddyCheer(heart) {
+    const b = run.buddy;
+    if (!b || b.hop > 0) return;
+    b.hop = 0.5;
+    if (heart) b.hearts.push({ x: b.x, y: b.y - 22, t: 0 });
+  }
+
   function launchWith(dx, dy, power) {
+    buddyCheer(false);
     const f = run.farmer;
     const len = Math.hypot(dx, dy) || 1;
     f.skill = f.armed ? f.skillKey : null;
@@ -438,9 +450,10 @@
   }
 
   function releaseAim() {
-    const p = pullVec();
+    const p = pullVec(), pulled = aim && aim.maxLen >= C.MIN_PULL;
     aim = null;
     if (!p || p.len < C.MIN_PULL || run.phase !== 'aim') {
+      if (pulled && run.phase === 'aim') S.whiff();   // 되돌려서 취소
       if (run.stage && run.stage.tutorial && run.shots === 0) onTurnStart();   // 튜토리얼 다시 보여주기
       return;
     }
@@ -1280,6 +1293,15 @@
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
     run.farmer.animT += dt;
     run.farmer.popT = Math.max(0, run.farmer.popT - dt);
+    if (run.buddy) {
+      const b = run.buddy;
+      b.at += dt;
+      if (b.hop > 0) b.hop -= dt;
+      for (const h of b.hearts) h.t += dt;
+      b.hearts = b.hearts.filter(h => h.t < 1.2);
+      if (Math.abs(run.farmer.x - b.x) > 3) b.facing = run.farmer.x > b.x ? 1 : -1;
+      if (run.phase === 'won') buddyCheer(Math.random() < 0.5);   // 클리어: 계속 폴짝폴짝
+    }
     run.farmer.bumpT = Math.max(0, run.farmer.bumpT - dt);
     for (const v of run.vfx) v.t += dt;
     run.vfx = run.vfx.filter(v => v.t * v.fps < v.n * (v.loop || 1));
@@ -1747,17 +1769,31 @@
     if (!p || run.phase !== 'aim') return;
     const f = run.farmer;
     const valid = p.len >= C.MIN_PULL;
+    if (!valid) {
+      // 당겼다가 처음 누른 자리로 돌아오면: 고무줄 대신 회색 × — 여기서 놓으면 안 쏘고 취소
+      if (aim.maxLen >= C.MIN_PULL) {
+        const cx = Math.round(f.x), cy = Math.round(f.y) - 22;
+        ctx.fillStyle = '#181425';
+        for (let k = -3; k <= 3; k++) { ctx.fillRect(cx + k - 1, cy + k - 1, 3, 3); ctx.fillRect(cx - k - 1, cy + k - 1, 3, 3); }
+        ctx.fillStyle = '#c0cbdc';
+        for (let k = -2; k <= 2; k++) { ctx.fillRect(cx + k, cy + k, 1, 1); ctx.fillRect(cx - k, cy + k, 1, 1); }
+      }
+      return;
+    }
     // 당기는 고무줄
     const bx = f.x - p.dx / (p.len || 1) * Math.min(p.len, C.MAX_PULL) * 0.45;
     const by = f.y - p.dy / (p.len || 1) * Math.min(p.len, C.MAX_PULL) * 0.45;
     ctx.strokeStyle = valid ? 'rgba(255,230,140,0.95)' : 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(Math.round(f.x) + 0.5, Math.round(f.y) + 0.5); ctx.lineTo(Math.round(bx) + 0.5, Math.round(by) + 0.5); ctx.stroke();
-    // 힘 게이지
-    ctx.fillStyle = '#2a1d12'; ctx.fillRect(Math.round(f.x) - 9, Math.round(f.y) - 17, 18, 3);
-    ctx.fillStyle = p.power > 0.85 ? '#ff7a2a' : '#ffe066';
-    ctx.fillRect(Math.round(f.x) - 8, Math.round(f.y) - 16, Math.round(16 * p.power), 1);
-    if (!valid) return;
+    // 힘 게이지: 약·중·강 세 칸 (칸마다 색이 진해진다). 손가락을 되돌리면 줄어든다
+    const gx = Math.round(f.x) - 8, gy = Math.round(f.y) - 16;
+    ctx.fillStyle = '#2a1d12'; ctx.fillRect(gx - 1, gy - 1, 18, 3);
+    ctx.fillStyle = p.power < 1 / 3 ? '#fee761' : p.power < 2 / 3 ? '#feae34' : '#f77622';
+    ctx.fillRect(gx, gy, Math.round(16 * p.power), 1);
+    ctx.fillStyle = '#2a1d12';
+    ctx.fillRect(gx + 5, gy - 2, 1, 2); ctx.fillRect(gx + 10, gy - 2, 1, 2);   // 눈금 (위로 1px 튀어나옴)
+    ctx.fillRect(gx + 5, gy, 1, 1); ctx.fillRect(gx + 10, gy, 1, 1);
 
     let x = f.x, y = f.y, vx = p.dx / p.len, vy = p.dy / p.len;
     const r = f.r;
@@ -1885,6 +1921,7 @@
       const list = [
         ...run.enemies.map(e => ({ y: e.y, draw: () => drawEnemy(e) })),
         { y: run.farmer.y, draw: () => drawFarmer(run.farmer) },
+        ...(run.buddy ? [{ y: run.buddy.y, draw: () => { G.Scene.drawAnimal(ctx, run.buddy); G.Scene.drawHearts(ctx, run.buddy.hearts); } }] : []),
         ...run.animals.map(a => ({ y: a.y, draw: () => drawAnimal(a) })),
       ];
       list.sort((a, b) => a.y - b.y).forEach(o => o.draw());
@@ -1916,7 +1953,7 @@
     ui.shot.classList.remove('bump', 'big');
     void ui.shot.offsetWidth;
     ui.shot.classList.add(big ? 'big' : 'bump');
-    if (big) { shake(1.5 + Math.min(n, 12) * 0.15); S.milestone(); }
+    if (big) { shake(1.5 + Math.min(n, 12) * 0.15); S.milestone(); buddyCheer(true); }
   }
 
   // 목표 진행: 글 대신 아이콘과 숫자. 전멸·두목 판은 적이 보이니 아무것도 안 띄운다.
@@ -2093,13 +2130,14 @@
     if (state !== 'play' || paused) return;   // 설정 창이 열려 있으면 창의 버튼으로만
     if (run.phase !== 'aim') return;
     const [x, y] = toLogical(e);
-    aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y };
+    aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y, maxLen: 0 };
     try { stage.setPointerCapture(e.pointerId); } catch (_) { /* 손가락이 이미 떨어진 경우 등 */ }
     e.preventDefault();
   });
   stage.addEventListener('pointermove', e => {
     if (!aim || e.pointerId !== aim.id) return;
     [aim.cx, aim.cy] = toLogical(e);
+    aim.maxLen = Math.max(aim.maxLen, Math.hypot(aim.sx - aim.cx, aim.sy - aim.cy));
   });
   stage.addEventListener('pointerup', e => { if (aim && e.pointerId === aim.id) releaseAim(); });
   stage.addEventListener('pointercancel', () => { aim = null; });
