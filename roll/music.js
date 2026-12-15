@@ -8,7 +8,7 @@
 // 곡은 통째로 디코드해서 AudioBufferSourceNode 로 끊김 없이 되풀이한다.
 // loopStart / loopEnd (초): 앞 전주·끝 여운을 빼고 그 구간만 되풀이. 비우면 파일 전체.
 // 곡 끝 마무리("딴 딴!")는 loopEnd 뒤라서 들리지 않는다. 파일은 loopEnd 앞 20ms 를 loopStart 앞과 겹쳐 구워 둬서 이음매에 '툭' 소리가 없다.
-// vol 은 곡마다 크기를 맞춘 값 (title·cave -14.5 LUFS, farm -16, boss -16.6)
+// vol 은 곡마다 크기를 맞춘 값 (title·cave -14.5 LUFS, farm -16, boss -16.6, myfarm -15.4)
 window.G = window.G || {};
 
 G.Music = (function () {
@@ -17,7 +17,7 @@ G.Music = (function () {
     farm:  { src: 'music/farm.mp3',  vol: 0.48, loopStart: 2.309206, loopEnd: 51.345193 },    // 1장 텃밭 판 — Hop Skip Harvest (117.5 BPM, 24마디)
     cave:  { src: 'music/cave.mp3',  vol: 0.4,  loopStart: 18.108798, loopEnd: 78.229909 },   // 2장 동굴 판 (없으면 farm) — Field Scramble (127.8 BPM, 32마디)
     boss:  { src: 'music/boss.mp3',  vol: 0.55, loopStart: 3.561202, loopEnd: 57.449093 },    // 두목이 나오면 (없으면 그 장 음악 그대로) — Goblin Chief Romp (142.5 BPM, 32마디)
-    myfarm: { src: 'music/myfarm.mp3', vol: 0.5 },   // 내 농장 (동물들이 있는 내 농장·꾸미기) — 아직 곡 없음, 없으면 메인 곡
+    myfarm: { src: 'music/myfarm.mp3', vol: 0.56, loopStart: 7.788299, loopEnd: 50.150998 },   // 내 농장 (동물들이 있는 꾸미기 화면) — Barnyard Home (90.7 BPM, 16마디)
   };
   const FALLBACK = { cave: 'farm', myfarm: 'title' };
   const KEEP = 'title';   // 늘 들고 있는 곡 (지도 ↔ 판 오갈 때 다시 디코드하지 않게)
