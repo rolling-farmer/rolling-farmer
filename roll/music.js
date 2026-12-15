@@ -53,16 +53,18 @@ G.Music = (function () {
     return [null, null];
   }
 
-  function start(name, buf) {
-    const t = TRACKS[name], now = ctx.currentTime;
+  // at: 시작할 시각 (ctx 시간, 없으면 지금). fadeIn: 커지는 데 걸리는 초
+  function start(name, buf, at, fadeIn) {
+    const t = TRACKS[name], now = Math.max(ctx.currentTime, at || 0), fi = fadeIn == null ? 0.8 : fadeIn;
     const s = ctx.createBufferSource(), g = ctx.createGain();
     s.buffer = buf;
     s.loop = true;
     if (t.loopEnd) { s.loopStart = t.loopStart || 0; s.loopEnd = t.loopEnd; }
+    g.gain.setValueAtTime(0, ctx.currentTime);
     g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(t.vol, now + 0.8);
+    g.gain.linearRampToValueAtTime(t.vol, now + Math.max(0.02, fi));
     s.connect(g); g.connect(out);
-    s.start();
+    s.start(now);
     cur = { name, s, g };
     // 쓰지 않는 곡은 내려놓는다 (긴 곡을 디코드하면 휴대폰 메모리를 꽤 먹는다)
     for (const k of Object.keys(bufs)) if (k !== name && k !== KEEP && k !== FALLBACK[want]) delete bufs[k];
@@ -76,22 +78,28 @@ G.Music = (function () {
     try { c.s.stop(now + sec + 0.05); } catch (_) { /* 이미 멈춤 */ }
   }
 
-  // 곡 바꾸기. 같은 곡이면 그대로 이어서. alt = 이 곡이 없을 때 틀 곡
-  function play(name, alt) {
+  // 곡 바꾸기. 같은 곡이면 그대로 이어서 (판을 넘길 때: 결과 창에서 작아졌던 소리가 다시 커지며 이어진다).
+  // alt = 이 곡이 없을 때 틀 곡. opt.delay = 다른 곡이면 지금 곡을 줄이고 그만큼 쉬었다가 시작 (지도 → 판).
+  // opt.fadeIn = 새 곡이 커지는 데 걸리는 초 (두목 곡은 짧게 확)
+  function play(name, alt, opt) {
+    opt = opt || {};
     want = name; wantAlt = alt || null;
     duck = 1;
     if (!ensure()) return;
     apply();
     const token = ++seq;
+    const at = opt.delay ? ctx.currentTime + opt.delay : 0;
+    if (opt.delay && cur && cur.name !== name) { fadeOut(cur, 0.5); cur = null; }
     pick(name, alt).then(([n, buf]) => {
       if (token !== seq) return;                 // 그 사이 다른 곡을 골랐다
       if (cur && cur.name === n) return;
       fadeOut(cur, 0.6);
       cur = null;
-      if (buf) start(n, buf);
+      if (buf) start(n, buf, at, opt.fadeIn);
     });
   }
-  function stop() { want = null; seq++; if (ctx) fadeOut(cur, 0.6); cur = null; }
+  // 곡을 멈춘다 (sec 초 동안 줄이며). 다음 play 까지 조용하다
+  function stop(sec) { want = null; seq++; if (ctx) fadeOut(cur, sec == null ? 0.6 : sec); cur = null; }
 
   function apply() { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08); }
   // 결과·설정 창에서 음악을 낮춘다 (0~1)

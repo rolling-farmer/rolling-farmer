@@ -2,6 +2,12 @@
 // 화면 전환(타이틀·스테이지 선택·출전 준비·결과)은 screens.js 가 맡는다.
 (function () {
   const C = G.CFG, A = G.Assets, DEFS = G.ENEMY_DEFS, S = G.Sound, SK = G.SKILLS;
+  // 효과음 크기 (dB, musa/audio.js 기본값에서 더함): 동물 울음(50ms 최대 세기 약 -23dB)만큼 들리게.
+  // 2026-12-15 잰 값 → 맞춘 값: 부딪힘 hit -37.7 → -23.5, 쿵 heavy -32 → -23, 호박 잃음 hurt -34 → -24,
+  // 팅 ting -38 → -26, 찌릿 zap -30 → -24, 휙 whiff -35 → -27, 통 jump -39 → -28, 코인·수확·알림 -40 안팎 → -28.
+  // 단추 톡 click -30, 두목 "두-둥" -18. 폭발 boom 은 이미 -19 라 그대로. 음악은 그대로 (판 곡 평소 세기 약 -25dB).
+  S.setLevels({ hit: 15, heavy: 9, hurt: 10, ting: 12, zap: 5.5, whiff: 8, jump: 11, coin: 15, harvest: 12,
+                fever: 11, milestone: 12, newEnemy: 12, wind: 14, gameover: 8, click: 10 });
 
   const params = new URLSearchParams(location.search);
   const DEBUG = params.has('debug');
@@ -259,7 +265,8 @@
     const pal = G.Save.farm().buddy;
     run.buddy = pal ? { type: pal, x: 50, y: 238, at: 0, hop: 0, wait: 1, facing: 1, hearts: [] } : null;
     fieldBg = buildField(seed, run.theme);
-    G.Music.play(run.theme);   // 장 음악 (두목이 나오면 boss)
+    // 장 음악: 지도에서 들어오면 메인 곡을 줄이고 잠깐 쉬었다가 시작한다. 다음 판·다시 하기로 같은 곡이면 그대로 이어서
+    G.Music.play(run.theme, null, { delay: 1.1 });
     state = 'play';
     paused = false;
     aim = null;
@@ -301,15 +308,11 @@
     if (run.stage) {
       const total = run.stage.waves.length;
       if (run.wave === 1) banner(stageLabel(), '#ffe066', run.stage.name);
-      else if (run.boss) banner('두목 등장!', '#ff7a5a', '');
-      else banner(`${run.wave}/${total}`, '#ffe066', '');
+      else if (!run.boss) banner(`${run.wave}/${total}`, '#ffe066', '');   // 두목 웨이브는 등장 연출이 알린다
     } else {
       banner(`웨이브 ${run.wave}`, '#ffe066', '');
     }
-    if (run.boss) {
-      ui.boss.querySelector('.nm').textContent = run.boss.def.name; ui.boss.classList.remove('hidden'); updateBossBar();
-      G.Music.play('boss', run.theme);
-    }
+    if (run.boss) startBossIntro();
 
     // 처음 보는 적: 설명 대신 머리 위에 "!" 가 잠깐 뜬다. 어떤 녀석인지는 맞아 보며 알게 된다.
     const fresh = [...new Set(run.enemies.map(e => e.type))].filter(t => !run.seen.has(t));
@@ -318,11 +321,46 @@
     if (show.length) {
       for (const e of run.enemies) if (show.includes(e.type)) e.alertT = 99;   // 첫 발을 쏠 때까지
       show.forEach(t => G.Save.setTut('seen.' + t));
-      S.newEnemy();
+      if (!run.boss) S.newEnemy();   // 두목 웨이브는 "두-둥" 이 대신한다
     }
+    if (run.boss) { run.phase = 'intro'; updateHud(true); return; }   // 등장 연출이 끝나면 aim
     run.phase = 'aim';
     onTurnStart();
     updateHud(true);
+  }
+
+  // 두목 등장 (약 2.3초, 그동안은 쏠 수 없다): 판 음악을 끊고 낮은 북 "두-둥" + 빨간 번쩍 → 화면이 어두워지고
+  // → 두목이 하늘에서 쿵 내려앉는다 (두더지 대장은 땅을 뚫고 솟는다) → 크게 흔들림·'두목 등장!'·체력 막대 → 두목 곡이 바로 확.
+  // 이전까지와 다른 판이라는 걸 소리·화면 둘 다로 느끼게.
+  const INTRO = { land: 1.05, music: 1.5, end: 2.3, drop: 160 };
+  function startBossIntro() {
+    const b = run.boss;
+    run.intro = { t: 0, dim: 0, landed: false, music: false, rise: !!b.def.burrow };
+    if (run.intro.rise) b.introHide = true; else b.introY = INTRO.drop;
+    ui.boss.classList.add('hidden');
+    G.Music.stop(0.35);
+    S.bossWarn();
+    ui.flash.classList.remove('go', 'warn');
+    void ui.flash.offsetWidth;
+    ui.flash.classList.add('warn');
+  }
+  function updateBossIntro(dt) {
+    const it = run.intro, b = run.boss;
+    it.t += dt;
+    if (!it.landed) {
+      it.dim = Math.min(0.5, it.t / 0.7 * 0.5);
+      if (!it.rise) { const u = Math.min(1, Math.max(0, (it.t - 0.7) / (INTRO.land - 0.7))); b.introY = INTRO.drop * (1 - u * u); }
+      if (it.t >= INTRO.land) {
+        it.landed = true; b.introY = 0; b.introHide = false;
+        shake(7); hitstop(0.12); S.heavy(); S.bossStab();
+        addVfx('Smoke and Dust/Landing Dust', b.x, b.y + 4, { alpha: 0.95 });
+        if (it.rise) for (const dx of [-9, 0, 9]) addVfx('Smoke and Dust/Dirt Kick', b.x + dx, b.y + 2, { alpha: 0.9 });
+        banner('두목 등장!', '#ff6a50', b.def.name, 'boss');
+        ui.boss.querySelector('.nm').textContent = b.def.name; ui.boss.classList.remove('hidden'); updateBossBar();
+      }
+    } else it.dim = Math.max(0, 0.5 - (it.t - INTRO.land) / 1.1 * 0.5);
+    if (!it.music && it.t >= INTRO.music) { it.music = true; G.Music.play('boss', run.theme, { fadeIn: 0.12 }); }
+    if (it.t >= INTRO.end) { run.intro = null; run.phase = 'aim'; onTurnStart(); updateHud(true); }
   }
 
   // ---------------------------------------------------------------- 차례
@@ -384,16 +422,17 @@
     ui.floaters.appendChild(el);
   }
 
-  function banner(text, color, small) {
+  function banner(text, color, small, cls) {
     ui.banner.innerHTML = text + (small ? `<span class="small">${small}</span>` : '');
     ui.banner.style.color = color || '#fff';
-    ui.banner.classList.remove('show');
+    ui.banner.classList.remove('show', 'boss');
+    if (cls) ui.banner.classList.add(cls);
     void ui.banner.offsetWidth;
     ui.banner.classList.add('show');
   }
 
   function flashRed() {
-    ui.flash.classList.remove('go');
+    ui.flash.classList.remove('go', 'warn');
     void ui.flash.offsetWidth;
     ui.flash.classList.add('go');
   }
@@ -1708,6 +1747,7 @@
     for (const l of run.lives) { l.t += dt; if (l.stolenT != null) l.stolenT += dt; }
 
     switch (run.phase) {
+      case 'intro': updateBossIntro(dt); break;
       case 'roll': {
         dt *= pace;   // 구르는 동안의 시간은 모두 늦춘 시간
         run.rollT += dt;
@@ -2014,7 +2054,19 @@
     }
   }
 
+  // 두목 등장 중: 숨김(땅속) 또는 하늘에서 떨어지는 중 (그림자가 땅에서 점점 커진다)
   function drawEnemy(e) {
+    if (e.introHide) return;
+    if (e.introY > 0) {
+      const sc = e.def.scale || 1, k = Math.max(0.15, 1 - e.introY / INTRO.drop);
+      ctx.fillStyle = `rgba(40,25,10,${(0.4 * k).toFixed(2)})`;
+      ctx.fillRect(Math.round(e.x - 7 * sc * k), Math.round(e.y + 5 * sc), Math.max(2, Math.round(14 * sc * k)), 2);
+      ctx.save(); ctx.translate(0, -Math.round(e.introY)); drawEnemyBody(e); ctx.restore();
+      return;
+    }
+    drawEnemyBody(e);
+  }
+  function drawEnemyBody(e) {
     if (e.drowned || e.stolen || e.fled) return;
     if (e.def.art) {
       const headY = e.def.art === 'mole' ? drawMole(e) : drawSlime(e);
@@ -2587,6 +2639,12 @@
       drawCoins();
       drawCropFx();
       drawStars();
+      // 두목 등장: 화면을 검붉게 덮고 두목만 다시 그려 도드라지게
+      if (run.intro && run.intro.dim > 0) {
+        ctx.fillStyle = `rgba(22,6,12,${run.intro.dim.toFixed(3)})`;
+        ctx.fillRect(-12, -12, C.W + 24, C.H + 24);
+        if (run.boss) drawEnemy(run.boss);
+      }
       if (DEBUG) {
         ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, C.PANEL_Y - 9, C.W, 9);
         ctx.fillStyle = '#fff'; ctx.font = '7px monospace';
@@ -2875,6 +2933,17 @@
   $('btnRetry').addEventListener('click', retryEndless);
   $('btnTitle').addEventListener('click', () => G.Screens.title());
   ui.mute.addEventListener('click', () => { S.init(); S.setMuted(!S.isMuted()); refreshMute(); });
+  // 단추 소리: 누른 단추가 따로 소리를 내지 않았으면 나무 단추 '톡'. 누르는 순간·누른 뒤 이미 다른 효과음이 났으면 겹치지 않게 건너뛴다
+  let fxMark = -1;
+  const markFx = e => { if (fxMark < 0 && e.target.closest && e.target.closest('button')) fxMark = S.fxCount(); };
+  addEventListener('pointerdown', markFx, true);
+  addEventListener('click', markFx, true);
+  addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button'), mark = fxMark;
+    fxMark = -1;
+    if (!b || b.disabled || mark < 0 || S.fxCount() > mark) return;
+    S.init(); S.click();
+  });
 
   // ---------------------------------------------------------------- 메인 루프
   let last = performance.now();

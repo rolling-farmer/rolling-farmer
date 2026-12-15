@@ -137,6 +137,7 @@ export function firstShot(i, dx = 0, dy = -1, power = 1, jump = true) {
   G.game.startStage(i);
   G.game.step(1 / 60, 60);
   const r = G.game.run;
+  for (let k = 0; k < 300 && r.phase !== 'aim'; k++) G.game.step(1 / 60, 1);   // 두목 등장 연출(phase 'intro')이 끝날 때까지
   G.game.shoot(dx, dy, power);
   for (let k = 0; k < 400 && r.phase !== 'aim' && G.game.state === 'play'; k++) G.game.step(1 / 60, 2);
   return r;

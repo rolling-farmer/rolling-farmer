@@ -117,6 +117,23 @@
 
 #banner { top: 38%; font-size: max(15px, calc(var(--u) * 9)); text-align: center; white-space: normal; width: 92%; }
 #banner .small { display: block; font-size: 0.6em; margin-top: 0.3em; line-height: 1.35; }
+/* 두목 등장: 크게 쾅 내려찍히고 부르르 떨다가 사라진다 (보통 배너보다 오래) */
+#banner.boss { font-size: max(22px, calc(var(--u) * 14)); letter-spacing: 0.04em; }
+#banner.boss .small { font-size: 0.45em; color: #ffd2c4; }
+#banner.boss.show { animation: bannerBoss 2.2s ease-out forwards; }
+@keyframes bannerBoss {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
+  10%  { opacity: 1; transform: translate(-50%, -50%) scale(0.92); }
+  14%  { transform: translate(-53%, -50%) scale(1.04); }
+  18%  { transform: translate(-47%, -50%) scale(1); }
+  22%  { transform: translate(-51.5%, -50%); }
+  26%  { transform: translate(-50%, -50%); }
+  82%  { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -62%); }
+}
+/* 두목 등장 경고: 빨간 번쩍 두 번 (북 "두-둥" 에 맞춰) */
+#flash.warn { animation: flashWarn 0.9s ease-out; }
+@keyframes flashWarn { 0% { opacity: 0.32; } 22% { opacity: 0; } 33% { opacity: 0.32; } 60%, 100% { opacity: 0; } }
 #tutHand {
   position: absolute; width: calc(var(--u) * 11); z-index: 6; pointer-events: none;
   image-rendering: pixelated; transform: translate(-25%, -10%);

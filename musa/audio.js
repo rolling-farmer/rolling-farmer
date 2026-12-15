@@ -5,6 +5,10 @@ G.Sound = (function () {
   let ctx = null, master = null, noiseBuf = null;
   let muted = localStorage.getItem('fm.muted') === '1';
   const muteListeners = [];   // 배경 음악 등이 소리 켬/끔을 따라가게
+  // 게임마다 효과음 크기를 따로 맞출 수 있다: setLevels({ hit: 13.5, ... }) — 이름별 dB (없으면 0).
+  // 효과음 함수가 불리는 동안 boost 를 그 배율로 두고, tone·noise 가 세기에 곱한다.
+  let boost = 1, fxCount = 0;
+  const levels = {};
 
   function init() {
     if (!ctx) {
@@ -41,7 +45,7 @@ G.Sound = (function () {
     o.type = type || 'square';
     o.frequency.setValueAtTime(freq, t);
     if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
-    env(g, t, 0.005, dur, vol || 0.1);
+    env(g, t, 0.005, dur, (vol || 0.1) * boost);
     o.connect(g); g.connect(master);
     o.start(t); o.stop(t + dur + 0.05);
   }
@@ -53,15 +57,12 @@ G.Sound = (function () {
     s.buffer = noiseBuf;
     f.type = filterType || 'bandpass';
     f.frequency.value = freq || 1500;
-    env(g, t, 0.003, dur, vol || 0.2);
+    env(g, t, 0.003, dur, (vol || 0.2) * boost);
     s.connect(f); f.connect(g); g.connect(master);
     s.start(t); s.stop(t + dur + 0.05);
   }
 
-  return {
-    init, setMuted, isMuted: () => muted,
-    context: () => ctx,                       // 같은 AudioContext 로 배경 음악을 튼다 (init 뒤)
-    onMute: f => muteListeners.push(f),
+  const fx = {
     hit(combo) {
       const f = 260 * Math.pow(2, Math.min(combo, 36) / 24);
       noise(0.06, 0.28, 'bandpass', 2200);
@@ -84,5 +85,32 @@ G.Sound = (function () {
     milestone() { [659, 784, 988].forEach((f, i) => tone(f, 0.09, 'square', 0.06, null, i * 0.05)); },
     newEnemy() { tone(440, 0.08, 'square', 0.05, null, 0); tone(660, 0.1, 'square', 0.05, null, 0.08); },
     gameover() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.22, 'triangle', 0.12, null, i * 0.16)); },
+    // 단추를 눌렀을 때: 나무 단추를 톡
+    click() { tone(880, 0.045, 'triangle', 0.1, 620); noise(0.025, 0.09, 'highpass', 2600); },
+    // 두목 등장: 낮은 북 두 번 "두-둥"
+    bossWarn() {
+      [0, 0.3].forEach(d => { tone(68, 0.42, 'sine', 0.55, 40, d); noise(0.22, 0.45, 'lowpass', 240, d); tone(136, 0.18, 'triangle', 0.12, 70, d); });
+    },
+    // 두목이 쿵 내려앉을 때: 단조 금관 같은 찌르기 + 쨍
+    bossStab() {
+      [196, 233, 294].forEach(f => { tone(f, 0.55, 'sawtooth', 0.06, f * 0.97); tone(f * 2, 0.35, 'square', 0.025); });
+      noise(0.6, 0.3, 'highpass', 4200);
+    },
   };
+
+  const api = {
+    init, setMuted, isMuted: () => muted,
+    context: () => ctx,                       // 같은 AudioContext 로 배경 음악을 튼다 (init 뒤)
+    onMute: f => muteListeners.push(f),
+    setLevels(o) { Object.assign(levels, o); },
+    fxCount: () => fxCount,                   // 효과음을 낸 횟수 (단추 소리가 겹치지 않게 보는 데 쓴다)
+  };
+  for (const [k, f] of Object.entries(fx)) {
+    api[k] = function (...a) {
+      fxCount++;
+      boost = Math.pow(10, (levels[k] || 0) / 20);
+      try { return f.apply(this, a); } finally { boost = 1; }
+    };
+  }
+  return api;
 })();
