@@ -4,6 +4,16 @@
    보통 굵기 = Galmuri11, 굵게(600~900) = Galmuri11-Bold. 갈무리에 없는 글자는 시스템 글꼴로. */
 @font-face { font-family: 'Galmuri'; src: url('../assets/fonts/galmuri/Galmuri11.woff2') format('woff2'); font-weight: 100 599; font-display: swap; }
 @font-face { font-family: 'Galmuri'; src: url('../assets/fonts/galmuri/Galmuri11-Bold.woff2') format('woff2'); font-weight: 600 1000; font-display: swap; }
+/* 화면 크기: 144×296 을 화면에 꽉 맞게. 브라우저가 CSS 로 알아서 다시 잰다.
+   (예전엔 JS 가 처음 한 번 innerWidth 를 쟀는데, 아이폰 새 탭에서는 그 순간 980px 로 나와 화면이 크게 확대된 채 남았다) */
+#stage {
+  --u: min(calc(100vw / 144), calc(100vh / 296));
+  width: calc(var(--u) * 144); height: calc(var(--u) * 296);
+  inset: 0; margin: auto; transform: none;
+}
+@supports (height: 100dvh) {
+  #stage { --u: min(calc(100vw / 144), calc(100dvh / 296)); }
+}
 #stage {
   font-family: 'Galmuri', system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-synthesis: none; -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset;
