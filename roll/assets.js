@@ -120,9 +120,10 @@ window.G = window.G || {};
   function load(onProgress) {
     const keys = Object.keys(manifest);
     let done = 0;
-    // 모바일 망·터널에서는 한꺼번에 받다가 몇 장이 끊기기도 해서, 실패한 그림은 조금 쉬었다 세 번까지 다시 받는다
-    const TRIES = 4;
-    return Promise.all(keys.map(k => new Promise((resolve, reject) => {
+    // 모바일 망·터널에서는 그림 200장을 한꺼번에 받다가 몇 장씩 끊겨서: 한 번에 8장씩만 받고,
+    // 실패한 그림은 조금 쉬었다 세 번까지 다시 받는다
+    const TRIES = 4, AT_ONCE = 8;
+    const loadOne = k => new Promise((resolve, reject) => {
       const src = encodeURI(manifest[k]);
       const attempt = n => {
         const im = new Image();
@@ -133,7 +134,10 @@ window.G = window.G || {};
         im.src = n ? `${src}?retry=${n}` : src;
       };
       attempt(0);
-    }))).then(() => { buildDerived(); buildMonsters(); });
+    });
+    let next = 0;
+    const worker = () => next < keys.length ? loadOne(keys[next++]).then(worker) : Promise.resolve();
+    return Promise.all(Array.from({ length: AT_ONCE }, worker)).then(() => { buildDerived(); buildMonsters(); });
   }
 
   const humanFrames = anim => Math.round(img[`human.base.${anim}`].width / CHAR_FW);
