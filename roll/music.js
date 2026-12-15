@@ -7,14 +7,16 @@
 //
 // 곡은 통째로 디코드해서 AudioBufferSourceNode 로 끊김 없이 되풀이한다.
 // loopStart / loopEnd (초): 앞 전주·끝 여운을 빼고 그 구간만 되풀이. 비우면 파일 전체.
+// 곡 끝 마무리("딴 딴!")는 loopEnd 뒤라서 들리지 않는다. 파일은 loopEnd 앞 20ms 를 loopStart 앞과 겹쳐 구워 둬서 이음매에 '툭' 소리가 없다.
+// vol 은 곡마다 크기를 맞춘 값 (title·cave -14.5 LUFS, farm -16, boss -16.6)
 window.G = window.G || {};
 
 G.Music = (function () {
   const TRACKS = {
-    title: { src: 'music/title.mp3', vol: 0.5, loopStart: 10.3774, loopEnd: 100.1024 },   // 타이틀(로비)·지도·캐릭터·상점 — Hop Hop Field (107 BPM, 4~44마디)
-    farm:  { src: 'music/farm.mp3',  vol: 0.4 },   // 1장 텃밭 판
-    cave:  { src: 'music/cave.mp3',  vol: 0.4, loopStart: 6.7827, loopEnd: 112.1979 },   // 2장 동굴 판 (없으면 farm) — Field Scramble (127.6 BPM, 3~59마디)
-    boss:  { src: 'music/boss.mp3',  vol: 0.45 },  // 두목이 나오면 (없으면 그 장 음악 그대로)
+    title: { src: 'music/title.mp3', vol: 0.5,  loopStart: 13.178390, loopEnd: 93.948594 },   // 타이틀(로비)·지도·캐릭터·상점 — Hop Hop Field (107 BPM, 36마디)
+    farm:  { src: 'music/farm.mp3',  vol: 0.48, loopStart: 2.309206, loopEnd: 51.345193 },    // 1장 텃밭 판 — Hop Skip Harvest (117.5 BPM, 24마디)
+    cave:  { src: 'music/cave.mp3',  vol: 0.4,  loopStart: 18.108798, loopEnd: 78.229909 },   // 2장 동굴 판 (없으면 farm) — Field Scramble (127.8 BPM, 32마디)
+    boss:  { src: 'music/boss.mp3',  vol: 0.55, loopStart: 3.561202, loopEnd: 57.449093 },    // 두목이 나오면 (없으면 그 장 음악 그대로) — Goblin Chief Romp (142.5 BPM, 32마디)
   };
   const FALLBACK = { cave: 'farm' };
   const KEEP = 'title';   // 늘 들고 있는 곡 (지도 ↔ 판 오갈 때 다시 디코드하지 않게)

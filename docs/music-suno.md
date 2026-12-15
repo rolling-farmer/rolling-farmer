@@ -131,17 +131,25 @@ boss — 두목 `Rolling Farmer - Goblin Chief Romp (Loop)` (단조로 급하지
 16-bit SNES-era retro boss battle music for a cute farm pinball action game, instrumental, 140 BPM, minor key, cartoon tension that stays playful and bouncy, galloping slap bass ostinato bouncing between root and octave, punchy kick and snare with tom fills every 4 bars, swung 16th shaker, fast marimba and xylophone runs, pizzicato string stabs on the offbeats, cheeky brass stabs, square-lead hook, mischievous goblin chief chase, short catchy 4-bar motif, mid-range melody that leaves space for sound effects, loop-based arrangement: one 8-bar groove repeating with small variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
 ```
 
-**넣은 곡 (2026-12-15):**
+**넣은 곡 (2026-12-15, 네 곡 다):**
 
-| 파일 | 곡 (SUNO) | 빠르기 | 되풀이 구간 |
-|---|---|---|---|
-| `title.mp3` | [Hop Hop Field (Loop)](https://suno.com/song/6ac89609-591c-4824-af40-06a32cd9f271) (V6) | 107.0 BPM | 10.3774 ~ 100.1024초 (4~44마디, 40마디 89.7초) |
-| `cave.mp3` | [Field Scramble](https://suno.com/song/0427ce9c-0fff-4fed-b793-59a2d4fe4a8a) (V6) | 127.6 BPM | 6.7827 ~ 112.1979초 (3~59마디, 56마디 105.4초) |
+| 파일 | 곡 (SUNO) | 빠르기 | 되풀이 구간 (초) | vol |
+|---|---|---|---|---|
+| `title.mp3` | [Hop Hop Field (Loop)](https://suno.com/song/6ac89609-591c-4824-af40-06a32cd9f271) (V6, 1:59) | 107.0 BPM | 13.178390 ~ 93.948594 (36마디, 80.8초) | 0.5 |
+| `farm.mp3` | [Hop Skip Harvest (Loop)](https://suno.com/song/64ae7d4e-5b9d-4692-9c20-aa1a8fb6bf5c) (v6.1, 0:58) | 117.5 BPM | 2.309206 ~ 51.345193 (24마디, 49.0초) | 0.48 |
+| `cave.mp3` | [Field Scramble](https://suno.com/song/0427ce9c-0fff-4fed-b793-59a2d4fe4a8a) (V6, 2:00) | 127.8 BPM | 18.108798 ~ 78.229909 (32마디, 60.1초) | 0.4 |
+| `boss.mp3` | [Goblin Chief Romp (Loop)](https://suno.com/song/5caea3bb-3321-4555-8305-b2f8f314e241) (v6.1, 1:04) | 142.5 BPM | 3.561202 ~ 57.449093 (32마디, 53.9초) | 0.55 |
 
-- 박자를 재서(낮은 소리 세기의 자기상관) 마디 경계를 찾고, 되풀이 끝 자리를 앞 자리와 소리 모양이 가장 닮은 곳으로 1ms 단위까지 맞췄다. 짧게 돌리면 금방 질려서 곡 거의 전체를 돈다(앞 전주는 처음 한 번만).
-- 끝 자리 뒤 1초만 남기고 잘라 128kbps 스테레오 mp3로(1.6MB, 1.8MB). 두 곡 다 -14 LUFS 로 크기가 같다.
-- SUNO 가 받은 스타일 문장은 위 지시문을 V6 가 조금 다시 쓴 것이다(곡 페이지 Styles).
-- **곡 끝 마무리("딴 딴!")는 게임에서 들리지 않는다.** 되풀이 끝 자리가 마무리보다 앞 마디라서, 마무리 전에 되풀이 시작으로 돌아간다. 메인은 마무리가 115.5초부터인데 100.1초에서 돌아가고, 동굴은 113초부터인데 112.2초에서 돌아간다. 그래서 SUNO 에서 마무리 없는 곡을 뽑을 필요가 없다(스타일에 "no ending"을 써도 자주 무시된다).
+어떻게 맞췄나 (다음 곡을 바꿀 때 그대로 따라 하면 된다):
+스크립트: `tools/music-loop/` (파이썬만, numpy 없이). 곡을 `ffmpeg -i 곡 -ac 1 -ar 8000 -f s16le full.raw`(낮은 소리는 `-af lowpass=150` 을 더해 low.raw)로 풀어서 `tempo.py` → `loop.py` → `finelag.py` → `bake.py`(44.1kHz 스테레오 s16le 를 받는다) 순서로 쓴다.
+1. **빠르기는 0.01 BPM 까지.** 소리가 커지는 순간(온셋)들을 박 길이로 접어 겹쳤을 때 가장 뾰족해지는 값을 찾는다. 10ms 칸 자기상관으로 재면 BPM 이 1~2 씩 어긋나는데(동굴 127.6 → 실제 127.84), 50마디쯤 돌면 반 박이 밀린다. 처음 넣은 동굴 구간(224.6박)이 그래서 박자가 어긋나 있었고 다시 잡았다.
+2. **되풀이 길이는 4마디의 배수**, 시작과 끝은 박 위. 시작 앞뒤 4박과 끝 앞뒤 4박의 소리 세기 모양(낮은 소리·전체 소리)이 가장 닮은 쌍을 고르되, 끝 뒤 4박이 곡 마무리에 닿지 않게 한다.
+3. **이음매는 1ms 단위로.** SUNO 곡은 박자가 조금씩 흔들려서(동굴은 128박에 +46ms) 박 격자 끝에서 ±60ms 를 훑어 온셋이 가장 잘 겹치는 곳을 끝으로 삼는다.
+4. **파일을 굽는다.** 끝 앞 20ms 를 시작 앞 20ms 로 서서히 바꾸고, 끝 뒤에는 시작부터의 소리를 0.4초 붙인 뒤 128kbps mp3 로. 끝 뒤를 원래 곡으로 두면 mp3 가 그 자리의 끊김을 앞으로 번지게 해서 '틱' 소리가 났다. 구운 뒤 이음매의 고음 에너지가 곡 안 보통 자리와 같다(0.9~1.1배).
+5. Chromium 은 이 mp3 를 ffmpeg 와 같은 샘플 수·같은 자리로 푼다(확인함). loopStart/loopEnd 는 44.1kHz 샘플 자리 ÷ 44100 이다.
+- 곡 크기: title·cave 약 -14.5 LUFS, farm -16.1, boss -16.6 → vol 로 맞췄다(두목은 판 음악보다 조금 크게).
+- 곡마다 끝 10초 → 시작 10초를 이어 붙인 미리듣기로 귀 확인을 한다(만드는 법은 위 4번 구간 그대로 atrim + concat).
+- **곡 끝 마무리("딴 딴!")는 게임에서 들리지 않는다.** 되풀이 끝 자리가 마무리보다 앞 마디라서 마무리 전에 되풀이 시작으로 돌아간다. 그래서 SUNO 에서 마무리 없는 곡을 뽑을 필요가 없다(스타일에 "no ending"을 써도 자주 무시된다).
 - SUNO 에서 곡을 손볼 때 쓸 수 있는 것(곡 ⋯ → Edit): **Extend**(정한 시점부터 이어 만들기 — 마무리 전 시점에서 이으면 곡이 길어진다), **Replace section**(한 구간만 다시 만들기, Pro), Crop·Fade out. 짧은 곡(1분 남짓)은 Extend 로 2분 가까이 늘리면 되풀이가 덜 질린다.
 
 **새로 뽑은 곡 (2026-12-15, v6.1, 길이 Auto):** 텃밭 판 `Hop Skip Harvest (Loop)` [1:02](https://suno.com/song/9b066dac-2359-4e79-b862-8dad753bc30d) · [0:58](https://suno.com/song/64ae7d4e-5b9d-4692-9c20-aa1a8fb6bf5c), 두목 `Goblin Chief Romp (Loop)` [1:10](https://suno.com/song/485104bb-f213-4a90-89b0-e536728785a3) · [1:04](https://suno.com/song/5caea3bb-3321-4555-8305-b2f8f314e241). v6.1 은 길이 Auto 로 1분 남짓이 나온다 — 더 길게 돌리고 싶으면 More Options → Duration → Custom 2:00.
