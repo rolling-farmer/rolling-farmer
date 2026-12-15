@@ -17,8 +17,9 @@ G.Music = (function () {
     farm:  { src: 'music/farm.mp3',  vol: 0.48, loopStart: 2.309206, loopEnd: 51.345193 },    // 1장 텃밭 판 — Hop Skip Harvest (117.5 BPM, 24마디)
     cave:  { src: 'music/cave.mp3',  vol: 0.4,  loopStart: 18.108798, loopEnd: 78.229909 },   // 2장 동굴 판 (없으면 farm) — Field Scramble (127.8 BPM, 32마디)
     boss:  { src: 'music/boss.mp3',  vol: 0.55, loopStart: 3.561202, loopEnd: 57.449093 },    // 두목이 나오면 (없으면 그 장 음악 그대로) — Goblin Chief Romp (142.5 BPM, 32마디)
+    myfarm: { src: 'music/myfarm.mp3', vol: 0.5 },   // 내 농장 (동물들이 있는 내 농장·꾸미기) — 아직 곡 없음, 없으면 메인 곡
   };
-  const FALLBACK = { cave: 'farm' };
+  const FALLBACK = { cave: 'farm', myfarm: 'title' };
   const KEEP = 'title';   // 늘 들고 있는 곡 (지도 ↔ 판 오갈 때 다시 디코드하지 않게)
 
   let ctx = null, out = null, cur = null, want = null, wantAlt = null, seq = 0, duck = 1;

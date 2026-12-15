@@ -144,7 +144,7 @@ G.WaveGen = function (seed) {
     return {
       types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
       ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
-      sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: 0,
+      sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: w.hpUp || 0,   // hpUp: 두목 말고 모두 +N
       place: w.place || null,
     };
   }
@@ -156,10 +156,10 @@ G.WaveGen = function (seed) {
 
     const pl = sp.place || {};
     const enemies = pl.e
-      ? pl.e.map(([type, x, y]) => ({ type, x, y, hpBonus: 0, hp: sp.hp ? sp.hp[type] : undefined }))
+      ? pl.e.map(([type, x, y]) => ({ type, x, y, hpBonus: G.ENEMY_DEFS[type].boss ? 0 : sp.hpBonus, hp: sp.hp ? sp.hp[type] : undefined }))
       : formationPoints(sp.form, sp.types.length, rng).map(([x, y], i) => {
         const type = sp.types[i];
-        return { type, x, y, hpBonus: sp.hpBonus, hp: sp.hp ? sp.hp[type] : undefined };
+        return { type, x, y, hpBonus: G.ENEMY_DEFS[type].boss ? 0 : sp.hpBonus, hp: sp.hp ? sp.hp[type] : undefined };
       });
 
     // 지형 (농부 자리와 적 자리는 피한다)

@@ -16,6 +16,7 @@
 //   ponds, rocks, crystals, crops, sheep, cows, cages  지형·동물 개수 (crops 생략 시 3~5개)
 //          crystals = 수정 범퍼 (부딪힌 농부가 '팅!' 하고 다시 빨라진다, 2장)
 //   hp     종류별 체력 덮어쓰기 { chief: 18 }
+//   hpUp   두목 말고 이 웨이브 적 모두 체력 +N (장 뒤쪽 판을 단단하게)
 //   place  손으로 놓기 (있는 항목만 그대로, 없는 항목은 위 개수대로 자동)
 //          e: [[종류, x, y]], ponds: [[x, y, r]], rocks: [[x, y]], crystals: [[x, y]], cage/sheep/cow: [[x, y, hp?]],
 //          crops: [[종류, x, y, 단계 0~5]]   ※ 농부는 (72, 225)에서 출발, 곧게 위로 쏘면 x=72 줄을 지난다
@@ -48,49 +49,49 @@ const CH1 = [
       crops: [['carrot', 72, 182, 5], ['sunflower', 32, 160, 3], ['cabbage', 112, 150, 2]],
     } }] },
 
-  { name: '옹기종기', goal: 'clear', par: 3, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 3 }],
-    waves: [{ e: { goblin: 5 }, form: 'cluster', crops: 3 }] },
+  { name: '옹기종기', goal: 'clear', par: 7, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 7 }],
+    waves: [{ e: { goblin: 7 }, form: 'cluster', crops: 3 }] },
 
-  { name: '연못가', goal: 'clear', par: 6, stars: [{ t: 'drown', n: 1 }, { t: 'shots', n: 6 }],
+  { name: '연못가', goal: 'clear', par: 8, stars: [{ t: 'drown', n: 1 }, { t: 'shots', n: 8 }],
     waves: [{ place: {
       e: [['goblin', 72, 172], ['goblin', 72, 92], ['goblin', 50, 70], ['goblin', 98, 72], ['goblin', 34, 110], ['goblin', 110, 112]],
       ponds: [[72, 146, 13], [72, 50, 12]],
       crops: [['radish', 72, 200, 5], ['cabbage', 114, 176, 2], ['pumpkin', 30, 176, 1]],
     } }] },
 
-  { name: '닭장 털이', goal: 'rescue', par: 5, spawn: { goblin: 3 },
+  { name: '닭장 털이', goal: 'rescue', par: 5, spawn: { goblin: 4 },
     waves: [{ place: {
       e: [['goblin', 32, 96], ['goblin', 56, 100], ['goblin', 88, 100], ['goblin', 112, 96]],
       cage: [[72, 150, 1], [110, 62]],
       crops: [['sunflower', 100, 182, 5], ['pumpkin', 30, 150, 2], ['carrot', 44, 196, 3]],
     } }] },
 
-  { name: '날쌘 녀석들', goal: 'clear', par: 7, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 7 }],
+  { name: '날쌘 녀석들', goal: 'clear', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }],
     waves: [
-      { e: { goblin: 3, runner: 2 }, form: 'vee', sheep: 1 },
-      { e: { goblin: 3, runner: 2 }, form: 'row', sheep: 1, rocks: 1 },
+      { e: { goblin: 4, runner: 2 }, form: 'vee', sheep: 1 },
+      { e: { goblin: 4, runner: 2 }, form: 'row', sheep: 1, rocks: 1 },
     ] },
 
-  { name: '두목 등장', goal: 'boss', par: 8,
-    waves: [{ e: { chief: 1, goblin: 2 }, form: 'boss', rocks: 2, crops: 4 }] },
+  { name: '두목 등장', goal: 'boss', par: 14,
+    waves: [{ e: { chief: 1, goblin: 3 }, form: 'boss', rocks: 2, crops: 4 }] },
 
-  { name: '말랑말랑', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
+  { name: '말랑말랑', goal: 'clear', par: 11, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 11 }],
     waves: [
       { place: {
         e: [['slime', 72, 136], ['goblin', 46, 128], ['goblin', 98, 128], ['slime', 36, 82], ['goblin', 96, 78]],
         cow: [[34, 152]],
         crops: [['carrot', 22, 186, 5], ['pumpkin', 112, 170, 2], ['sunflower', 118, 120, 1]],
       }, hp: { goblin: 1 } },
-      { e: { slime: 2, goblin: 3, runner: 1 }, form: 'column', cows: 1, rocks: 1 },
+      { e: { slime: 2, goblin: 4, runner: 2 }, form: 'column', cows: 1, rocks: 1, hpUp: 1 },
     ] },
 
-  { name: '비 오는 날', goal: 'survive', turns: 8, kills: 10, spawnEvery: 2, spawn: { goblin: 2, runner: 1 },
+  { name: '비 오는 날', goal: 'survive', turns: 10, kills: 11, spawnEvery: 2, spawn: { goblin: 2, runner: 2 },
     waves: [{ e: { goblin: 4 }, form: 'row', ground: 'slick', sheep: 1 }] },
 
-  { name: '진흙탕 구출', goal: 'rescue', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }], spawn: { goblin: 2, runner: 1 },
-    waves: [{ e: { goblin: 4, runner: 1 }, form: 'scatter', ground: 'mud', cages: 3, sheep: 1 }] },
+  { name: '진흙탕 구출', goal: 'rescue', par: 10, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 10 }], spawn: { goblin: 3, runner: 1 },
+    waves: [{ e: { goblin: 5, runner: 1 }, form: 'scatter', ground: 'mud', cages: 3, sheep: 1 }] },
 
-  { name: '펑!', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 9 }],
+  { name: '펑!', goal: 'clear', par: 10, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 10 }],
     waves: [
       { place: {
         e: [['gbomber', 72, 104], ['goblin', 57, 95], ['goblin', 87, 95], ['goblin', 58, 120], ['goblin', 86, 120],
@@ -98,16 +99,16 @@ const CH1 = [
         ponds: [[28, 96, 12]],
         crops: [['cabbage', 110, 176, 5], ['pumpkin', 34, 160, 3], ['radish', 72, 196, 5]],
       }, hp: { gbomber: 1 } },
-      { e: { slime: 2, gbomber: 2, goblin: 2 }, form: 'ring', rocks: 1 },
+      { e: { slime: 2, gbomber: 2, goblin: 3 }, form: 'ring', rocks: 1, hpUp: 1 },
     ] },
 
-  { name: '버텨라', goal: 'survive', turns: 10, kills: 9, spawnEvery: 2, spawn: { goblin: 2, slime: 1 },
-    waves: [{ e: { goblin: 3, slime: 2 }, form: 'row', cows: 1, rocks: 1 }] },
+  { name: '버텨라', goal: 'survive', turns: 12, kills: 12, spawnEvery: 2, spawn: { goblin: 2, slime: 1, runner: 1 },
+    waves: [{ e: { goblin: 4, slime: 2 }, form: 'row', cows: 1, rocks: 1, hpUp: 1 }] },
 
-  { name: '두목의 복수', goal: 'boss', par: 15,
+  { name: '두목의 복수', goal: 'boss', par: 17,
     waves: [
-      { e: { goblin: 4, slime: 2 }, form: 'row', sheep: 1 },
-      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 14 } },
+      { e: { goblin: 5, slime: 2 }, form: 'row', sheep: 1 },
+      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 17 } },
     ] },
 ];
 
@@ -120,14 +121,14 @@ const CH2 = [
       crops: [['carrot', 102, 180, 3], ['sunflower', 30, 150, 5], ['cabbage', 112, 70, 1]],
     }, hp: { skeleton: 3 } }] },
 
-  { name: '뼈다귀 갱도', goal: 'clear', par: 11,
+  { name: '뼈다귀 갱도', goal: 'clear', par: 14,
     waves: [
-      { e: { mole: 2, skeleton: 2 }, form: 'row', crops: 5, rocks: 1, hp: { skeleton: 3 } },
-      { e: { mole: 2, skeleton: 1, bomber: 2 }, form: 'scatter', crops: 5, ponds: 1, hp: { skeleton: 3 } },
+      { e: { mole: 2, skeleton: 3 }, form: 'row', crops: 5, rocks: 1, hp: { skeleton: 3 } },
+      { e: { mole: 2, skeleton: 2, bomber: 2 }, form: 'scatter', crops: 5, ponds: 1 },
     ] },
 
-  { name: '갱도 구출', goal: 'rescue', par: 7, spawn: { mole: 1, skeleton: 1 },
-    waves: [{ e: { mole: 2, skeleton: 2 }, form: 'scatter', cages: 2, crops: 5 }] },
+  { name: '갱도 구출', goal: 'rescue', par: 7, spawn: { mole: 1, skeleton: 2 },
+    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', cages: 2, crops: 5 }] },
 
   { name: '수정 동굴', goal: 'clear', par: 6,
     waves: [{ place: {
@@ -136,38 +137,38 @@ const CH2 = [
       crops: [['carrot', 112, 176, 1], ['sunflower', 106, 130, 3], ['pumpkin', 30, 160, 5]],
     }, hp: { skeleton: 3 } }] },
 
-  { name: '펑펑 갱도', goal: 'clear', par: 9,
+  { name: '펑펑 갱도', goal: 'clear', par: 10,
     waves: [
-      { e: { bomber: 1, skeleton: 4 }, form: 'cluster', crystals: 2, crops: 4, hp: { skeleton: 3 } },
-      { e: { bomber: 2, mole: 1, skeleton: 1 }, form: 'scatter', crystals: 1, ponds: 1, crops: 5, hp: { skeleton: 3 } },
+      { e: { bomber: 1, skeleton: 5 }, form: 'cluster', crystals: 2, crops: 4, hp: { skeleton: 3 } },
+      { e: { bomber: 2, mole: 1, skeleton: 2 }, form: 'scatter', crystals: 1, ponds: 1, crops: 5 },
     ] },
 
-  { name: '두더지 대장', goal: 'boss', par: 13,
-    waves: [{ e: { moleBoss: 1, skeleton: 2 }, form: 'boss', crystals: 2, crops: 5, hp: { skeleton: 3 } }] },
+  { name: '두더지 대장', goal: 'boss', par: 17,
+    waves: [{ e: { moleBoss: 1, skeleton: 3 }, form: 'boss', crystals: 2, crops: 5, hp: { skeleton: 3 } }] },
 
-  { name: '무너지는 갱도', goal: 'survive', turns: 8, kills: 6, spawnEvery: 2, spawn: { skeleton: 1, mole: 1 },
-    waves: [{ e: { skeleton: 3, mole: 1 }, form: 'row', rocks: 2, crops: 5 }] },
+  { name: '무너지는 갱도', goal: 'survive', turns: 10, kills: 8, spawnEvery: 2, spawn: { skeleton: 2, mole: 1 },
+    waves: [{ e: { skeleton: 4, mole: 1 }, form: 'row', rocks: 2, crops: 5 }] },
 
-  { name: '진흙 구출', goal: 'rescue', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }], spawn: { mole: 1, skeleton: 2 },
-    waves: [{ e: { mole: 2, skeleton: 2 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, crops: 5 }] },
+  { name: '진흙 구출', goal: 'rescue', par: 10, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 10 }], spawn: { mole: 1, skeleton: 2 },
+    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, crops: 5 }] },
 
   { name: '수정 미로', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
     waves: [{ e: { skeleton: 3, bomber: 1, mole: 2 }, form: 'ring', crystals: 4, crops: 5 }] },
 
-  { name: '뼈무덤', goal: 'clear', par: 13,
+  { name: '뼈무덤', goal: 'clear', par: 21,
     waves: [
-      { e: { skeleton: 4 }, form: 'column', crystals: 1, rocks: 1, hp: { skeleton: 3 } },
-      { e: { bomber: 2, skeleton: 2 }, form: 'cluster', crystals: 2 },
-      { e: { skeleton: 2, mole: 2 }, form: 'scatter', ground: 'mud', crystals: 2 },
+      { e: { skeleton: 5 }, form: 'column', crystals: 1, rocks: 1 },
+      { e: { bomber: 2, skeleton: 3 }, form: 'cluster', crystals: 2 },
+      { e: { skeleton: 3, mole: 2 }, form: 'scatter', ground: 'mud', crystals: 2, hpUp: 1 },
     ] },
 
-  { name: '버텨라 갱도', goal: 'survive', turns: 10, kills: 7, spawnEvery: 2, spawn: { skeleton: 1, bomber: 1, mole: 1 },
-    waves: [{ e: { skeleton: 3, mole: 2 }, form: 'row', crystals: 2, crops: 5 }] },
+  { name: '버텨라 갱도', goal: 'survive', turns: 12, kills: 8, spawnEvery: 2, spawn: { skeleton: 2, bomber: 1, mole: 1 },
+    waves: [{ e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 2, crops: 5, hpUp: 1 }] },
 
-  { name: '대장의 복수', goal: 'boss', par: 18,
+  { name: '대장의 복수', goal: 'boss', par: 20,
     waves: [
-      { e: { skeleton: 3, mole: 2 }, form: 'row', crystals: 1, crops: 5 },
-      { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, rocks: 1, crops: 5, hp: { moleBoss: 12 } },
+      { e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 1, crops: 5 },
+      { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, rocks: 1, crops: 5, hp: { moleBoss: 14 } },
     ] },
 ];
 

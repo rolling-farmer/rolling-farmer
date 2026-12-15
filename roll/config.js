@@ -77,7 +77,7 @@ G.CFG = {
   TICK_TIME: 0.6,        // 몬스터 차례 앞에 골탕(불·찌릿)이 듣는 걸 보여 주는 시간
 
   // 적 진군
-  STEP: 14,              // 한 턴에 내려오는 거리
+  STEP: 18,              // 한 턴에 내려오는 거리 (14 → 18: 너무 쉽고 금방 끝난다고 해서 2026-12-15)
   ADVANCE_TIME: 0.45,
   BOSS_SUMMON_EVERY: 3,  // 두목이 부하를 부르는 턴 간격
 };
@@ -220,7 +220,7 @@ G.ENEMY_DEFS = {
               name: '해골', tip: '무겁고 튼튼해요 (4대)' },
   bomber:   { sheet: 'skeleton', hp: 2, mass: 1.2, r: 6, steps: 1, tint: 'gold', explode: true,
               name: '폭탄 해골', tip: '죽으면 폭발해서 주변 적에게 2 데미지' },
-  chief:    { sheet: 'goblin',   hp: 12, mass: 3.2, r: 11, steps: 1, tint: 'red', boss: true, scale: 2, noDrown: true, shield: true, minion: 'goblin',
+  chief:    { sheet: 'goblin',   hp: 16, mass: 3.2, r: 11, steps: 1, tint: 'red', boss: true, scale: 2, noDrown: true, shield: true, minion: 'goblin',
               name: '고블린 두목', tip: '앞은 방패! 위로 돌아가서 뒤통수를 노려요' },
   gbomber:  { sheet: 'goblin',   hp: 2, mass: 1.0, r: 6, steps: 1, tint: 'orange', explode: true, carryBomb: true,
               name: '폭탄 고블린', tip: '죽으면 폭발해서 주변 적에게 2 데미지 (1장용, 2장은 폭탄 해골)' },
@@ -236,7 +236,7 @@ G.ENEMY_DEFS = {
   mole:     { art: 'mole', hp: 2, mass: 1000, r: 6, steps: 0, burrow: true, noDrown: true,
               name: '두더지 광부', tip: '나와 있을 때만 맞아요. 숨으면 다음 턴에 다른 작물 옆에서 튀어나와요' },
   // 2장 두목: 큰 두더지. 두더지처럼 숨었다 나왔다 하고(한 번에 한 칸씩만), 튀어나올 때 땅이 울리고 부하 두더지를 부른다
-  moleBoss: { art: 'mole', hp: 10, mass: 1000, r: 10, steps: 0, burrow: true, noDrown: true, boss: true, scale: 2, minion: 'mole',
+  moleBoss: { art: 'mole', hp: 14, mass: 1000, r: 10, steps: 0, burrow: true, noDrown: true, boss: true, scale: 2, minion: 'mole',
               name: '두더지 대장', tip: '나와 있을 때만 맞아요' },
 };
 

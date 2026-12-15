@@ -85,6 +85,8 @@ G.Sound = (function () {
     milestone() { [659, 784, 988].forEach((f, i) => tone(f, 0.09, 'square', 0.06, null, i * 0.05)); },
     newEnemy() { tone(440, 0.08, 'square', 0.05, null, 0); tone(660, 0.1, 'square', 0.05, null, 0.08); },
     gameover() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.22, 'triangle', 0.12, null, i * 0.16)); },
+    // 판이 차려질 때 몬스터가 하나씩 내려앉으며 '뽁'
+    pop() { tone(520, 0.06, 'sine', 0.16, 300); noise(0.03, 0.05, 'lowpass', 900); },
     // 단추를 눌렀을 때: 나무 단추를 톡
     click() { tone(880, 0.045, 'triangle', 0.1, 620); noise(0.025, 0.09, 'highpass', 2600); },
     // 두목 등장: 낮은 북 두 번 "두-둥"

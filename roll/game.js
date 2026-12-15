@@ -7,7 +7,7 @@
   // 팅 ting -38 → -26, 찌릿 zap -30 → -24, 휙 whiff -35 → -27, 통 jump -39 → -28, 코인·수확·알림 -40 안팎 → -28.
   // 단추 톡 click -30, 두목 "두-둥" -18. 폭발 boom 은 이미 -19 라 그대로. 음악은 그대로 (판 곡 평소 세기 약 -25dB).
   S.setLevels({ hit: 15, heavy: 9, hurt: 10, ting: 12, zap: 5.5, whiff: 8, jump: 11, coin: 15, harvest: 12,
-                fever: 11, milestone: 12, newEnemy: 12, wind: 14, gameover: 8, click: 10 });
+                fever: 11, milestone: 12, newEnemy: 12, wind: 14, gameover: 8, click: 10, pop: 8 });
 
   const params = new URLSearchParams(location.search);
   const DEBUG = params.has('debug');
@@ -265,8 +265,6 @@
     const pal = G.Save.farm().buddy;
     run.buddy = pal ? { type: pal, x: 50, y: 238, at: 0, hop: 0, wait: 1, facing: 1, hearts: [] } : null;
     fieldBg = buildField(seed, run.theme);
-    // 장 음악: 지도에서 들어오면 메인 곡을 줄이고 잠깐 쉬었다가 시작한다. 다음 판·다시 하기로 같은 곡이면 그대로 이어서
-    G.Music.play(run.theme, null, { delay: 1.1 });
     state = 'play';
     paused = false;
     aim = null;
@@ -281,6 +279,9 @@
     ui.stamp.classList.remove('go');
     buildDock();
     nextWave();
+    // 장 음악: 지도에서 들어오면 메인 곡을 줄이고 잠깐 쉬었다가 시작한다. 다음 판·다시 하기로 같은 곡이면 그대로 이어서.
+    // 첫 웨이브부터 두목이면 판 곡 없이 조용히 기다렸다가 등장 연출이 두목 곡을 튼다
+    if (run.boss) G.Music.stop(0.5); else G.Music.play(run.theme, null, { delay: 1.0 });
   }
 
   function nextWave() {
@@ -302,17 +303,6 @@
     waveLayer = buildWaveLayer();
     resolveOverlaps();
     planMoles();
-    for (const e of run.enemies) addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 2, { front: false });
-
-    // 시작 배너는 이름만. 목표·지면은 글로 알려 주지 않고 플레이로 알게 한다.
-    if (run.stage) {
-      const total = run.stage.waves.length;
-      if (run.wave === 1) banner(stageLabel(), '#ffe066', run.stage.name);
-      else if (!run.boss) banner(`${run.wave}/${total}`, '#ffe066', '');   // 두목 웨이브는 등장 연출이 알린다
-    } else {
-      banner(`웨이브 ${run.wave}`, '#ffe066', '');
-    }
-    if (run.boss) startBossIntro();
 
     // 처음 보는 적: 설명 대신 머리 위에 "!" 가 잠깐 뜬다. 어떤 녀석인지는 맞아 보며 알게 된다.
     const fresh = [...new Set(run.enemies.map(e => e.type))].filter(t => !run.seen.has(t));
@@ -321,12 +311,47 @@
     if (show.length) {
       for (const e of run.enemies) if (show.includes(e.type)) e.alertT = 99;   // 첫 발을 쏠 때까지
       show.forEach(t => G.Save.setTut('seen.' + t));
-      if (!run.boss) S.newEnemy();   // 두목 웨이브는 "두-둥" 이 대신한다
     }
-    if (run.boss) { run.phase = 'intro'; updateHud(true); return; }   // 등장 연출이 끝나면 aim
-    run.phase = 'aim';
-    onTurnStart();
+    startReady(run.wave === 1, show.length > 0 && !run.boss);   // 두목 웨이브는 "두-둥" 이 새 적 소리를 대신한다
     updateHud(true);
+  }
+
+  // 웨이브가 차려지는 짧은 틈 (phase 'ready'): 몬스터가 위에서 하나씩 톡 떨어져 내려앉고(두더지는 흙을 튀기며 솟고),
+  // 다 내려앉으면 쏠 수 있다. 두목 웨이브는 그다음 두목 등장 연출.
+  // 판을 누르자마자 쏠 수 있으면 '누르자마자 시작'이라 성급하게 느껴져서, 화면이 밝아지는 동안 판이 차려지는 걸 보여 준다.
+  const READY = { first: 0.42, next: 0.15, gap: 0.07, fall: 0.24, drop: 26, after: 0.22 };
+  function startReady(first, newSnd) {
+    const t0 = first ? READY.first : READY.next;
+    const list = run.enemies.filter(e => !e.def.boss).sort((a, b) => a.y - b.y || a.x - b.x);
+    list.forEach((e, k) => { e.inAt = t0 + k * READY.gap; e.introHide = true; });
+    if (run.boss) run.boss.introHide = true;
+    run.ready = { t: 0, end: t0 + Math.max(0, list.length - 1) * READY.gap + READY.fall + READY.after,
+                  bannerAt: first ? 0.32 : 0.05, banner: false, newSnd };
+    run.phase = 'ready';
+  }
+  function updateReady(dt) {
+    const r = run.ready;
+    r.t += dt;
+    if (!r.banner && r.t >= r.bannerAt) { r.banner = true; waveBanner(); }
+    for (const e of run.enemies) {
+      if (e.inAt == null || r.t < e.inAt) continue;
+      e.introHide = false;
+      if (e.under) { e.inAt = null; addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 2, { alpha: 0.9 }); S.pop(); continue; }
+      const u = Math.min(1, (r.t - e.inAt) / READY.fall);
+      e.introY = READY.drop * (1 - u * u);
+      if (u >= 1) { e.inAt = null; e.introY = 0; addVfx('Smoke and Dust/Smoke Puff', e.x, e.y - 2, { front: false }); S.pop(); }
+    }
+    if (r.t < r.end) return;
+    run.ready = null;
+    if (run.boss) { run.phase = 'intro'; startBossIntro(); }
+    else { run.phase = 'aim'; if (r.newSnd) S.newEnemy(); onTurnStart(); }
+    updateHud(true);
+  }
+  // 웨이브 배너는 이름만. 목표·지면은 글로 알려 주지 않고 플레이로 알게 한다. 두목 웨이브는 등장 연출이 알린다
+  function waveBanner() {
+    if (!run.stage) { banner(`웨이브 ${run.wave}`, '#ffe066', ''); return; }
+    if (run.wave === 1) banner(stageLabel(), '#ffe066', run.stage.name);
+    else if (!run.boss) banner(`${run.wave}/${run.stage.waves.length}`, '#ffe066', '');
   }
 
   // 두목 등장 (약 2.3초, 그동안은 쏠 수 없다): 판 음악을 끊고 낮은 북 "두-둥" + 빨간 번쩍 → 화면이 어두워지고
@@ -336,7 +361,8 @@
   function startBossIntro() {
     const b = run.boss;
     run.intro = { t: 0, dim: 0, landed: false, music: false, rise: !!b.def.burrow };
-    if (run.intro.rise) b.introHide = true; else b.introY = INTRO.drop;
+    b.introHide = run.intro.rise;
+    if (!run.intro.rise) b.introY = INTRO.drop;
     ui.boss.classList.add('hidden');
     G.Music.stop(0.35);
     S.bossWarn();
@@ -1747,6 +1773,7 @@
     for (const l of run.lives) { l.t += dt; if (l.stolenT != null) l.stolenT += dt; }
 
     switch (run.phase) {
+      case 'ready': updateReady(dt); break;
       case 'intro': updateBossIntro(dt); break;
       case 'roll': {
         dt *= pace;   // 구르는 동안의 시간은 모두 늦춘 시간
@@ -2850,6 +2877,8 @@
 
   // 설정 창: 이번 판 별 조건(지금까지), 소리·화면 흔들림, 계속·다시·지도
   function fillPause() {
+    const panel = ui.pause.querySelector('.panel'), opts = $('opts');
+    if (opts.parentNode !== panel) panel.appendChild(opts);   // 로비 설정 창에 가 있었으면 다시 이리로
     if (run.stage) {
       ui.pauseStage.textContent = `${stageLabel()} ${run.stage.name}`;
       ui.pauseConds.innerHTML = G.StarCond.rows(run.stage, starStates(false), true);
@@ -2916,13 +2945,14 @@
   // 설정 창 버튼
   ui.gear.addEventListener('click', () => { S.init(); setPaused(true); });
   $('btnResume').addEventListener('click', () => setPaused(false));
-  $('btnPauseRetry').addEventListener('click', () => {
+  // 다시·지도·홈은 화면을 어둡게 덮었다가 넘어간다 (G.Fade, screens.js)
+  $('btnPauseRetry').addEventListener('click', () => G.Fade.to(() => {
     if (!run) return;
     paused = false; ui.pause.classList.add('hidden');
     if (run.stage) startRun({ mode: 'stage', stage: run.stageIdx, skill: run.farmer.skillKey }); else retryEndless();
-  });
-  $('btnPauseMap').addEventListener('click', () => { paused = false; ui.pause.classList.add('hidden'); G.Screens.stages(); });
-  $('btnPauseHome').addEventListener('click', () => { paused = false; ui.pause.classList.add('hidden'); G.Screens.title(); });
+  }));
+  $('btnPauseMap').addEventListener('click', () => G.Fade.to(() => { paused = false; ui.pause.classList.add('hidden'); G.Screens.stages(); }));
+  $('btnPauseHome').addEventListener('click', () => G.Fade.to(() => { paused = false; ui.pause.classList.add('hidden'); G.Screens.title(); }));
   ui.optSound.addEventListener('click', () => { S.init(); S.setMuted(!S.isMuted()); refreshMute(); refreshOpts(); });
   ui.optMusic.addEventListener('click', () => { S.init(); G.Music.setOn(!G.Music.isOn()); refreshOpts(); });
   ui.optShake.addEventListener('click', () => {
@@ -2960,7 +2990,7 @@
 
   // 이미지가 캐시에서 먼저 다 뜨면 screens.js 가 실행되기 전에 끝날 수 있어서, 스크립트가 다 돈 뒤에 시작한다
   const boot = () => A.load(p => { ui.loadText.textContent = `에셋 불러오는 중… ${Math.round(p * 100)}%`; })
-    .then(() => { ui.loading.classList.add('hidden'); refreshMute(); toMenu(); G.Screens.title(); })
+    .then(() => { ui.loading.classList.add('hidden'); refreshMute(); toMenu(); G.Screens.title(true); })
     .catch(err => { ui.loadText.textContent = err.message + ' — 로컬 서버로 열었는지 확인해 주세요.'; console.error(err); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
@@ -2969,7 +2999,7 @@
   G.game = {
     get run() { return run; }, get state() { return state; },
     startStage(i, skill) { startRun({ mode: 'stage', stage: i, skill }); },
-    startEndless, toMenu, best: getBest, bestKey,
+    startEndless, toMenu, best: getBest, bestKey, refreshOpts,
     // 테스트·디버그용 핸들
     alive,
     shoot(dx, dy, power) { if (state === 'play' && run.phase === 'aim') launchWith(dx, dy, power); },

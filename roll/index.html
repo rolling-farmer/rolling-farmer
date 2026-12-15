@@ -39,7 +39,7 @@
   <div id="menu" class="overlay hidden">
     <canvas id="lobby" width="144" height="296"></canvas>
     <div class="ltop">
-      <button id="lobbyMe" class="me" aria-label="내 농장"><img id="lobbyFace" alt=""></button>
+      <button id="btnSettings" class="lgear" aria-label="설정" title="설정"></button>
       <span id="lobbyStars" class="pill"></span>
       <button id="lobbyCoins" class="pill"></button>
     </div>
@@ -48,6 +48,7 @@
       <button id="btnStages" class="start"><i class="play"></i><span>게임 시작</span></button>
       <button id="btnFarm" class="sq"><i id="farmIcon"></i><span>내 농장</span><b id="farmNew" class="new hidden">NEW</b></button>
     </div>
+    <div id="tapStart" class="tapgo">화면을 눌러 시작</div>
     <a class="switch" href="../">다른 프로토타입</a>
   </div>
   <div id="stages" class="overlay hidden">
@@ -122,7 +123,7 @@
       <div class="panel wood">
         <div id="pauseStage" class="psub"></div>
         <div id="pauseConds" class="conds"></div>
-        <div class="opts">
+        <div id="opts" class="opts">
           <button id="optSound" class="opt"><i class="ic speaker"></i><span>소리</span><em class="tog"></em></button>
           <button id="optMusic" class="opt"><i class="ic music"></i><span>음악</span><em class="tog"></em></button>
           <button id="optShake" class="opt"><i class="ic shake"></i><span>화면 흔들림</span><em class="tog"></em></button>
@@ -137,7 +138,22 @@
     </div>
   </div>
 
+  <!-- 로비 설정: 판 안 설정 창과 같은 소리·음악·흔들림 단추(#opts 를 이리로 옮겨 온다) + 글꼴 표시 -->
+  <div id="settings" class="overlay hidden">
+    <div class="rwrap">
+      <div class="ribbon green"><span>설정</span></div>
+      <div class="panel wood">
+        <div id="settingsOpts"></div>
+        <div class="credit">글꼴 갈무리 · SIL Open Font License 1.1</div>
+      </div>
+      <div class="pbtns">
+        <button id="btnSettingsOk" class="yellow"><span>닫기</span></button>
+      </div>
+    </div>
+  </div>
+
   <button id="btnMute" title="소리 (M)"></button>
+  <div id="fade"></div>
 </div>
 
 <script src="../musa/rng.js"></script>

@@ -96,6 +96,26 @@ window.G = window.G || {};
     'kkkkk.kkkkk',
   ];
 
+  // 로비 설정 (왼쪽 위): 일시정지·소리 단추처럼 틀 없이 흰 톱니 + 진한 테두리 + 오른쪽 아래 옅은 그늘.
+  // 이빨 8개를 2칸 깊이로 내서 작게 보여도 톱니로 읽히게, 가운데 축 구멍
+  const GEAR = [
+    '......kkk......',
+    '..kk.kwwwk.kk..',
+    '.kwwkkwwwkkwwk.',
+    '.kwwwwwwwwwwwk.',
+    '..kwwwwwwwwwk..',
+    '.kkwwwwwwwwwkk.',
+    'kwwwwwkkkwwwwGk',
+    'kwwwwwk.kwwwwGk',
+    'kwwwwwkkkwwwGGk',
+    '.kkwwwwwwwwGkk.',
+    '..kwwwwwwwwGk..',
+    '.kwwwwwwwwwwGk.',
+    '.kGGkkwwGkkGGk.',
+    '..kk.kGGGk.kk..',
+    '......kkk......',
+  ];
+
   // 소리 켬/끔 (왼쪽 아래): 일시정지처럼 단추 틀 없이 흰 스피커 그림만. 끄면 물결 대신 빨간 X
   const SND_ON = [
     '....kkk.....k...',
@@ -388,6 +408,7 @@ window.G = window.G || {};
       '--ui-star': url(art(STAR)),
       '--ui-star-off': url(art(STAR, STAR_OFF)),
       '--ui-pause': url(art(PAUSE)),
+      '--ui-gear': url(art(GEAR)),
       '--ui-snd-on': url(art(SND_ON)),
       '--ui-snd-off': url(art(SND_OFF)),
       '--ui-basket-back': url(basketBack()),

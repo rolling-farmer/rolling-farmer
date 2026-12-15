@@ -1,8 +1,37 @@
 // 굴러라 농부 — 화면 전환: 타이틀(로비), 내 농장(내 농부 꾸미기 · 사기), 스테이지 선택, 결과
 // 전투 자체는 game.js (G.game) 가 맡는다.
 // 스테이지는 누르면 바로 시작한다. 목표·별 조건을 미리 글로 설명하지 않고, 해 보면서 알게 한다.
+// 화면 넘김 (G.Fade.to): 어둡게 덮고(0.28초) → 그 사이에 화면을 바꾸고 → 잠깐 뒤 걷힌다(0.4초).
+// 화면이 한 프레임에 탁 바뀌면 성급하게 느껴져서, 로비·지도·판·내 농장 사이를 오갈 때 모두 이걸 거친다.
+// 덮여 있는 동안은 다른 단추를 눌러도 먹지 않는다 (두 번 눌러 두 번 넘어가는 일 없게).
+window.G = window.G || {};
+G.Fade = (function () {
+  const el = document.getElementById('fade');
+  let busy = false;
+  function to(fn, o) {
+    o = o || {};
+    if (busy) return false;
+    busy = true;
+    const out = o.out || 0.28, hold = o.hold == null ? 0.1 : o.hold, inn = o.in || 0.4;
+    el.style.pointerEvents = 'auto';
+    el.style.transition = `opacity ${out}s ease-in`;
+    el.style.opacity = '1';
+    setTimeout(() => {
+      try { fn(); } catch (err) { console.error(err); }
+      setTimeout(() => {
+        el.style.transition = `opacity ${inn}s ease-out`;
+        el.style.opacity = '0';
+        setTimeout(() => { el.style.pointerEvents = 'none'; busy = false; }, inn * 1000);
+      }, hold * 1000);
+    }, out * 1000);
+    return true;
+  }
+  return { to, get busy() { return busy; } };
+})();
+
 (function () {
   const $ = id => document.getElementById(id);
+  const fade = fn => G.Fade.to(fn);
   const A = G.Assets, Save = G.Save, S = G.Sound, SK = G.SKILLS, PARTS = G.LOOK_PARTS;
   const el = { menu: $('menu'), closet: $('closet'), stages: $('stages'), result: $('result') };
   let current = null;   // menu | closet | stages | result
@@ -192,19 +221,39 @@
   logoLine(document.querySelector('.logo .l1'), '굴러라', 0);
   logoLine(document.querySelector('.logo .l2'), '농부', 3);
 
-  function title() {
+  // first: 게임을 켰을 때 한 번만 '화면을 눌러 시작' (휴대폰 웹은 첫 터치 전에 소리를 못 내서,
+  // 그 한 번으로 소리를 풀고 나서 로비 단추가 올라오게 한다)
+  function title(first) {
     G.game.toMenu();
     show('menu');
     G.Music.play('title');
-    const made = Save.made(), look = Save.look();
+    const look = Save.look();
     G.Lobby.show(look, Save.farm());
-    $('lobbyMe').classList.toggle('hidden', !made);
-    $('lobbyFace').src = A.portrait(look);
+    if (first) document.getElementById('stage').classList.add('splash');
     $('lobbyStars').innerHTML = `<i>★</i>${Save.totalStars()}`;
     $('lobbyCoins').innerHTML = `<img src="${A.coinIcon()}" alt="">${Save.coins().toLocaleString()}`;
     $('farmIcon').outerHTML = G.UIArt.iconImg('house').replace('<img', '<img id="farmIcon"');
     $('farmNew').classList.toggle('hidden', !farmNew());
   }
+
+  const splashOn = () => document.getElementById('stage').classList.contains('splash');
+  function endSplash() {
+    if (!splashOn()) return;
+    S.init();
+    document.getElementById('stage').classList.remove('splash');
+    S.click();
+  }
+  el.menu.addEventListener('click', e => { if (splashOn()) { e.stopPropagation(); endSplash(); } }, true);
+
+  // 로비 설정: 판 안 설정 창의 소리·음악·흔들림 단추(#opts)를 이 창으로 옮겨 와서 같이 쓴다
+  function openSettings() {
+    S.init();
+    $('settingsOpts').appendChild($('opts'));
+    G.game.refreshOpts();
+    $('settings').classList.remove('hidden');
+  }
+  const closeSettings = () => $('settings').classList.add('hidden');
+  const settingsOpen = () => !$('settings').classList.contains('hidden');
 
   function play() {
     S.init();
@@ -251,7 +300,7 @@
     G.Lobby.show(saved, closet.farm);
     G.game.toMenu();
     show('closet');
-    G.Music.play('title');
+    G.Music.play('myfarm');   // 내 농장 곡 (없으면 메인 곡 그대로)
     if (mode !== 'create') farmSeen();
     renderCloset();
   }
@@ -474,7 +523,7 @@
     if (act === 'go') {
       Save.setLook(c.saved);
       S.fever();
-      stages();
+      fade(stages);
       return;
     }
     if (act === 'undo') { untry(); S.jump(); renderCloset(); return; }
@@ -552,7 +601,7 @@
     cur = Math.max(0, cur);
     const ch = G.CHAPTERS[(c || G.STAGES[cur].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
     // 장 이름은 머리에 두지 않고 리본으로만: 처음 지도를 열 때와 다른 장으로 넘어올 때 내려왔다 올라간다
-    if (shownCh !== ch.n) chapterCard(ch, !!shownCh);
+    if (shownCh !== ch.n) chapterCard(ch, false);   // 다른 장으로 넘어올 때 어둠에서 밝아지는 건 G.Fade 가 한다
     shownCh = ch.n;
     $('chapterStars').innerHTML = `<i>★</i>${idx.reduce((n, i) => n + Save.stars(i), 0)}/${ch.count * 3}`;
     // 다 지나온 장이면 내 농부는 마지막 칸 앞 (다음 장으로 가는 길목), 아직 안 온 장이면 첫 칸 앞
@@ -581,9 +630,9 @@
       html += `<button class="chgo down" data-c="${ch.n - 1}" style="${at(en)}"><span>${ch.n - 1}장</span><i></i></button>`;
     $('stageNodes').innerHTML = html;
     for (const b of $('stageNodes').querySelectorAll('.node:not(.locked)'))
-      b.addEventListener('click', () => { S.init(); go(+b.dataset.i); });
+      b.addEventListener('click', () => { S.init(); fade(() => go(+b.dataset.i)); });
     for (const b of $('stageNodes').querySelectorAll('.chgo'))
-      b.addEventListener('click', () => { S.init(); S.jump(); stages(+b.dataset.c); });
+      b.addEventListener('click', () => { S.init(); if (!G.Fade.busy) S.jump(); fade(() => stages(+b.dataset.c)); });
     for (const b of $('stageNodes').querySelectorAll('.chlock'))
       b.addEventListener('click', () => { S.init(); S.whiff(); G.StageMap.rattle(); });
     renderChests(ch.n);
@@ -658,12 +707,12 @@
     chestIt = null;
     if (wear && it && it.farm) {
       Save.setFarm(Object.assign(Save.farm(), { [it.farm[0]]: it.farm[1] }));
-      openCloset('edit', it.farm[0]);   // 농장 탭
+      fade(() => openCloset('edit', it.farm[0]));   // 농장 탭
       return;
     }
     if (wear && it && it.item) {
       Save.setLook(Object.assign({}, Save.look(), { [it.item[0]]: it.item[1] }));
-      openCloset('edit', it.item[0]);   // 그 부위가 있는 탭
+      fade(() => openCloset('edit', it.item[0]));   // 그 부위가 있는 탭
       return;
     }
     renderChests(chestCh);
@@ -708,7 +757,7 @@
     if (canBuySomething()) cards.push(`<button id="btnResCloset" class="unlock shopnote"><img src="${A.portrait(Save.look())}" alt=""><div><b>살 수 있는 꾸미기가 있어요</b></div></button>`);
     $('resUnlock').innerHTML = cards.join('');
     const rc = $('btnResCloset');
-    if (rc) rc.addEventListener('click', openShop);
+    if (rc) rc.addEventListener('click', () => fade(openShop));
 
     const hasNext = r.win && r.stage + 1 < G.STAGES.length;
     $('btnNext').classList.toggle('hidden', !hasNext);
@@ -743,33 +792,37 @@
   // ---------------------------------------------------------------- 키보드
   function onKey(k) {
     const ok = k === ' ' || k === 'Enter';
-    if (current === 'menu' && ok) { play(); return true; }
+    if (G.Fade.busy) return ok || k === 'Escape';
+    if (current === 'menu' && splashOn()) { if (ok) { endSplash(); return true; } return false; }
+    if (current === 'menu' && settingsOpen()) { if (ok || k === 'Escape') { closeSettings(); return true; } return false; }
+    if (current === 'menu' && ok) { fade(play); return true; }
     if (current === 'closet') {
       if (ok) { closetAction(); return true; }
-      if (k === 'Escape' && (closet.mode !== 'create' || Save.made())) { closetBack(); return true; }
+      if (k === 'Escape' && (closet.mode !== 'create' || Save.made())) { fade(closetBack); return true; }
     }
     if (current === 'stages' && !$('chestPop').classList.contains('hidden')) {
       if (ok || k === 'Escape') { closeChest(false); return true; }
     }
-    if (current === 'stages' && k === 'Escape') { title(); return true; }
+    if (current === 'stages' && k === 'Escape') { fade(title); return true; }
     if (current === 'result') {
-      if (ok) { last.win && last.stage + 1 < G.STAGES.length ? next() : retry(); return true; }
-      if (k === 'Escape') { stages(); return true; }
+      if (ok) { fade(last.win && last.stage + 1 < G.STAGES.length ? next : retry); return true; }
+      if (k === 'Escape') { fade(stages); return true; }
     }
     return false;
   }
 
-  $('btnStages').addEventListener('click', play);
+  $('btnStages').addEventListener('click', () => fade(play));
   $('btnChestOk').addEventListener('click', () => closeChest(false));
   $('btnChestWear').addEventListener('click', () => closeChest(true));
-  $('btnFarm').addEventListener('click', openFarm);
-  $('lobbyMe').addEventListener('click', openFarm);
-  $('lobbyCoins').addEventListener('click', openShop);
-  $('btnClosetBack').addEventListener('click', () => closetBack());
-  $('btnStagesBack').addEventListener('click', title);
-  $('btnNext').addEventListener('click', next);
-  $('btnResRetry').addEventListener('click', retry);
-  $('btnResList').addEventListener('click', () => stages());
+  $('btnFarm').addEventListener('click', () => fade(openFarm));
+  $('btnSettings').addEventListener('click', openSettings);
+  $('btnSettingsOk').addEventListener('click', closeSettings);
+  $('lobbyCoins').addEventListener('click', () => fade(openShop));
+  $('btnClosetBack').addEventListener('click', () => fade(closetBack));
+  $('btnStagesBack').addEventListener('click', () => fade(() => title()));
+  $('btnNext').addEventListener('click', () => fade(next));
+  $('btnResRetry').addEventListener('click', () => fade(retry));
+  $('btnResList').addEventListener('click', () => fade(() => stages()));
 
   G.Screens = { hideAll, title, stages, openCloset, result, onKey };
 })();
