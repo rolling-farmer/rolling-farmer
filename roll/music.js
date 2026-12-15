@@ -11,9 +11,9 @@ window.G = window.G || {};
 
 G.Music = (function () {
   const TRACKS = {
-    title: { src: 'music/title.mp3', vol: 0.5 },   // 타이틀(로비)·지도·캐릭터·상점
+    title: { src: 'music/title.mp3', vol: 0.5, loopStart: 10.3774, loopEnd: 100.1024 },   // 타이틀(로비)·지도·캐릭터·상점 — Hop Hop Field (107 BPM, 4~44마디)
     farm:  { src: 'music/farm.mp3',  vol: 0.4 },   // 1장 텃밭 판
-    cave:  { src: 'music/cave.mp3',  vol: 0.4 },   // 2장 동굴 판 (없으면 farm)
+    cave:  { src: 'music/cave.mp3',  vol: 0.4, loopStart: 6.7827, loopEnd: 112.1979 },   // 2장 동굴 판 (없으면 farm) — Field Scramble (127.6 BPM, 3~59마디)
     boss:  { src: 'music/boss.mp3',  vol: 0.45 },  // 두목이 나오면 (없으면 그 장 음악 그대로)
   };
   const FALLBACK = { cave: 'farm' };

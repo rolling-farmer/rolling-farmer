@@ -112,6 +112,38 @@ farm — `Rolling Farmer - Hop Hop Field (Loop)`
 
 무한 반복에 대해: 지시문은 "처음부터 끝까지 같은 그루브, 전주·마무리 없음"까지만 시킬 수 있고, SUNO 가 첫 박과 끝 박을 정확히 이어 주지는 않습니다. 그래서 곡을 넣을 때 마디 경계 두 곳(예: 2마디째 첫 박 ~ 끝나기 전 마디 첫 박)을 `roll/music.js` 의 `loopStart`/`loopEnd` 로 적어 그 사이만 돌립니다. 107 BPM 이면 한 마디 = 2.243초라 경계를 찾기 쉽습니다.
 
+### 고른 곡과 새로 뽑을 곡 (2026-12-15)
+
+사용자가 고른 곡: **메인 = `Hop Hop Field (Loop)`**(위 107 BPM farm 지시문으로 나온 곡), **동굴 = `Field Scramble`**(위 126 BPM farm 지시문으로 나온 곡). 둘 다 "통통 튀는 리듬, 장난스러움, 반복해도 안 질림"이 맞아서, 남은 두 곡도 같은 뼈대(박자 구성·악기·루프 지시)를 그대로 두고 빠르기·조성·앞에 나서는 악기만 바꿨습니다. 설정은 둠칫 루프 버전과 같습니다(Instrumental, Weirdness 35%, Style Influence 70%, 가사 비우기).
+
+Exclude (두 곡 같이):
+```
+vocals, singing, choir, humming, EDM drop, dubstep, distorted guitar, epic orchestral, cinematic, slow intro, fade out, big ending, tempo change, breakdown, dark metal
+```
+
+farm — 1장 판 `Rolling Farmer - Hop Skip Harvest (Loop)` (메인보다 빠르고 장난기 많게, 밴조·오카리나가 앞에)
+```
+16-bit SNES-era retro game stage music for a cute farm pinball action game, instrumental, 118 BPM, major key, bouncy and mischievous, hop-skip groove: punchy kick on 1 and 3, crisp snare and handclap on 2 and 4, swung 16th shaker and woodblock, staccato slap bass bouncing between root and octave, plucky banjo and marimba riff trading short call-and-response phrases, pizzicato string stabs on the offbeats, cheeky ocarina melody, playful square-lead accents, short catchy 4-bar motif, mid-range melody that leaves space for sound effects, loop-based arrangement: one 8-bar groove repeating with small variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
+```
+
+boss — 두목 `Rolling Farmer - Goblin Chief Romp (Loop)` (단조로 급하지만 무섭지 않게, 만화 추격전)
+```
+16-bit SNES-era retro boss battle music for a cute farm pinball action game, instrumental, 140 BPM, minor key, cartoon tension that stays playful and bouncy, galloping slap bass ostinato bouncing between root and octave, punchy kick and snare with tom fills every 4 bars, swung 16th shaker, fast marimba and xylophone runs, pizzicato string stabs on the offbeats, cheeky brass stabs, square-lead hook, mischievous goblin chief chase, short catchy 4-bar motif, mid-range melody that leaves space for sound effects, loop-based arrangement: one 8-bar groove repeating with small variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
+```
+
+**넣은 곡 (2026-12-15):**
+
+| 파일 | 곡 (SUNO) | 빠르기 | 되풀이 구간 |
+|---|---|---|---|
+| `title.mp3` | [Hop Hop Field (Loop)](https://suno.com/song/6ac89609-591c-4824-af40-06a32cd9f271) (V6) | 107.0 BPM | 10.3774 ~ 100.1024초 (4~44마디, 40마디 89.7초) |
+| `cave.mp3` | [Field Scramble](https://suno.com/song/0427ce9c-0fff-4fed-b793-59a2d4fe4a8a) (V6) | 127.6 BPM | 6.7827 ~ 112.1979초 (3~59마디, 56마디 105.4초) |
+
+- 박자를 재서(낮은 소리 세기의 자기상관) 마디 경계를 찾고, 되풀이 끝 자리를 앞 자리와 소리 모양이 가장 닮은 곳으로 1ms 단위까지 맞췄다. 짧게 돌리면 금방 질려서 곡 거의 전체를 돈다(앞 전주는 처음 한 번만).
+- 끝 자리 뒤 1초만 남기고 잘라 128kbps 스테레오 mp3로(1.6MB, 1.8MB). 두 곡 다 -14 LUFS 로 크기가 같다.
+- SUNO 가 받은 스타일 문장은 위 지시문을 V6 가 조금 다시 쓴 것이다(곡 페이지 Styles).
+
+**새로 뽑은 곡 (2026-12-15, v6.1, 길이 Auto):** 텃밭 판 `Hop Skip Harvest (Loop)` [1:02](https://suno.com/song/9b066dac-2359-4e79-b862-8dad753bc30d) · [0:58](https://suno.com/song/64ae7d4e-5b9d-4692-9c20-aa1a8fb6bf5c), 두목 `Goblin Chief Romp (Loop)` [1:10](https://suno.com/song/485104bb-f213-4a90-89b0-e536728785a3) · [1:04](https://suno.com/song/5caea3bb-3321-4555-8305-b2f8f314e241). v6.1 은 길이 Auto 로 1분 남짓이 나온다 — 더 길게 돌리고 싶으면 More Options → Duration → Custom 2:00.
+
 ### 마음에 안 들 때 고치는 말 (Style 끝에 덧붙이기)
 
 | 들리는 문제 | 덧붙일 말 |
