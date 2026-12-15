@@ -2441,6 +2441,7 @@
     if (run.stage) startRun({ mode: 'stage', stage: run.stageIdx, skill: run.farmer.skillKey }); else retryEndless();
   });
   $('btnPauseMap').addEventListener('click', () => { paused = false; ui.pause.classList.add('hidden'); G.Screens.stages(); });
+  $('btnPauseHome').addEventListener('click', () => { paused = false; ui.pause.classList.add('hidden'); G.Screens.title(); });
   ui.optSound.addEventListener('click', () => { S.init(); S.setMuted(!S.isMuted()); refreshMute(); refreshOpts(); });
   ui.optMusic.addEventListener('click', () => { S.init(); G.Music.setOn(!G.Music.isOn()); refreshOpts(); });
   ui.optShake.addEventListener('click', () => {

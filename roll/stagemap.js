@@ -20,7 +20,7 @@
               [24, 176], [44, 150], [80, 146], [114, 132], [104, 104], [68, 90]],
       head: [[28, 318], [32, 288]], tail: [[50, 74], [40, 60], [34, 48], [30, 40]],
       gate: 32,   // 윗 울타리 문 자리 (16px 칸)
-      exit: [30, 50],
+      exit: [40, 47],
       pond: { x: 36, y: 229, rx: 19, ry: 9 },
       plots: [[96, 174], [112, 174], [128, 174], [96, 188], [112, 188], [128, 188]],
       rocks: [[126, 262], [0, 204]],
@@ -46,7 +46,7 @@
               [36, 166], [70, 158], [106, 150], [118, 120], [86, 104], [54, 92]],
       head: [[30, 318], [34, 290]], tail: [[46, 78], [42, 66]],
       tunnel: 42,                 // 윗 벽 갱도 입구의 가운데 x (길이 여기로 들어간다)
-      entry: [62, 288],
+      entry: [67, 280],
       pond: { x: 124, y: 276, rx: 15, ry: 7 },   // 지하 웅덩이
       plots: [], rocks: [], mushrooms: [],
       pillars: [[132, 194, 11], [8, 122, 10]],    // 바닥에 솟은 바위 [x, y, 반지름]
@@ -71,6 +71,7 @@
   ctx.imageSmoothingEnabled = false;
 
   let sky = null, map = null, ch = 0, open = 12;   // open = 이 장에서 실제로 있는 판 수 (뒤는 울타리로 막음)
+  let gateState = null, rattleT = 0;   // 윗 울타리 문: 'locked' 이면 닫힌 나무 문 + 자물쇠, 'open' 이면 열린 채 (화살표는 screens.js)
   const built = {};   // 장별 { land, route, open }
   let sheets = null, trailVfx = null;
   let t = 0, last = performance.now();
@@ -308,7 +309,43 @@
   }
 
   // ---------------------------------------------------------------- 움직임
+  // 다음 장이 아직 안 열렸을 때 윗 울타리 길목의 닫힌 나무 문(두 짝) + 금색 자물쇠. 누르면 덜컹
+  const GATE = [
+    '.kkkkkkkkkkkkkk.',
+    'kEeeeeeekeeeeeEk',
+    'krrBrrBrkrBrrBrk',
+    'krrBrrBrkrBrrBrk',
+    'keeeeeeekeeeeeek',
+    'krrBrrBrkrBrrBrk',
+    'krrBrrBrkrBrrBrk',
+    'krrBrrBrkrBrrBrk',
+    'keeeeeeekeeeeeek',
+    'krrBrrBrkrBrrBrk',
+    'kBBBBBBBkBBBBBBk',
+    '.kkkkkkkkkkkkkk.',
+  ];
+  const LOCK = [
+    '..kkk..',
+    '.kG.Gk.',
+    '.kg.gk.',
+    'kkkkkkk',
+    'kYYYYyk',
+    'kYykyok',
+    'kyykyok',
+    'kkkkkkk',
+  ];
+  let gateImg = null, lockImg = null;
+  function drawGate() {
+    if (map.gate == null || gateState !== 'locked') return;
+    gateImg = gateImg || G.pixelArtCanvas(GATE);
+    lockImg = lockImg || G.pixelArtCanvas(LOCK);
+    const k = rattleT > 0 ? rattleT / 0.35 : 0, dx = Math.round(Math.sin(rattleT * 60) * 1.5 * k);
+    ctx.drawImage(gateImg, map.gate + dx, LAND_Y - 11);
+    ctx.drawImage(lockImg, map.gate + 5 - dx, LAND_Y - 9 - Math.round(Math.abs(Math.sin(rattleT * 40)) * 2 * k));
+  }
+
   function update(dt) {
+    if (rattleT > 0) rattleT = Math.max(0, rattleT - dt);
     if (!map.cave) {
       S.moveClouds(clouds, dt, W, rand, 8, 34);
       birdT -= dt;
@@ -451,6 +488,7 @@
       for (const c of clouds) if (!c.far) S.drawCloud(ctx, c);
     }
     ctx.drawImage(built[ch].land, 0, 0);
+    drawGate();
     if (duck) drawDuck();
     drawVfx(true);
     const things = [
@@ -497,8 +535,9 @@
 
   // 지도를 열 때마다. c = 보여 줄 장, cur = 그 장 안에서 농부가 설 칸 (그 칸 앞에 선다),
   // n = 그 장에 실제로 있는 판 수 (뒤의 칸 자리는 길만 있고 울타리로 막힘)
-  function show(look, c, cur, n) {
+  function show(look, c, cur, n, gate) {
     if (!sky) sky = buildSky();
+    gateState = gate || null;
     const prevCh = ch, prevNode = farmer.node;
     if (c !== ch || n !== open) {
       ch = c; map = MAPS[c]; open = n;
@@ -525,6 +564,8 @@
     show,
     nodes: c => MAPS[c].nodes,
     exit: c => MAPS[c].exit || null,     // 다음 장으로 가는 자리 (윗 울타리 문)
+    gate: c => MAPS[c].gate != null ? [MAPS[c].gate + 8, LAND_Y - 4] : null,   // 닫힌 문 가운데 (자물쇠 누르는 자리)
+    rattle: () => { rattleT = 0.35; },
     entry: c => MAPS[c].entry || null,   // 앞 장으로 돌아가는 자리 (아래 길 입구)
     // 테스트용
     peek: () => ({ ch, node: farmer.node, anim: farmer.anim, x: Math.round(farmer.x), y: Math.round(farmer.y), travel: !!farmer.travel }),

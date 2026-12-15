@@ -202,20 +202,6 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   font-size: max(10px, calc(var(--u) * 4.4));
 }
 .mtop .back { font-size: 1em; padding: 0.15em 0.6em; }
-/* 나무 팻말: 에셋 라벨 조각(왼쪽 끝·가운데·오른쪽 끝)을 이어 붙인다. 1px = 1u */
-.sign {
-  position: relative; isolation: isolate; height: calc(var(--u) * 13); padding: 0 calc(var(--u) * 7);
-  display: flex; align-items: center; white-space: nowrap;
-  font-size: calc(var(--u) * 5.6); font-weight: 900; color: #4a2410;
-  background: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/label_left.png) left top / calc(var(--u) * 4) 100% no-repeat,
-              url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/label_right.png) right top / calc(var(--u) * 4) 100% no-repeat;
-  image-rendering: pixelated; filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(42, 29, 18, 0.55));
-}
-.sign::before {
-  content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--u) * 4); right: calc(var(--u) * 4); z-index: -1;
-  background: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/label_middle.png) left top / calc(var(--u) * 16) 100% repeat-x; image-rendering: pixelated;
-}
-
 /* 칸: 길 위에 놓인 둥근 나무 패 */
 .node {
   position: absolute; pointer-events: auto; padding: 0;
@@ -257,50 +243,36 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   box-shadow: 0 0 0 calc(var(--u) * 1.3) #636b71, 0 calc(var(--u) * 1.6) 0 calc(var(--u) * 1.3) #2b3034;
 }
 .node.locked .tag { filter: grayscale(1); opacity: 0.7; }
-/* 장 넘기기 팻말: 나무 라벨 + 에셋 화살표, 밑에 말뚝 (다음 장은 윗 문, 앞 장은 아래 입구) */
+/* 장 넘기기: 길목에 통통 뛰는 큰 화살표 + 작은 나무 팻말 (다음 장은 윗 울타리 문, 앞 장은 아래 길 입구) */
 .chgo {
-  position: absolute; pointer-events: auto; transform: translate(-50%, -50%); isolation: isolate;
-  display: flex; align-items: center; gap: calc(var(--u) * 1); height: calc(var(--u) * 13); padding: 0 calc(var(--u) * 4.5) 0 calc(var(--u) * 3.5);
-  font-size: calc(var(--u) * 5); font-weight: 900; line-height: 1; color: #4a2410; white-space: nowrap;
-  border-radius: 0; box-shadow: none;
+  position: absolute; pointer-events: auto; transform: translate(-50%, -50%); padding: 0;
+  display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1);
+  background: none; box-shadow: none; border-radius: 0;
+}
+.chgo i {
+  width: calc(var(--u) * 10); height: calc(var(--u) * 13); background: center / contain no-repeat; image-rendering: pixelated;
+  filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(42, 29, 18, 0.6));
+}
+.chgo.up i { background-image: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/arrow_up.png); animation: chgoUp 0.45s ease-in-out infinite alternate; }
+.chgo.down i { background-image: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/arrow_up-1.png); animation: chgoDown 0.45s ease-in-out infinite alternate; }
+.chgo span {
+  position: relative; isolation: isolate; height: calc(var(--u) * 11); padding: 0 calc(var(--u) * 5);
+  display: flex; align-items: center; white-space: nowrap;
+  font-size: calc(var(--u) * 5); font-weight: 900; line-height: 1; color: #4a2410;
   background: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/label_left.png) left top / calc(var(--u) * 4) 100% no-repeat,
               url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/label_right.png) right top / calc(var(--u) * 4) 100% no-repeat;
   image-rendering: pixelated; filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(42, 29, 18, 0.6));
 }
-.chgo::before {
+.chgo span::before {
   content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--u) * 4); right: calc(var(--u) * 4); z-index: -1;
-  background: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/label_middle.png) left top / calc(var(--u) * 16) 100% repeat-x;
-  image-rendering: pixelated;
+  background: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/label_middle.png) left top / calc(var(--u) * 16) 100% repeat-x; image-rendering: pixelated;
 }
-.chgo::after {   /* 말뚝 */
-  content: ''; position: absolute; left: 50%; top: 100%; width: calc(var(--u) * 3); height: calc(var(--u) * 5); margin-left: calc(var(--u) * -1.5); z-index: -2;
-  background: #8a5a2b; box-shadow: inset calc(var(--u) * -1) 0 0 #5a3418, 0 0 0 calc(var(--u) * 0.6) #2a1d12;
-}
-.chgo i { width: calc(var(--u) * 7); height: calc(var(--u) * 9); background: center / contain no-repeat; image-rendering: pixelated; }
-.chgo.up i { background-image: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/arrow_up.png); animation: chgoUp 0.6s ease-in-out infinite alternate; }
-.chgo.down i { background-image: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/arrow_up-1.png); animation: chgoDown 0.6s ease-in-out infinite alternate; }
 .chgo:active { transform: translate(-50%, calc(-50% + var(--u) * 1)); }
-
-/* 머리의 장 넘기기: [◀] 팻말 [▶] */
-.chnav { display: flex; align-items: center; gap: calc(var(--u) * 1.5); }
-.charrow {
-  width: calc(var(--u) * 12); height: calc(var(--u) * 12); padding: 0; flex: none;
-  display: flex; align-items: center; justify-content: center; border-radius: 50%;
-  background: radial-gradient(circle at 50% 32%, #fffaf0 0 28%, #f3dcae 62%, #d9ae74);
-  box-shadow: 0 0 0 calc(var(--u) * 1) #8a5a2b, 0 calc(var(--u) * 1.4) 0 calc(var(--u) * 1) #3b2615;
+/* 닫힌 문의 자물쇠 (그림은 지도 캔버스, 여기는 누르는 자리만) */
+.chlock {
+  position: absolute; pointer-events: auto; transform: translate(-50%, -50%); padding: 0;
+  width: calc(var(--u) * 22); height: calc(var(--u) * 22); background: none; box-shadow: none; border-radius: 0;
 }
-.charrow:active { transform: translateY(calc(var(--u) * 0.8)); }
-.charrow i { width: calc(var(--u) * 7); height: calc(var(--u) * 8); background: center / contain no-repeat; image-rendering: pixelated; }
-#chPrev i { background-image: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/arrow_left.png); }
-#chNext i { background-image: url(../assets/sunnyside/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/arrow_right.png); }
-#chNext:not(.locked):not(.none) i { animation: nudgeR 0.7s ease-in-out infinite alternate; }
-.charrow.locked { background: radial-gradient(circle at 50% 32%, #eef0f1 0 28%, #c3c8cc 62%, #9ea5ab); box-shadow: 0 0 0 calc(var(--u) * 1) #636b71, 0 calc(var(--u) * 1.4) 0 calc(var(--u) * 1) #2b3034; }
-.charrow.locked i { background-image: var(--ui-i-lock) !important; width: calc(var(--u) * 6.3); height: calc(var(--u) * 7); }
-.charrow.none { visibility: hidden; }
-.charrow.nope { animation: nope 0.35s; }
-.mtop .sign { padding: 0 calc(var(--u) * 5); }
-@keyframes nudgeR { to { transform: translateX(calc(var(--u) * 1)); } }
-@keyframes nope { 0%, 100% { translate: 0; } 25% { translate: calc(var(--u) * -1.5); } 75% { translate: calc(var(--u) * 1.5); } }
 
 /* 장이 바뀔 때: 지도가 어둠에서 밝아지고, 장 이름 리본이 내려왔다 올라간다 */
 #chapterCard {
@@ -322,8 +294,8 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   100% { opacity: 0; transform: translateY(calc(var(--u) * -12)); }
 }
 @keyframes chFade { from { filter: brightness(0); } to { filter: brightness(1); } }
-@keyframes chgoUp { to { transform: translateY(-0.2em); } }
-@keyframes chgoDown { to { transform: translateY(0.2em); } }
+@keyframes chgoUp { to { transform: translateY(calc(var(--u) * -3)); } }
+@keyframes chgoDown { to { transform: translateY(calc(var(--u) * 3)); } }
 @keyframes nodePulse { 0%, 100% { scale: 1; } 50% { scale: 1.08; } }
 @keyframes markBob { from { transform: translateY(0); } to { transform: translateY(calc(var(--u) * -2.5)); } }
 
@@ -431,6 +403,7 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 .ic { display: inline-block; flex: none; background: center / contain no-repeat; image-rendering: pixelated; }
 .ic.gear { width: calc(var(--u) * 8.8); height: calc(var(--u) * 8.8); background-image: var(--ui-i-gear); }
 .ic.map { width: calc(var(--u) * 8.4); height: calc(var(--u) * 6); background-image: var(--ui-i-map); }
+.ic.house { width: calc(var(--u) * 8.6); height: calc(var(--u) * 7.9); background-image: var(--ui-i-house); }
 .ic.music { width: calc(var(--u) * 7); height: calc(var(--u) * 6.3); background-image: var(--ui-i-music); }
 .ic.retry { width: calc(var(--u) * 7.2); height: calc(var(--u) * 7.2); background-image: var(--ui-i-retry); }
 .ic.play { width: calc(var(--u) * 4.8); height: calc(var(--u) * 4.8); background-image: var(--ui-i-play); }

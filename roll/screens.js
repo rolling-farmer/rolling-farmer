@@ -551,18 +551,15 @@
     if (cur < 0) for (let i = G.STAGES.length - 1; i >= 0 && cur < 0; i--) if (Save.stageOpen(i)) cur = i;
     cur = Math.max(0, cur);
     const ch = G.CHAPTERS[(c || G.STAGES[cur].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
-    $('chapterName').textContent = `${ch.n}장 · ${ch.name}`;
-    // 머리의 장 화살표: 앞 장 / 다음 장 (아직 안 열린 장은 자물쇠, 없는 장은 숨김)
-    const pv = G.CHAPTERS[ch.n - 2], nxc = G.CHAPTERS[ch.n];
-    setArrow($('chPrev'), pv, true);
-    setArrow($('chNext'), nxc, nxc && Save.stageOpen(nxc.from));
-    // 다른 장으로 넘어오면 장 이름 리본이 내려왔다 올라간다
-    if (shownCh && shownCh !== ch.n) chapterCard(ch);
+    // 장 이름은 머리에 두지 않고 리본으로만: 처음 지도를 열 때와 다른 장으로 넘어올 때 내려왔다 올라간다
+    if (shownCh !== ch.n) chapterCard(ch, !!shownCh);
     shownCh = ch.n;
     $('chapterStars').innerHTML = `<i>★</i>${idx.reduce((n, i) => n + Save.stars(i), 0)}/${ch.count * 3}`;
     // 다 지나온 장이면 내 농부는 마지막 칸 앞 (다음 장으로 가는 길목), 아직 안 온 장이면 첫 칸 앞
     const P = G.StageMap.nodes(ch.n), curCh = G.STAGES[cur].ch;
-    G.StageMap.show(Save.look(), ch.n, curCh === ch.n ? cur - ch.from : curCh > ch.n ? P.length - 1 : 0, ch.count);
+    const nx = G.CHAPTERS[ch.n], nxOpen = !!nx && Save.stageOpen(nx.from);
+    G.StageMap.show(Save.look(), ch.n, curCh === ch.n ? cur - ch.from : curCh > ch.n ? P.length - 1 : 0, ch.count,
+      nx ? (nxOpen ? 'open' : 'locked') : null);
     // 칸은 지도 위 길에 얹는 버튼
     const mark = A.img['icon.indicator'].src;
     let html = idx.map(i => {
@@ -574,17 +571,21 @@
         `${i === nextOpen ? `<img class="mark" src="${mark}" alt="">` : ''}${tag}<b>${i - ch.from + 1}</b>` +
         `${open ? `<span class="stars">${starRow(n)}</span>` : ''}</button>`;
     }).join('');
-    // 장 넘기기: 다음 장은 윗 울타리 문에, 앞 장은 아래 길 입구에 팻말
-    const nx = G.CHAPTERS[ch.n], ex = G.StageMap.exit(ch.n), en = G.StageMap.entry(ch.n);
-    if (nx && ex && Save.stageOpen(nx.from))
-      html += `<button class="chgo up" data-c="${nx.n}" style="left:calc(var(--u) * ${ex[0]});top:calc(var(--u) * ${ex[1]})"><i></i><span>${nx.n}장</span></button>`;
+    // 장 넘기기: 다음 장이 열렸으면 윗 울타리 길목에 통통 뛰는 위 화살표, 안 열렸으면 닫힌 문(지도 그림)의 자물쇠.
+    // 앞 장은 아래 길 입구에 아래 화살표
+    const ex = G.StageMap.exit(ch.n), en = G.StageMap.entry(ch.n), gt = G.StageMap.gate(ch.n);
+    const at = p => `left:calc(var(--u) * ${p[0]});top:calc(var(--u) * ${p[1]})`;
+    if (nx && ex && nxOpen) html += `<button class="chgo up" data-c="${nx.n}" style="${at(ex)}"><i></i><span>${nx.n}장</span></button>`;
+    else if (nx && gt) html += `<button class="chlock" style="${at(gt)}" aria-label="${nx.n}장 잠김"></button>`;
     if (ch.n > 1 && en)
-      html += `<button class="chgo down" data-c="${ch.n - 1}" style="left:calc(var(--u) * ${en[0]});top:calc(var(--u) * ${en[1]})"><i></i><span>${ch.n - 1}장</span></button>`;
+      html += `<button class="chgo down" data-c="${ch.n - 1}" style="${at(en)}"><span>${ch.n - 1}장</span><i></i></button>`;
     $('stageNodes').innerHTML = html;
     for (const b of $('stageNodes').querySelectorAll('.node:not(.locked)'))
       b.addEventListener('click', () => { S.init(); go(+b.dataset.i); });
     for (const b of $('stageNodes').querySelectorAll('.chgo'))
-      b.addEventListener('click', () => { S.init(); stages(+b.dataset.c); });
+      b.addEventListener('click', () => { S.init(); S.jump(); stages(+b.dataset.c); });
+    for (const b of $('stageNodes').querySelectorAll('.chlock'))
+      b.addEventListener('click', () => { S.init(); S.whiff(); G.StageMap.rattle(); });
     renderChests(ch.n);
   }
 
@@ -671,26 +672,12 @@
   const go = i => G.game.startStage(i, Save.skill());   // 출발 준비 화면 없이 바로
 
   let shownCh = 0;
-  function setArrow(b, chap, open) {
-    b.classList.toggle('none', !chap);
-    b.classList.toggle('locked', !!chap && !open);
-    b.dataset.c = chap ? chap.n : '';
-  }
-  function chArrow(b) {
-    S.init();
-    if (!b.dataset.c) return;
-    if (b.classList.contains('locked')) {
-      b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope');
-      S.whiff();
-      return;
-    }
-    S.jump();
-    stages(+b.dataset.c);
-  }
-  function chapterCard(ch) {
+  // fade: 다른 장으로 넘어올 때만 지도가 어둠에서 밝아진다 (처음 열 때는 리본만)
+  function chapterCard(ch, fade) {
     $('chapterCardT').textContent = `${ch.n}장`;
     $('chapterCardS').textContent = ch.name;
-    for (const n of [$('chapterCard'), el.stages]) {
+    el.stages.classList.remove('swap');
+    for (const n of fade ? [$('chapterCard'), el.stages] : [$('chapterCard')]) {
       n.classList.remove('swap'); void n.offsetWidth; n.classList.add('swap');
     }
   }
@@ -783,8 +770,6 @@
   $('btnNext').addEventListener('click', next);
   $('btnResRetry').addEventListener('click', retry);
   $('btnResList').addEventListener('click', () => stages());
-  $('chPrev').addEventListener('click', e => chArrow(e.currentTarget));
-  $('chNext').addEventListener('click', e => chArrow(e.currentTarget));
 
   G.Screens = { hideAll, title, stages, openCloset, result, onKey };
 })();
