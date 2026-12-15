@@ -86,7 +86,7 @@ const CH1 = [
   { name: '비 오는 날', goal: 'survive', turns: 8, kills: 10, spawnEvery: 2, spawn: { goblin: 2, runner: 1 },
     waves: [{ e: { goblin: 4 }, form: 'row', ground: 'slick', sheep: 1 }] },
 
-  { name: '진흙탕 구출', goal: 'rescue', par: 7, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 7 }], spawn: { goblin: 2, runner: 1 },
+  { name: '진흙탕 구출', goal: 'rescue', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }], spawn: { goblin: 2, runner: 1 },
     waves: [{ e: { goblin: 4, runner: 1 }, form: 'scatter', ground: 'mud', cages: 3, sheep: 1 }] },
 
   { name: '펑!', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 9 }],
@@ -100,13 +100,13 @@ const CH1 = [
       { e: { slime: 2, gbomber: 2, goblin: 2 }, form: 'ring', rocks: 1 },
     ] },
 
-  { name: '버텨라', goal: 'survive', turns: 10, kills: 12, spawnEvery: 2, spawn: { goblin: 2, slime: 1 },
+  { name: '버텨라', goal: 'survive', turns: 10, kills: 9, spawnEvery: 2, spawn: { goblin: 2, slime: 1 },
     waves: [{ e: { goblin: 3, slime: 2 }, form: 'row', cows: 1, rocks: 1 }] },
 
-  { name: '두목의 복수', goal: 'boss', par: 12,
+  { name: '두목의 복수', goal: 'boss', par: 15,
     waves: [
       { e: { goblin: 4, slime: 2 }, form: 'row', sheep: 1 },
-      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 18 } },
+      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 14 } },
     ] },
 ];
 
@@ -141,7 +141,7 @@ const CH2 = [
       { e: { bomber: 2, mole: 1, skeleton: 1 }, form: 'scatter', crystals: 1, ponds: 1, crops: 5, hp: { skeleton: 3 } },
     ] },
 
-  { name: '두더지 대장', goal: 'boss', par: 12,
+  { name: '두더지 대장', goal: 'boss', par: 13,
     waves: [{ e: { moleBoss: 1, skeleton: 2 }, form: 'boss', crystals: 2, crops: 5, hp: { skeleton: 3 } }] },
 
   { name: '무너지는 갱도', goal: 'survive', turns: 8, kills: 6, spawnEvery: 2, spawn: { skeleton: 1, mole: 1 },
@@ -160,13 +160,13 @@ const CH2 = [
       { e: { skeleton: 2, mole: 2 }, form: 'scatter', ground: 'mud', crystals: 2 },
     ] },
 
-  { name: '버텨라 갱도', goal: 'survive', turns: 10, kills: 8, spawnEvery: 2, spawn: { skeleton: 1, bomber: 1, mole: 1 },
+  { name: '버텨라 갱도', goal: 'survive', turns: 10, kills: 7, spawnEvery: 2, spawn: { skeleton: 1, bomber: 1, mole: 1 },
     waves: [{ e: { skeleton: 3, mole: 2 }, form: 'row', crystals: 2, crops: 5 }] },
 
-  { name: '대장의 복수', goal: 'boss', par: 15,
+  { name: '대장의 복수', goal: 'boss', par: 18,
     waves: [
       { e: { skeleton: 3, mole: 2 }, form: 'row', crystals: 1, crops: 5 },
-      { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, rocks: 1, crops: 5, hp: { moleBoss: 14 } },
+      { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, rocks: 1, crops: 5, hp: { moleBoss: 12 } },
     ] },
 ];
 

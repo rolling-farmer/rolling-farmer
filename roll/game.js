@@ -608,7 +608,7 @@
     if (e.def.shield) {
       // 두목의 방패: 앞(아래)에서 받으면 1, 옆은 2배, 뒤(위)는 3배
       const ny = (f.y - e.y) / (Math.hypot(f.x - e.x, f.y - e.y) || 1);
-      if (ny > 0.5) {
+      if (ny > C.SHIELD_FRONT) {
         floater('방패!', mx, my - 14, 'miss');
         addVfx('Hit Sparks/Blunt Thud', mx, my - 3);
         S.whiff(); hitstop(0.04); shake(1.5);
@@ -963,6 +963,17 @@
     S.dig(0);
   }
   // 농부가 연못에 빠짐 → 그 판 실패
+  // 거의 다 멈춰 가다 연못에 닿으면: 가장자리에 멈춰 서서 팔을 휘젓듯 휘청 (안 빠짐)
+  function teeter(f, p) {
+    const dx = f.x - p.x, dy = f.y - p.y, d = Math.hypot(dx, dy) || 1, R = p.r - 1;
+    f.x = p.x + dx / d * R; f.y = p.y + dy / d * R; f.vx = f.vy = 0;
+    if (f.teeterT > 0) return;
+    f.teeterT = 0.8; f.teeterDir = dx / d >= 0 ? 1 : -1;
+    addVfx('Magic/Water Splash', p.x + dx / d * (p.r - 4), p.y + dy / d * (p.r - 4), { alpha: 0.45 });
+    floater('휘청!', f.x, f.y - 16, 'miss');
+    S.whiff();
+  }
+
   function sinkFarmer(p) {
     const f = run.farmer;
     f.sunk = true; f.sinkT = 0; f.airT = 0; f.fire = false; f.quakeDone = true;   // 물에 빠지면 땅울림도 없음
@@ -1069,7 +1080,7 @@
       if (f.airT > 0) { f.airT -= h; if (f.airT <= 0) land(f); }
       if (f.airT <= 0 && !run.finisher) {
         const p = inPond(f, C.POND_SINK_IN);
-        if (p) { sinkFarmer(p); return; }
+        if (p) { if (speedOf(f) >= C.TEETER_SPEED) { sinkFarmer(p); return; } teeter(f, p); }
       }
 
       // 작물: 다 자란 걸 밟으면 발동 (공중에서는 못 밟는다)
@@ -1410,6 +1421,7 @@
     run.farmer.animT += dt;
     if (run.farmer.sunk) run.farmer.sinkT += dt;
     run.farmer.popT = Math.max(0, run.farmer.popT - dt);
+    if (run.farmer.teeterT > 0) run.farmer.teeterT -= dt;
     if (run.buddy) {
       const b = run.buddy;
       b.at += dt;
@@ -1454,7 +1466,7 @@
         // 점프할 수 있을 때 연못으로 가는 중: 처음 한 번은 거의 멈추고 손가락이 농부를 톡톡 (테스트 봇은 알아서 뜀)
         if (f.jumps > 0 && f.airT <= 0) {
           if (botJump && pondAhead(f, 0.07)) jump();
-          else if (!run.tutSlow && !G.Save.tut('jump') && pondAhead(f, 0.3)) { run.tutSlow = true; run.hand = { mode: 'tapFarmer' }; }
+          else if (!run.tutSlow && !G.Save.tut('jump') && speedOf(f) > C.TEETER_SPEED + 20 && pondAhead(f, 0.3)) { run.tutSlow = true; run.hand = { mode: 'tapFarmer' }; }
         }
         if (run.tutSlow && !pondAhead(f, 0.5)) { run.tutSlow = false; run.hand = null; }   // 튕겨서 비껴 갔다
         const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) ||
@@ -1863,6 +1875,11 @@
       sx = v; sy = 2 - v;
     }
     if (air > 0) { sx *= 1 + 0.22 * air; sy *= 1 + 0.22 * air; }
+    if (f.teeterT > 0) {   // 휘청: 좌우로 흔들리며 잦아든다, 머리 위 땀 한 방울
+      const k = f.teeterT / 0.8;
+      jx += Math.round(Math.sin(f.teeterT * 38) * 2 * k);
+      if (k > 0.3) { ctx.fillStyle = '#9fe2ff'; ctx.fillRect(Math.round(f.x) + 5, Math.round(f.y) - 13 + Math.round((1 - k) * 4), 1, 2); }
+    }
     drawChar(f.sheets[anim].img, fr, f.x + jx, f.y + 6 - lift, f.facing < 0, null, [sx, sy]);
     if (f.fire) {
       const v = A.vfx('Fire/Fire Puff');
@@ -2023,28 +2040,40 @@
     ctx.fillRect(gx + 5, gy - 2, 1, 2); ctx.fillRect(gx + 10, gy - 2, 1, 2);   // 눈금 (위로 1px 튀어나옴)
     ctx.fillRect(gx + 5, gy, 1, 1); ctx.fillRect(gx + 10, gy, 1, 1);
 
-    let x = f.x, y = f.y, vx = p.dx / p.len, vy = p.dy / p.len;
-    const r = f.r;
-    let remain = 50 + p.power * 130, dist = 0, target = null, splash = null;
+    // 조준선: 실제로 구르는 대로 따라간다 — 마찰로 느려지고, 벽·바위에서 꺾이며 힘을 잃고, 멈추는 곳에서 끝.
+    // 첫 적에 닿으면 거기서 끊긴다(맞은 뒤는 안 보여 줌). 끝으로 갈수록 흐려진다
+    let x = f.x, y = f.y, ux = p.dx / p.len, uy = p.dy / p.len;
+    const r = f.r, st = 2, gf = G.GROUNDS[run.ground].friction, cap = C.MAX_SPEED * 1.15;
+    let sp = f.armed && f.skillKey === 'blaze' ? cap : C.MAX_SPEED * (0.2 + 0.8 * p.power);
+    let t = 0, dist = 0, target = null, splash = null;
     const es = solid();
-    const bumpers = [...run.rocks, ...sheeps(), ...cages(), ...cows()];
-    while (remain > 0) {
-      const st = 2;
-      x += vx * st; y += vy * st; remain -= st; dist += st;
-      if (x - r < C.L) { x = C.L + r; vx = -vx; }
-      if (x + r > C.R) { x = C.R - r; vx = -vx; }
-      if (y - r < C.T) { y = C.T + r; vy = -vy; }
-      if (y + r > C.B) { y = C.B - r; vy = -vy; }
-      for (const rk of bumpers) {
-        const dx = x - rk.x, dy = y - rk.y, d = Math.hypot(dx, dy);
-        if (d < r + rk.r) { const nx = dx / d, ny = dy / d, vn = vx * nx + vy * ny; if (vn < 0) { vx -= 2 * vn * nx; vy -= 2 * vn * ny; } }
+    const bumpers = [...run.rocks.map(o => ({ o, e: o.crystal ? 1 : C.E_WALL })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
+                     ...cages().map(o => ({ o, e: C.E_WALL })), ...cows().map(o => ({ o, e: 0.7 }))];
+    for (let n = 0; n < 600 && sp > C.STOP_SPEED; n++) {
+      const dt = st / sp; t += dt;
+      const m = gf * (t > C.LATE_ROLL ? 1 + (t - C.LATE_ROLL) * 2 : 1);
+      sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * m * dt);
+      x += ux * st; y += uy * st; dist += st;
+      if (x - r < C.L) { x = C.L + r; ux = -ux; sp *= C.E_WALL; }
+      if (x + r > C.R) { x = C.R - r; ux = -ux; sp *= C.E_WALL; }
+      if (y - r < C.T) { y = C.T + r; uy = -uy; sp *= C.E_WALL; }
+      if (y + r > C.B) { y = C.B - r; uy = -uy; sp *= C.E_WALL; }
+      for (const { o, e } of bumpers) {
+        const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy);
+        if (d >= r + o.r || d === 0) continue;
+        const nx = dx / d, ny = dy / d, un = ux * nx + uy * ny;
+        x = o.x + nx * (r + o.r); y = o.y + ny * (r + o.r);
+        if (un >= 0) continue;
+        const wx = ux - (1 + e) * un * nx, wy = uy - (1 + e) * un * ny, wl = Math.hypot(wx, wy) || 1;
+        ux = wx / wl; uy = wy / wl; sp = Math.min(cap, sp * wl);
+        if (o.crystal) sp = Math.max(sp, C.MAX_SPEED * 0.9);
       }
       target = f.armed && f.skillKey === 'pierce' ? null : es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r);
       if (target) break;
-      // 이대로 가면 연못에 빠지는 곳: 조준선이 거기서 끊기고 빨간 × (점프로 넘을 수는 있다)
-      if (run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - C.POND_SINK_IN)) { splash = { x, y }; break; }
+      // 연못: 빠르게 들어가면 빠지는 곳에 빨간 ×(점프로 넘을 수는 있다), 느리면 가장자리에서 멈춘다
+      if (run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - C.POND_SINK_IN)) { if (sp >= C.TEETER_SPEED) splash = { x, y }; break; }
       if (dist % 7 < st) {
-        ctx.globalAlpha = Math.max(0.3, Math.min(1, remain / 50));
+        ctx.globalAlpha = Math.max(0.25, Math.min(1, sp / 70));
         ctx.fillStyle = 'rgba(30,20,10,0.55)';
         ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 2);
         ctx.fillStyle = f.armed ? '#ffb23d' : '#ffffff';

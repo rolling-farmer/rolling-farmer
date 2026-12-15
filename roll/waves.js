@@ -181,8 +181,8 @@ G.WaveGen = function (seed) {
     const crops = (pl.crops || []).map(([type, x, y, stage]) => { placed.push({ x, y, r: 7 }); return { x, y, type, stage }; });
 
     for (let i = 0; i < (pl.ponds ? 0 : sp.ponds); i++) {
-      // 농부가 빠지면 실패라서, 출발선에서 넉넉히 떨어진 가운데쯤에만
-      const p = place(rng, placed, rng.int(11, 15), C.L + 18, C.R - 18, 80, 160, 6);
+      // 출발 자리(72, 225)에서 넉넉히 떨어진 위쪽 가운데쯤에만, 너무 크지 않게 (판이 좁아서 연못 하나가 길을 다 막지 않게)
+      const p = place(rng, placed, rng.int(10, 13), C.L + 18, C.R - 18, 70, 145, 6);
       if (p) ponds.push(p);
     }
     for (let i = 0; i < (pl.cage ? 0 : sp.cages); i++) {
