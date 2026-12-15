@@ -143,7 +143,6 @@ G.LOOK_PARTS = {
 };
 G.LOOK_ORDER = ['hair', 'hairColor', 'skin', 'shirt', 'pants', 'trail'];
 G.DEFAULT_LOOK = { name: '', hair: 'shorthair', hairColor: 'brown', skin: 'base', shirt: 'red', pants: 'navy', trail: 'dust' };
-G.NAME_IDEAS = ['보리', '감자', '고추', '콩이', '달래', '쑥', '밤톨', '호떡', '깨비', '누룽지'];
 G.lookItem = (part, id) => G.LOOK_PARTS[part].items.find(o => o.id === id) || G.LOOK_PARTS[part].items[0];
 
 // tip 은 개발 메모 — 게임 안에서는 설명하지 않고 처음 볼 때 머리 위에 "!" 만 띄운다

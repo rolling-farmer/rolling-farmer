@@ -20,7 +20,7 @@ window.G = window.G || {};
       const edge = !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1);
       const col = edge ? 'k' : fill(i, j);
       if (!col) continue;
-      x.fillStyle = P()[col];
+      x.fillStyle = P()[col] || col;   // 팔레트 글자 또는 #색
       x.fillRect(i, j, 1, 1);
     }
   }
@@ -45,11 +45,19 @@ window.G = window.G || {};
     return c;
   }
 
-  // 밝은 종이 칸 (판넬 안 줄): 크림색, 아래에 얇은 그늘 (자르는 폭 3)
-  function paperRow() {
+  // 밝은 종이 칸 (판넬 안 줄·꾸미기 카드): 바탕, 윗줄 빛, 아래 두 줄 그늘 (자르는 폭 3)
+  function paperRow(fill = '#', hi = 'w', lo = 'R') {
     const [c, x] = canvas(9, 9);
     const R = (i, j) => i >= 0 && j >= 0 && i < 9 && j < 9 && !((i === 0 || i === 8) && (j === 0 || j === 8));
-    shape(x, 9, 9, R, (i, j) => (j >= 7 ? 'R' : j === 1 ? 'w' : '#'));
+    shape(x, 9, 9, R, (i, j) => (j >= 7 ? lo : j === 1 ? hi : fill));
+    return c;
+  }
+
+  // 색 칩 (11×11): 모서리 깎은 네모, 왼쪽 위 빛 · 오른쪽 아래 그늘. 꾸미기의 머리색·피부·옷 색 고르기
+  function chip(lo, mid, hi) {
+    const [c, x] = canvas(11, 11);
+    shape(x, 11, 11, (i, j) => i >= 0 && j >= 0 && i < 11 && j < 11 && !((i === 0 || i === 10) && (j === 0 || j === 10)),
+      (i, j) => (i + j <= 4 ? hi : i + j >= 14 ? lo : mid));
     return c;
   }
 
@@ -200,6 +208,66 @@ window.G = window.G || {};
       'b..bwwwwb..b',
       '.b.bbbbbb.b.',
     ],
+    // 꾸미기 탭: 머리 · 옷 · 구르기
+    head: [
+      '...kkkkk...',
+      '..kBBBBBk..',
+      '.kBBBBBBBk.',
+      '.kBPPPPPBk.',
+      'kBPPPPPPPBk',
+      'kPPkPPPkPPk',
+      'kPPPPPPPPPk',
+      '.kPPPpPPPk.',
+      '..kPPPPPk..',
+      '...kkkkk...',
+    ],
+    shirt: [
+      '..kkk.kkk..',
+      '.khhhkhhhk.',
+      'khhhhhhhhhk',
+      'khHhhhhhHhk',
+      '.kkhhhhhkk.',
+      '..khhhhhk..',
+      '..khhhhhk..',
+      '..kHHHHHk..',
+      '..kkkkkkk..',
+    ],
+    roll: [
+      '....kkk....',
+      '..kkGGGkk..',
+      '.kGwwGGGGk.',
+      'kGwGGGGGGGk',
+      'kGGGGGGGgGk',
+      '.kgGGGGggk.',
+      '..kkgggkk..',
+      '....kkk....',
+    ],
+    // 입는 중 (초록 바탕 흰 체크)
+    check: [
+      '.kkkkkkk.',
+      'kvvvvvvvk',
+      'kvvvvvwvk',
+      'kvvvvwvvk',
+      'kvwvwvvvk',
+      'kvvwvvvvk',
+      'kVVVVVVVk',
+      '.kkkkkkk.',
+    ],
+    // 로비 '내 농장' 버튼
+    house: [
+      '......k......',
+      '.....khk.....',
+      '....khhhk....',
+      '...khhhhhk...',
+      '..khhhhhhhk..',
+      '.khHHHHHHHhk.',
+      'kkkkkkkkkkkkk',
+      '.kEEEEEEEEEk.',
+      '.kEccEbbbEEk.',
+      '.kEccEbbbEEk.',
+      '.kEEEEbybEEk.',
+      '.kkkkkkkkkkk.',
+    ],
     music: [
       '....bbbbbb',
       '....bbbbbb',
@@ -245,6 +313,8 @@ window.G = window.G || {};
     const vars = {
       '--ui-panel': url(woodPanel()),
       '--ui-paper': url(paperRow()),
+      '--ui-card-on': url(paperRow('Y', 'w', 'y')),    // 고른 카드·탭 (노랑)
+      '--ui-card-dim': url(paperRow('E', '#', 'R')),   // 안 고른 탭 (진한 양피지)
       '--ui-ribbon': url(ribbon('h', 'p', 'H')),
       '--ui-ribbon-lose': url(ribbon('N', 'G', 'n')),
       '--ui-ribbon-green': url(ribbon('v', 'Y', 'V')),
@@ -261,11 +331,16 @@ window.G = window.G || {};
   // 아이콘 하나를 <img> src 로
   const srcCache = {};
   const iconSrc = name => srcCache[name] || (srcCache[name] = art(ICON[name]).toDataURL());
+  // 아이콘 <img> 를 그림 크기 그대로 (1 그림 픽셀 = 1u)
+  const iconImg = (name, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${iconSrc(name)}" alt="" ` +
+    `style="width:calc(var(--u) * ${ICON[name][0].length});height:calc(var(--u) * ${ICON[name].length})">`;
+  // 색 칩 src (lo 그늘 · mid 바탕 · hi 빛, #색)
+  const chipSrc = (lo, mid, hi) => srcCache[`chip${lo}${mid}${hi}`] || (srcCache[`chip${lo}${mid}${hi}`] = chip(lo, mid, hi).toDataURL());
 
   // 아이콘 말고 큰 그림도 <img> src 로 (star, starOff, chest, chestOpen)
   const BIG = { star: () => art(STAR), starOff: () => art(STAR, STAR_OFF), chest: () => chest(false), chestOpen: () => chest(true) };
   const src = name => srcCache['@' + name] || (srcCache['@' + name] = BIG[name]().toDataURL());
 
-  G.UIArt = { install, iconSrc, src };
+  G.UIArt = { install, iconSrc, iconImg, chipSrc, src };
   install(document.getElementById('stage'));
 })();

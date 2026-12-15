@@ -91,6 +91,27 @@ Title: `Rolling Farmer - Big Boss Barn`
 16-bit retro video game boss battle theme for a cute farm action game, instrumental, urgent and heroic, 148 BPM, minor key, driving bass ostinato, punchy toms and snare rolls, brass stabs, pizzicato strings, fast marimba runs, chiptune lead accents, cartoon tension not dark metal, steady tempo, seamless loop, no fade out
 ```
 
+### 둠칫 루프 버전 (2026-12-13, 107 BPM)
+
+게임 캐릭터는 가만히 있을 때 몸을 살짝 낮췄다 올리는 움직임을 1.125초마다 반복합니다(Sunnyside 서 있기 그림 9장 × 초당 8장). 몸이 내려갈 때 "둠", 올라올 때 "칫"이 오도록 **107 BPM**(한 박 0.56초, 둠칫 한 번 = 두 박)으로 맞춘 버전입니다. 같은 박이라 캐릭터가 음악에 맞춰 까딱이는 것처럼 보입니다.
+
+설정은 위와 같고(가사 칸 비우기, Weirdness 35%, Style Influence 70%, 길이 2:00), Exclude 만 끝맺음 쪽으로 바꿨습니다:
+```
+vocals, singing, choir, humming, EDM drop, dubstep, distorted guitar, epic orchestral, cinematic, slow intro, fade out, big ending, tempo change, breakdown
+```
+
+title — `Rolling Farmer - Bobbing Village (Loop)`
+```
+16-bit SNES-era farming game music, instrumental, 107 BPM, laid-back bouncy groove that bobs up and down, boom-chick rhythm: soft round kick on 1 and 3, snappy rimshot clap on 2 and 4, bouncing slap bass on the downbeats, marimba and pizzicato strings answering on the offbeats, warm wooden flute melody, cozy sunny countryside, head-nodding cute pixel game vibe, loop-based arrangement: one 8-bar groove repeating with small melodic variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
+```
+
+farm — `Rolling Farmer - Hop Hop Field (Loop)`
+```
+16-bit SNES-era retro game stage music for a cute farm pinball action game, instrumental, 107 BPM, bouncy boom-chick groove that hops up and down, punchy kick on 1 and 3, crisp snare and handclap on 2 and 4, swung 16th shaker, staccato slap bass bouncing between root and octave, marimba and xylophone riff, pizzicato stabs on the offbeats, playful square-lead accents, mid-range melody that leaves space for sound effects, loop-based arrangement: one 8-bar groove repeating with small variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
+```
+
+무한 반복에 대해: 지시문은 "처음부터 끝까지 같은 그루브, 전주·마무리 없음"까지만 시킬 수 있고, SUNO 가 첫 박과 끝 박을 정확히 이어 주지는 않습니다. 그래서 곡을 넣을 때 마디 경계 두 곳(예: 2마디째 첫 박 ~ 끝나기 전 마디 첫 박)을 `roll/music.js` 의 `loopStart`/`loopEnd` 로 적어 그 사이만 돌립니다. 107 BPM 이면 한 마디 = 2.243초라 경계를 찾기 쉽습니다.
+
 ### 마음에 안 들 때 고치는 말 (Style 끝에 덧붙이기)
 
 | 들리는 문제 | 덧붙일 말 |

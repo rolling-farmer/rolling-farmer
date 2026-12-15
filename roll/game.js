@@ -227,7 +227,7 @@
   function makeFarmer(look, skillKey) {
     return { kind: 'farmer', x: C.FARMER_X, y: C.FARMER_Y, vx: 0, vy: 0, r: C.FARMER_R, m: 1,
              facing: 1, fire: false, inPond: false, animT: 0, look, sheets: A.farmerSheets(look),
-             trail: G.lookItem('trail', look.trail).vfx || null, name: look.name || '농부',
+             trail: G.lookItem('trail', look.trail).vfx || null,
              skillKey, gauge: C.GAUGE_START, armed: false, skill: null, bounces: 0, pierced: null, quakeDone: true, chainLeft: 0 };
   }
 
@@ -1884,10 +1884,10 @@
     ui.bossFill.style.width = Math.max(0, b.hp) / b.maxHp * 100 + '%';
   }
 
-  // 아래 패널: 내 농부 초상화 + 이름 + 필살기 게이지 / 이번 판에 번 코인
+  // 아래 패널: 내 농부 초상화 + 필살기 게이지 / 이번 판에 번 코인
   function buildDock() {
     const f = run.farmer, sk = SK[f.skillKey];
-    ui.dockBtn.innerHTML = `<img class="pt" src="${A.portrait(f.look)}" alt=""><span class="col"><span class="nm">${f.name}</span>` +
+    ui.dockBtn.innerHTML = `<img class="pt" src="${A.portrait(f.look)}" alt=""><span class="col">` +
       `<span class="g"><i></i></span></span><span class="sk"><img src="${A.vfxIcon(sk.icon)}" alt=""><b>${sk.name}</b></span><span class="rd"></span>`;
     ui.dockCoins.querySelector('img').src = A.coinIcon();
     ui.dockCoinN.textContent = '0';

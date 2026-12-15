@@ -37,15 +37,14 @@
   <div id="menu" class="overlay hidden">
     <canvas id="lobby" width="144" height="296"></canvas>
     <div class="ltop">
-      <button id="lobbyMe" class="me"><img id="lobbyFace" alt=""><span id="titleName"></span></button>
+      <button id="lobbyMe" class="me" aria-label="내 농장"><img id="lobbyFace" alt=""></button>
       <span id="lobbyStars" class="pill"></span>
       <button id="lobbyCoins" class="pill"></button>
     </div>
     <h1 class="logo" aria-label="굴러라 농부"><span class="l1"></span><span class="l2"></span></h1>
     <div class="lmenu">
       <button id="btnStages" class="start"><i class="play"></i><span>게임 시작</span></button>
-      <button id="btnShop" class="sq"><img id="shopIcon" alt=""><span>상점</span></button>
-      <button id="btnChar" class="sq"><img id="charIcon" alt=""><span>캐릭터</span></button>
+      <button id="btnFarm" class="sq"><i id="farmIcon"></i><span>내 농장</span><b id="farmNew" class="new hidden">NEW</b></button>
     </div>
     <a class="switch" href="../">다른 프로토타입</a>
   </div>
@@ -78,21 +77,18 @@
     </div>
   </div>
 
+  <!-- 내 농장: 위는 농장 한 장면(내 농부가 서 있다), 아래는 꾸미기 판넬 (탭 · 카드 · 색 칩 · 구매 줄) -->
   <div id="closet" class="overlay hidden">
+    <canvas id="lookCanvas" width="72" height="76"></canvas>
     <div class="ctop">
       <button id="btnClosetBack" class="ghost back" aria-label="뒤로">←</button>
-      <h2 id="closetTitle">내 농부</h2>
-      <span id="closetCoins" class="coins"></span>
+      <span id="closetCoins" class="pill"></span>
     </div>
-    <canvas id="lookCanvas" width="64" height="40"></canvas>
-    <div class="cname">
-      <input id="lookName" maxlength="6" autocomplete="off" spellcheck="false" aria-label="이름">
-      <button id="btnDice" class="ghost">아무거나</button>
+    <div class="panel wood cpanel">
+      <div id="lookTabs" class="ctabs"></div>
+      <div id="lookBody" class="cbody"></div>
+      <div id="lookBtns" class="pbtns hidden"></div>
     </div>
-    <div id="lookTabs" class="ctabs"></div>
-    <div id="lookGrid" class="cgrid"></div>
-    <div id="lookNote" class="cnote"></div>
-    <button id="btnLook" class="go"></button>
   </div>
 
   <div id="result" class="overlay hidden">
