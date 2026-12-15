@@ -229,7 +229,7 @@
              facing: 1, fire: false, inPond: false, animT: 0, look, sheets: A.farmerSheets(look),
              trail: G.lookItem('trail', look.trail).vfx || null,
              skillKey, gauge: C.GAUGE_START, armed: false, skill: null, bounces: 0, pierced: null, quakeDone: true, chainLeft: 0,
-             popT: 0, bumpT: 0 };
+             popT: 0, bumpT: 0, jumps: 0, airT: 0, sunk: false, sinkT: 0 };
   }
 
   // cfg: { mode: 'stage', stage: 번호, skill } | { mode: 'endless' | 'daily', seed }
@@ -470,8 +470,21 @@
   const livesLeft = () => run.lives.filter(l => l.alive).length;
   const noop = () => {};
 
-  function inPond(b) {
-    for (const p of run.ponds) if (Math.hypot(b.x - p.x, b.y - p.y) < p.r - 2) return p;
+  function inPond(b, inset = 2) {
+    for (const p of run.ponds) if (Math.hypot(b.x - p.x, b.y - p.y) < p.r - inset) return p;
+    return null;
+  }
+  // 지금 속도 그대로 within 초 안에 농부가 빠지는 곳(연못 안쪽)에 들어가나
+  function pondAhead(f, within) {
+    const a = f.vx * f.vx + f.vy * f.vy;
+    if (a < 25) return null;
+    for (const p of run.ponds) {
+      const R = p.r - C.POND_SINK_IN, ox = f.x - p.x, oy = f.y - p.y;
+      const b = 2 * (ox * f.vx + oy * f.vy), c = ox * ox + oy * oy - R * R, disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      const t = (-b - Math.sqrt(disc)) / (2 * a);
+      if (t > 0 && t < within) return p;
+    }
     return null;
   }
 
@@ -486,7 +499,8 @@
     if (sp > 0) {
       let mult = G.GROUNDS[run.ground].friction *
         (b.kind === 'farmer' ? 1 : b.kind === 'animal' ? C.COW_FRICTION_MULT : C.ENEMY_FRICTION_MULT);
-      if (inPond(b)) mult *= C.POND_FRICTION_MULT;
+      if (b.kind === 'farmer') { if (b.airT > 0) mult *= 0.3; }   // 공중에서는 거의 안 느려진다
+      else if (inPond(b)) mult *= C.POND_FRICTION_MULT;
       if (run.rollT > C.LATE_ROLL) mult *= 1 + (run.rollT - C.LATE_ROLL) * 2;   // 오래 구르면 점점 멈추게
       const ns = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * mult * h);
       b.vx *= ns / sp; b.vy *= ns / sp;
@@ -901,6 +915,9 @@
         }
         S.zap();
         break;
+      case 'jump':   // 큰 이펙트 없이: 바로 뒤 연못 앞에서 농부가 잘 보여야 한다
+        f.jumps = C.JUMPS_PER_CROP;
+        break;
       case 'boost': {
         const sp = speedOf(f);
         const nx = sp > 1 ? f.vx / sp : 0, ny = sp > 1 ? f.vy / sp : -1;
@@ -912,6 +929,54 @@
         break;
       }
     }
+  }
+
+  // ---------------------------------------------------------------- 점프·연못
+  // 구르는 중 화면을 톡: 무로 얻은 점프를 하나 써서 폴짝 (공중에서는 연못·작물 위를 그냥 지나간다)
+  function jump() {
+    const f = run.farmer;
+    if (run.phase !== 'roll' || f.jumps <= 0 || f.airT > 0 || f.sunk) return false;
+    f.jumps--;
+    f.airT = C.JUMP_T;
+    f.popT = 0.3; f.bumpT = 0;
+    addVfx('Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false, alpha: 0.8 });
+    S.jump();
+    if (run.tutSlow) { run.tutSlow = false; run.hand = null; G.Save.setTut('jump'); }
+    return true;
+  }
+  function land(f) {
+    f.airT = 0;
+    f.bumpT = 0.2;
+    addVfx('Smoke and Dust/Landing Dust', f.x, f.y + 3, { front: false, alpha: 0.8 });
+    S.dig(0);
+  }
+  // 농부가 연못에 빠짐 → 그 판 실패
+  function sinkFarmer(p) {
+    const f = run.farmer;
+    f.sunk = true; f.sinkT = 0; f.airT = 0; f.fire = false;
+    f.x += (p.x - f.x) * 0.25; f.y += (p.y - f.y) * 0.25;
+    for (const b of [f, ...run.enemies, ...run.animals]) b.vx = b.vy = 0;
+    run.projectiles = [];
+    run.tutSlow = false; run.hand = null;
+    addVfx('Magic/Water Splash', f.x, f.y - 3);
+    addVfx('Magic/Water Splash', f.x - 6, f.y, { alpha: 0.8 });
+    addVfx('Magic/Water Splash', f.x + 6, f.y, { alpha: 0.8 });
+    floater('풍덩!', f.x, f.y - 16, 'miss');
+    flashRed(); shake(3); hitstop(0.08);
+    S.wind(); S.hurt();
+    ui.shot.classList.remove('show');
+    run.phase = 'dying';
+    run.dyingT = 1.5;
+  }
+  // 걸어 내려오다 연못에 들어간 적 (날개 달린 적·두목·두더지는 noDrown)
+  function sinkWalker(e) {
+    e.dead = true; e.drowned = true; e.deathT = 0;
+    run.kills++; run.drowned++;
+    dropCoins(e.x, e.y - 6, e.def.boss ? G.COINS.boss : G.COINS.kill);
+    addVfx('Magic/Water Splash', e.x, e.y - 3);
+    floater('풍덩!', e.x, e.y - 12, 'gold');
+    S.wind();
+    if (e.def.explode) explode(e.x, e.y, 30, 2);
   }
 
   function physics(dt) {
@@ -951,16 +1016,19 @@
       for (const e of run.enemies) {
         if (e.dead || !e.def.burrow) continue;
         if (!e.under) { e.vx = e.vy = 0; continue; }
-        const on = Math.hypot(e.x - f.x, e.y - f.y) < f.r + e.r;
+        const on = f.airT <= 0 && Math.hypot(e.x - f.x, e.y - f.y) < f.r + e.r;
         if (on && !e.over) { e.wobT = 0.4; addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 2, { front: false, alpha: 0.8 }); S.dig(0); }
         e.over = on;
       }
-      const p = inPond(f);
-      if (p && !f.inPond) addVfx('Magic/Water Splash', f.x, f.y - 2);
-      f.inPond = !!p;
+      // 농부: 공중이면 내려올 때까지, 땅이면 연못에 들어가는 순간 풍덩 (마지막 한 방이 이미 들어갔으면 봐준다)
+      if (f.airT > 0) { f.airT -= h; if (f.airT <= 0) land(f); }
+      if (f.airT <= 0 && !run.finisher) {
+        const p = inPond(f, C.POND_SINK_IN);
+        if (p) { sinkFarmer(p); return; }
+      }
 
-      // 작물: 다 자란 걸 밟으면 발동
-      for (const c of run.crops.slice())
+      // 작물: 다 자란 걸 밟으면 발동 (공중에서는 못 밟는다)
+      if (f.airT <= 0) for (const c of run.crops.slice())
         if (c.stage >= 5 && Math.hypot(c.x - f.x, c.y - f.y) < 8) triggerCrop(c);
     }
 
@@ -1215,7 +1283,7 @@
         const x = run.rng.range(C.L + 10, C.R - 10), y = run.rng.range(60, 205);
         const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), run.farmer, ...run.animals]
           .every(o => Math.hypot(o.x - x, o.y - y) > (o.r || 6) + 10);
-        if (ok) { run.crops.push({ x, y, type: run.rng.pick(Object.keys(G.CROPS)), stage: 0 }); break; }
+        if (ok) { run.crops.push({ x, y, type: run.rng.pick(G.cropPool(run.ponds.length > 0)), stage: 0 }); break; }
       }
     }
     if (run.boss && !run.boss.dead && run.turn % C.BOSS_SUMMON_EVERY === 0) summon(run.boss);
@@ -1289,9 +1357,11 @@
   // ---------------------------------------------------------------- 업데이트
   function update(dt) {
     if (run.slowT > 0) { run.slowT -= dt; dt *= 0.3; }   // 마지막 한 방 슬로모션
+    if (run.tutSlow) dt *= 0.12;                          // 처음 연못 앞: 거의 멈추고 손가락이 톡톡
     updateCoins(dt);
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
     run.farmer.animT += dt;
+    if (run.farmer.sunk) run.farmer.sinkT += dt;
     run.farmer.popT = Math.max(0, run.farmer.popT - dt);
     if (run.buddy) {
       const b = run.buddy;
@@ -1331,7 +1401,14 @@
         run.rollT += dt;
         physics(dt);
         const f = run.farmer;
+        if (run.phase !== 'roll') break;   // 연못에 빠짐
         if (!f.quakeDone && run.rollT > 0.15 && speedOf(f) < 45) { f.quakeDone = true; quake(f); }
+        // 점프할 수 있을 때 연못으로 가는 중: 처음 한 번은 거의 멈추고 손가락이 농부를 톡톡 (테스트 봇은 알아서 뜀)
+        if (f.jumps > 0 && f.airT <= 0) {
+          if (botJump && pondAhead(f, 0.07)) jump();
+          else if (!run.tutSlow && !G.Save.tut('jump') && pondAhead(f, 0.3)) { run.tutSlow = true; run.hand = { mode: 'tapFarmer' }; }
+        }
+        if (run.tutSlow && !pondAhead(f, 0.5)) { run.tutSlow = false; run.hand = null; }   // 튕겨서 비껴 갔다
         const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) ||
           cows().some(c => speedOf(c) > C.STOP_SPEED) || run.projectiles.length > 0;
         run.stillT = moving ? 0 : run.stillT + dt;
@@ -1345,6 +1422,7 @@
         for (const e of alive()) {
           e.x = e.ax0 + (e.ax1 - e.ax0) * k;
           e.y = e.ay0 + (e.ay1 - e.ay0) * k;
+          if (!e.def.noDrown && !e.under && inPond(e)) { sinkWalker(e); continue; }
           // 땅속으로 파고 가는 두더지 뒤로 흙이 튄다
           if (e.def.burrow && e.under && u < 0.95 && (e.digT -= dt) <= 0) {
             e.digT = 0.08;
@@ -1663,7 +1741,35 @@
     }
   }
 
+  // 남은 점프: 머리 위 작은 빨간 무
+  let radishPip = null;
+  function drawJumps(f, y) {
+    if (!radishPip) radishPip = G.pixelArtCanvas(['.kVk.', 'kkvkk', 'khphk', 'khhhk', '.kHk.', '..k..']);
+    const n = f.jumps, x0 = Math.round(f.x - (n * 6 - 1) / 2);
+    for (let i = 0; i < n; i++) ctx.drawImage(radishPip, x0 + i * 6, Math.round(y - 6));
+  }
+  // 연못에 빠진 농부: 물 위로 보이는 만큼만, 점점 가라앉고 물결이 퍼진다
+  function drawSunk(f) {
+    const k = Math.min(1, f.sinkT / 0.8), wy = Math.round(f.y + 2);
+    const sh = f.sheets.hurt, fr = Math.min(sh.n - 1, Math.floor(f.sinkT * 10));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, C.W, wy); ctx.clip();
+    drawChar(sh.img, fr, f.x, f.y + 6 + Math.round(k * 16), f.facing < 0);
+    ctx.restore();
+    for (let i = 0; i < 2; i++) {
+      const t = f.sinkT - i * 0.35;
+      if (t < 0) continue;
+      const rr = 4 + t * 12, a = Math.max(0, 0.8 - t * 0.7);
+      ctx.fillStyle = `rgba(220,245,255,${a.toFixed(2)})`;
+      for (let j = 0; j < 20; j++) {
+        const ang = j / 20 * Math.PI * 2;
+        ctx.fillRect(Math.round(f.x + Math.cos(ang) * rr), Math.round(wy + Math.sin(ang) * rr * 0.4), 1, 1);
+      }
+    }
+  }
+
   function drawFarmer(f) {
+    if (f.sunk) { drawSunk(f); return; }
     let anim = 'idle', fps = 8, loop = true;
     const sp = speedOf(f);
     if (run.phase === 'dying') { anim = 'death'; fps = 10; loop = false; }
@@ -1671,8 +1777,11 @@
     const n = f.sheets[anim].n;
     let fr = Math.floor(f.animT * fps);
     fr = loop ? fr % n : Math.min(fr, n - 1);
+    // 점프: 그림자는 땅에 두고 몸만 포물선으로 (높이 뜰수록 그림자가 작아진다)
+    const air = f.airT > 0 ? Math.sin((1 - f.airT / C.JUMP_T) * Math.PI) : 0, lift = Math.round(air * C.JUMP_H);
+    const sw = Math.round(10 - air * 4);
     ctx.fillStyle = 'rgba(40,25,10,0.3)';
-    ctx.fillRect(Math.round(f.x) - 5, Math.round(f.y + 5), 10, 2);
+    ctx.fillRect(Math.round(f.x - sw / 2), Math.round(f.y + 5), sw, 2);
     // 필살기 대기: 발밑에 빛
     if (f.armed) {
       ctx.globalAlpha = 0.55 + 0.35 * Math.sin(time * 10);
@@ -1693,13 +1802,15 @@
       const k = 1 - f.bumpT / 0.2, v = springBack(k, 0.2);
       sx = v; sy = 2 - v;
     }
-    drawChar(f.sheets[anim].img, fr, f.x + jx, f.y + 6, f.facing < 0, null, [sx, sy]);
+    drawChar(f.sheets[anim].img, fr, f.x + jx, f.y + 6 - lift, f.facing < 0, null, [sx, sy]);
     if (f.fire) {
       const v = A.vfx('Fire/Fire Puff');
       ctx.globalAlpha = 0.7;
-      drawStrip(v.img, 32, 32, Math.floor(time * 20) % v.n, f.x - 16, f.y - 20);
+      drawStrip(v.img, 32, 32, Math.floor(time * 20) % v.n, f.x - 16, f.y - 20 - lift);
       ctx.globalAlpha = 1;
     }
+    // 남은 점프 (당기는 동안은 힘 게이지 자리라서 숨김)
+    if (f.jumps > 0 && !(run.phase === 'aim' && aim) && run.phase !== 'dying') drawJumps(f, f.y - 13 - lift);
   }
 
   function drawCoins() {
@@ -1797,7 +1908,7 @@
 
     let x = f.x, y = f.y, vx = p.dx / p.len, vy = p.dy / p.len;
     const r = f.r;
-    let remain = 50 + p.power * 130, dist = 0, target = null;
+    let remain = 50 + p.power * 130, dist = 0, target = null, splash = null;
     const es = solid();
     const bumpers = [...run.rocks, ...sheeps(), ...cages(), ...cows()];
     while (remain > 0) {
@@ -1813,6 +1924,8 @@
       }
       target = f.armed && f.skillKey === 'pierce' ? null : es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r);
       if (target) break;
+      // 이대로 가면 연못에 빠지는 곳: 조준선이 거기서 끊기고 빨간 × (점프로 넘을 수는 있다)
+      if (run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - C.POND_SINK_IN)) { splash = { x, y }; break; }
       if (dist % 7 < st) {
         ctx.globalAlpha = Math.max(0.3, Math.min(1, remain / 50));
         ctx.fillStyle = 'rgba(30,20,10,0.55)';
@@ -1822,6 +1935,13 @@
       }
     }
     ctx.globalAlpha = 1;
+    if (splash) {
+      const cx = Math.round(splash.x), cy = Math.round(splash.y);
+      ctx.fillStyle = '#181425';
+      for (let k = -2; k <= 2; k++) { ctx.fillRect(cx + k - 1, cy + k - 1, 3, 3); ctx.fillRect(cx - k - 1, cy + k - 1, 3, 3); }
+      ctx.fillStyle = Math.floor(time * 6) % 2 ? '#e43b44' : '#f6757a';
+      for (let k = -1; k <= 1; k++) { ctx.fillRect(cx + k, cy + k, 1, 1); ctx.fillRect(cx - k, cy + k, 1, 1); }
+    }
     if (target) {
       ctx.fillStyle = '#ffe066';
       const tx = Math.round(target.x), ty = Math.round(target.y), o = target.r + 2;
@@ -1866,6 +1986,9 @@
     if (h.mode === 'drag') {
       const g = handDrag();
       x = run.farmer.x + 1; y = run.farmer.y + 1 + g.pull; closed = g.pressed;
+    } else if (h.mode === 'tapFarmer') {
+      closed = Math.floor(time * 5) % 2 === 0;
+      x = run.farmer.x + 5; y = run.farmer.y + 2 + (closed ? 1 : 0);
     } else {
       [x, y] = logicalOf(h.el);
       closed = Math.floor(time * 3) % 2 === 0;
@@ -2119,6 +2242,7 @@
   const refreshMute = () => { ui.mute.textContent = S.isMuted() ? '🔇 소리 끔' : '🔊 소리 켬'; };
 
   // ---------------------------------------------------------------- 입력
+  let botJump = false;
   function toLogical(e) {
     const r = stage.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width * C.W, (e.clientY - r.top) / r.height * C.H];
@@ -2128,6 +2252,7 @@
     if (e.target.closest('button, a, input, .panel')) return;
     S.init();
     if (state !== 'play' || paused) return;   // 설정 창이 열려 있으면 창의 버튼으로만
+    if (run.phase === 'roll') { if (jump()) e.preventDefault(); return; }
     if (run.phase !== 'aim') return;
     const [x, y] = toLogical(e);
     aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y, maxLen: 0 };
@@ -2204,6 +2329,9 @@
     // 테스트·디버그용 핸들
     alive,
     shoot(dx, dy, power) { if (state === 'play' && run.phase === 'aim') launchWith(dx, dy, power); },
+    jump: () => state === 'play' && jump(),
+    get botJump() { return botJump; },
+    set botJump(v) { botJump = !!v; },   // 테스트 봇: 연못 바로 앞에서 알아서 점프
     arm() { if (run && run.phase === 'aim') { run.farmer.gauge = 100; onDock(); } },
     jumpToWave(n) { if (state === 'play' && !run.stage) { run.wave = n - 1; nextWave(); } },
     step(dt, n) {

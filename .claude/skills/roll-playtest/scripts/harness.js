@@ -49,9 +49,25 @@ export function unlockAll(stars = 3) {
 // ---------------------------------------------------------------- 봇
 // 노릴 곳: 두목이 나와 있으면 짝수 발에 두목, 아니면 가장 아래(가까운) 적.
 // 구출 판은 닭장을 번갈아, 땅속 두더지만 남으면 두더지가 튀어나올 자리.
+// 연못이 있는데 점프가 없으면 다 익은 빨간 무부터 (사람도 그렇게 한다).
+// 곧게 가다 연못에 빠지는 곳(조준선의 빨간 ×)은 피해서 다음 적을 노린다.
+export function crossesPond(r, t) {
+  const f = r.farmer, d = Math.hypot(t.x - f.x, t.y - f.y) || 1;
+  for (let s = 0; s < d; s += 2) {
+    const x = f.x + (t.x - f.x) * s / d, y = f.y + (t.y - f.y) * s / d;
+    if (r.ponds.some(p => Math.hypot(x - p.x, y - p.y) < p.r - 2)) return true;
+  }
+  return false;
+}
 export function aimTarget(r, shots) {
+  const safe = t => !G.game.botJump || !crossesPond(r, t);
+  if (r.ponds.length && r.farmer.jumps === 0 && G.game.botJump) {
+    const rd = r.crops.filter(c => c.type === 'radish' && c.stage >= 5 && safe(c))
+      .sort((a, b) => Math.hypot(a.x - r.farmer.x, a.y - r.farmer.y) - Math.hypot(b.x - r.farmer.x, b.y - r.farmer.y))[0];
+    if (rd) return rd;
+  }
   const es = r.enemies.filter(e => !e.dead && !e.under).sort((a, b) => b.y - a.y);
-  let t = es[0];
+  let t = es.find(safe) || es[0];
   if (r.boss && !r.boss.dead && !r.boss.under && (shots % 2 === 0 || !t)) t = r.boss;
   const cages = r.animals.filter(a => a.type === 'cage' && !a.broken);
   if (r.goal === 'rescue' && cages.length && (!t || t.y < 150 || shots % 2)) t = cages[0];
@@ -59,11 +75,21 @@ export function aimTarget(r, shots) {
     const m = r.enemies.find(e => !e.dead && e.under);
     t = m ? { x: m.tx, y: m.ty } : { x: 72, y: 100 };
   }
+  // 어디를 노려도 연못을 지나면: 노릴 쪽에서 가장 덜 꺾인, 연못을 안 지나는 쪽으로 (벽에 튕겨 돌아가기)
+  if (!safe(t)) {
+    const f = r.farmer, base = Math.atan2(t.y - f.y, t.x - f.x);
+    for (let da = 10; da <= 180; da += 10) for (const sg of [1, -1]) {
+      const a = base + sg * da * Math.PI / 180, tt = { x: f.x + Math.cos(a) * 60, y: f.y + Math.sin(a) * 60 };
+      if (safe(tt)) return tt;
+    }
+  }
   return t;
 }
 
 // 한 판을 끝까지 둔다. power 0~1 (당긴 힘). 필살기는 게이지가 차면 바로 쓴다.
-export function play(i, power = 1, maxShots = 45) {
+// 점프(빨간 무)가 있으면 연못 바로 앞에서 알아서 뛴다 (G.game.botJump). jump=false 면 안 뜀.
+export function play(i, power = 1, maxShots = 45, jump = true) {
+  G.game.botJump = jump;
   G.game.startStage(i);
   G.game.step(1 / 60, 60);
   let shots = 0;
@@ -81,13 +107,13 @@ export function play(i, power = 1, maxShots = 45) {
   const r = G.game.run, res = r.result || {};
   return {
     stage: G.stageLabel(i), power, win: !!res.win, stars: res.n || 0,
-    shots: r.shots, kills: r.kills, livesLost: r.livesLost, stuck: G.game.state === 'play',
+    shots: r.shots, kills: r.kills, livesLost: r.livesLost, stuck: G.game.state === 'play', sunk: !!r.farmer.sunk,
     conds: (res.conds || []).map(c => ({ t: c.t, got: c.got, need: c.need, ok: c.ok })),
   };
 }
 
 // 한 줄 요약: "2-4 W★3 5발 safe3/3✓ shots5/6✓ @1"
-export const line = o => `${o.stage} ${o.stuck ? '멈춤' : o.win ? 'W' : 'L'}★${o.stars} ${o.shots}발 ` +
+export const line = o => `${o.stage} ${o.stuck ? '멈춤' : o.win ? 'W' : o.sunk ? 'L풍덩' : 'L'}★${o.stars} ${o.shots}발 ` +
   o.conds.slice(1).map(c => `${c.t}${c.got}/${c.need}${c.ok ? '✓' : '✗'}`).join(' ') + ` @${o.power}`;
 
 // 여러 판 × 여러 힘. stages 생략 시 전부
@@ -100,7 +126,8 @@ export function playAll(powers = [1, 0.8, 0.6], stages) {
 }
 
 // 첫 발 하나: 쏘고 멈출 때까지 돌린 뒤 run 을 돌려준다 (손 배치 판이 '첫 발에 저절로 겪게' 되는지 볼 때)
-export function firstShot(i, dx = 0, dy = -1, power = 1) {
+export function firstShot(i, dx = 0, dy = -1, power = 1, jump = true) {
+  G.game.botJump = jump;
   G.game.startStage(i);
   G.game.step(1 / 60, 60);
   const r = G.game.run;

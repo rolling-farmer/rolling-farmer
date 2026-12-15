@@ -22,7 +22,9 @@
 //
 // 새 기믹은 처음 나오는 판에서 '첫 발에 저절로 겪게' 놓는다 (마리오 1-1처럼):
 //   1-1 곧게 쏘면 다 익은 당근을 밟고 → 불붙은 채 고블린 한 방
-//   1-3 곧게 쏘면 바로 앞 고블린이 뒤의 연못으로 풍덩
+//   1-3 곧게 쏘면 빨간 무를 밟고(폴짝 ×3) 바로 앞 연못으로 → 처음 한 번은 거의 멈추고 손가락이 톡톡 → 뛰어넘어 고블린
+//       → 조금 약하게 쏘면 맞은 고블린이 위 연못으로 풍덩
+//       (농부가 연못에 빠지면 그 판 실패, 걸어 내려오던 적도 빠진다)
 //   1-4 곧게 쏘면 약한 닭장이 부서지며 닭이 나온다 → 위 카운터가 1/2
 //   1-7 세게 곧게 쏘면 슬라임이 둘로 갈라져 양옆 고블린을 친다 (약하게 쏘면 통 튕겨 나옴)
 //   1-10 곧게 쏘면 고블린 사이의 폭탄 고블린이 터져 한꺼번에 날아간다
@@ -48,11 +50,11 @@ const CH1 = [
   { name: '옹기종기', goal: 'clear', par: 3, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 3 }],
     waves: [{ e: { goblin: 5 }, form: 'cluster', crops: 3 }] },
 
-  { name: '연못가', goal: 'clear', par: 4, stars: [{ t: 'drown', n: 2 }, { t: 'shots', n: 4 }],
+  { name: '연못가', goal: 'clear', par: 5, stars: [{ t: 'drown', n: 1 }, { t: 'shots', n: 5 }],
     waves: [{ place: {
-      e: [['goblin', 72, 88], ['goblin', 50, 70], ['goblin', 104, 96], ['goblin', 46, 112], ['goblin', 100, 136]],
-      ponds: [[72, 62, 13], [28, 118, 12]],
-      crops: [['cabbage', 114, 176, 5], ['wheat', 36, 168, 2], ['carrot', 92, 192, 1]],
+      e: [['goblin', 72, 92], ['goblin', 50, 70], ['goblin', 98, 72], ['goblin', 34, 110], ['goblin', 110, 112]],
+      ponds: [[72, 146, 13], [72, 50, 12]],
+      crops: [['radish', 72, 194, 5], ['cabbage', 114, 176, 2], ['wheat', 30, 176, 1]],
     } }] },
 
   { name: '닭장 털이', goal: 'rescue', par: 5, spawn: { goblin: 3 },
@@ -93,7 +95,7 @@ const CH1 = [
         e: [['gbomber', 72, 104], ['goblin', 57, 95], ['goblin', 87, 95], ['goblin', 58, 120], ['goblin', 86, 120],
             ['gbomber', 108, 66]],
         ponds: [[28, 96, 12]],
-        crops: [['cabbage', 110, 176, 5], ['pumpkin', 34, 160, 3]],
+        crops: [['cabbage', 110, 176, 5], ['pumpkin', 34, 160, 3], ['radish', 72, 196, 5]],
       }, hp: { gbomber: 1 } },
       { e: { slime: 2, gbomber: 2, goblin: 2 }, form: 'ring', rocks: 1 },
     ] },

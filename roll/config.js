@@ -28,7 +28,12 @@ G.CFG = {
   FRICTION_C: 34,        // 고정 감속 (px/s²)
   ENEMY_FRICTION_MULT: 1.9,
   COW_FRICTION_MULT: 1.3,
-  POND_FRICTION_MULT: 6,
+  POND_FRICTION_MULT: 6,  // 적만 (농부는 연못에 들어가면 빠져서 실패)
+  POND_SINK_IN: 3,       // 연못 가장자리에서 이만큼 안쪽으로 들어가면 빠진다
+  // 점프: 빨간 무를 밟으면 점프 3번 (그 판 끝까지). 구르는 중 화면을 톡 누르면 폴짝
+  JUMP_T: 0.42,          // 공중에 있는 시간
+  JUMP_H: 13,            // 가장 높이 뜨는 높이 (그림만)
+  JUMPS_PER_CROP: 3,
   E_WALL: 0.85,
   E_ENEMY: 0.92,         // 농부↔적 반발
   E_ENEMY_ENEMY: 0.8,
@@ -224,7 +229,10 @@ G.CROPS = {
   pumpkin:   { name: '호박',    power: 'boom',     label: '대폭발!',     color: '#ff6a2a' },
   wheat:     { name: '밀',      power: 'missiles', label: '탄막!',      color: '#e8e1a0' },
   cabbage:   { name: '양배추',   power: 'boost',    label: '재가속!',     color: '#9be15d' },
+  radish:    { name: '빨간 무',  power: 'jump',     label: '폴짝 ×3',     color: '#e43b44', pond: true },   // 연못이 있을 때만 저절로 심긴다
 };
+// 저절로 심는 작물 (연못이 없으면 점프 무는 빼고)
+G.cropPool = hasPond => Object.keys(G.CROPS).filter(k => hasPond || !G.CROPS[k].pond);
 
 // 웨이브마다 바뀌는 지면 (색과 이펙트로 미리 보여준다)
 G.GROUNDS = {

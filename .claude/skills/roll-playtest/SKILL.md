@@ -39,7 +39,7 @@ javascript_tool: const T = await import('/.claude/skills/roll-playtest/scripts/h
 | 함수 | 하는 일 |
 |---|---|
 | `T.playAll([1, 0.8, 0.6], [0, 5, 16])` | 판 × 힘마다 끝까지 두고 한 줄 요약 + 콘솔 오류. 판 번호 생략 시 전부 |
-| `T.play(i, power)` | 한 판 결과 객체 (승패, 별, 발수, 처치, 잃은 호박, 조건별 got/need/ok) |
+| `T.play(i, power)` | 한 판 결과 객체 (승패, 별, 발수, 처치, 잃은 호박, 조건별 got/need/ok). 봇은 연못 앞에서 알아서 뛰고, 점프가 없으면 빨간 무부터, 곧게 가면 연못에 빠지는 곳은 피한다. `T.play(i, p, 45, false)`는 점프도 안 하고 연못도 안 보는 봇(덜렁이) — 요약 줄의 `L풍덩`은 농부가 빠져서 진 것 |
 | `T.firstShot(i, dx, dy, power)` | 첫 발 하나만 쏘고 멈춘 뒤 `run` — 손 배치 판이 "곧게 쏘면 저절로 겪게" 되는지 |
 | `T.sweep(i, r => r.bestHits)` | 첫 발을 각도 −60°~60° × 힘으로 훑어 값의 분포 — 조건이 이룰 만한지 |
 | `T.unlockAll()` | 모든 판 열기 (이 탭 메모리에서만) |

@@ -181,7 +181,8 @@ G.WaveGen = function (seed) {
     const crops = (pl.crops || []).map(([type, x, y, stage]) => { placed.push({ x, y, r: 7 }); return { x, y, type, stage }; });
 
     for (let i = 0; i < (pl.ponds ? 0 : sp.ponds); i++) {
-      const p = place(rng, placed, rng.int(11, 15), C.L + 18, C.R - 18, 120, 190, 6);
+      // 농부가 빠지면 실패라서, 출발선에서 넉넉히 떨어진 가운데쯤에만
+      const p = place(rng, placed, rng.int(11, 15), C.L + 18, C.R - 18, 80, 160, 6);
       if (p) ponds.push(p);
     }
     for (let i = 0; i < (pl.cage ? 0 : sp.cages); i++) {
@@ -204,12 +205,14 @@ G.WaveGen = function (seed) {
       const p = place(rng, placed, 6, C.L + 14, C.R - 14, 80, 195, 10);
       if (p) rocks.push(Object.assign(p, { crystal: true }));
     }
-    const cropTypes = Object.keys(G.CROPS);
+    const cropTypes = G.cropPool(ponds.length > 0);
     for (let i = 0; i < (pl.crops ? 0 : sp.crops); i++) {
-      const p = place(rng, placed, 7, C.L + 10, C.R - 10, 60, 205, 4);
+      // 연못 웨이브: 첫 작물은 다 익은 빨간 무를 아래쪽(농부 가까이)에 — 먼저 밟고 연못을 뛰어넘게
+      const pondRadish = i === 0 && ponds.length > 0;
+      const p = place(rng, placed, 7, C.L + 10, C.R - 10, pondRadish ? 180 : 60, 205, 4) || (pondRadish && place(rng, placed, 7, C.L + 10, C.R - 10, 60, 205, 4));
       if (!p) continue;
       // 웨이브마다 하나는 바로 쓸 수 있게 다 자란 상태로
-      crops.push({ x: p.x, y: p.y, type: rng.pick(cropTypes), stage: i === 0 ? 5 : rng.int(0, 4) });
+      crops.push({ x: p.x, y: p.y, type: pondRadish ? 'radish' : rng.pick(cropTypes), stage: i === 0 ? 5 : rng.int(0, 4) });
     }
 
     return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals };
