@@ -141,6 +141,8 @@ boss — 두목 `Rolling Farmer - Goblin Chief Romp (Loop)` (단조로 급하지
 - 박자를 재서(낮은 소리 세기의 자기상관) 마디 경계를 찾고, 되풀이 끝 자리를 앞 자리와 소리 모양이 가장 닮은 곳으로 1ms 단위까지 맞췄다. 짧게 돌리면 금방 질려서 곡 거의 전체를 돈다(앞 전주는 처음 한 번만).
 - 끝 자리 뒤 1초만 남기고 잘라 128kbps 스테레오 mp3로(1.6MB, 1.8MB). 두 곡 다 -14 LUFS 로 크기가 같다.
 - SUNO 가 받은 스타일 문장은 위 지시문을 V6 가 조금 다시 쓴 것이다(곡 페이지 Styles).
+- **곡 끝 마무리("딴 딴!")는 게임에서 들리지 않는다.** 되풀이 끝 자리가 마무리보다 앞 마디라서, 마무리 전에 되풀이 시작으로 돌아간다. 메인은 마무리가 115.5초부터인데 100.1초에서 돌아가고, 동굴은 113초부터인데 112.2초에서 돌아간다. 그래서 SUNO 에서 마무리 없는 곡을 뽑을 필요가 없다(스타일에 "no ending"을 써도 자주 무시된다).
+- SUNO 에서 곡을 손볼 때 쓸 수 있는 것(곡 ⋯ → Edit): **Extend**(정한 시점부터 이어 만들기 — 마무리 전 시점에서 이으면 곡이 길어진다), **Replace section**(한 구간만 다시 만들기, Pro), Crop·Fade out. 짧은 곡(1분 남짓)은 Extend 로 2분 가까이 늘리면 되풀이가 덜 질린다.
 
 **새로 뽑은 곡 (2026-12-15, v6.1, 길이 Auto):** 텃밭 판 `Hop Skip Harvest (Loop)` [1:02](https://suno.com/song/9b066dac-2359-4e79-b862-8dad753bc30d) · [0:58](https://suno.com/song/64ae7d4e-5b9d-4692-9c20-aa1a8fb6bf5c), 두목 `Goblin Chief Romp (Loop)` [1:10](https://suno.com/song/485104bb-f213-4a90-89b0-e536728785a3) · [1:04](https://suno.com/song/5caea3bb-3321-4555-8305-b2f8f314e241). v6.1 은 길이 Auto 로 1분 남짓이 나온다 — 더 길게 돌리고 싶으면 More Options → Duration → Custom 2:00.
 
