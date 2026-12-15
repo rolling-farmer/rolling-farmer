@@ -342,7 +342,7 @@
   }
   function skillHtml() {
     const cur = Save.skill();
-    return `<div class="cgrid n3">${G.SKILL_ORDER.map(k => {
+    return `<div class="cgrid">${G.SKILL_ORDER.map(k => {
       const d = SK[k], open = Save.skillOpen(k), on = k === cur;
       return `<button class="ccard${on ? ' on' : ''}${open ? '' : ' locked'}" data-skill="${k}"${open ? '' : ' disabled'}>` +
         `<span class="fxbg"><img src="${A.vfxIcon(d.icon)}" alt=""></span><span class="nm">${open ? d.name : G.stageLabel(d.unlock - 1)}</span>` +

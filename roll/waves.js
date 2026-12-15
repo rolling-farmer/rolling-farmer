@@ -178,7 +178,8 @@ G.WaveGen = function (seed) {
         placed.push({ x, y, r: G.ANIMALS[type].r });
         animals.push({ type, x, y, hp });
       }
-    const crops = (pl.crops || []).map(([type, x, y, stage]) => { placed.push({ x, y, r: 7 }); return { x, y, type, stage }; });
+    // 없는 작물(예: 빠진 밀)이 배치에 남아 있으면 그 칸은 건너뛴다 (그림이 없어 화면이 멈추지 않게)
+    const crops = (pl.crops || []).filter(([type]) => G.CROPS[type]).map(([type, x, y, stage]) => { placed.push({ x, y, r: 7 }); return { x, y, type, stage }; });
 
     for (let i = 0; i < (pl.ponds ? 0 : sp.ponds); i++) {
       // 출발 자리(72, 225)에서 넉넉히 떨어진 위쪽 가운데쯤에만, 너무 크지 않게 (판이 좁아서 연못 하나가 길을 다 막지 않게)

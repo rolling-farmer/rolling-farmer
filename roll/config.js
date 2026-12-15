@@ -43,10 +43,9 @@ G.CFG = {
   POND_FRICTION_MULT: 6,  // 적만 (농부는 빠르면 풍덩 — 호박 하나, 느리면 가장자리에서 휘청)
   POND_SINK_IN: 3,       // 연못 가장자리에서 이만큼 안쪽으로 들어가면 빠진다
   TEETER_SPEED: 70,      // 이보다 느리게 연못에 닿으면 빠지지 않고 가장자리에서 휘청 멈춘다 (남은 거리 20px 남짓)
-  // 점프: 빨간 무를 밟으면 점프 3번 (그 판 끝까지). 구르는 중 화면을 톡 누르면 폴짝
+  // 폴짝: 빨간 무를 쥐고 굴리면 그 발에는 연못 바로 앞에서 저절로 뛰어넘는다
   JUMP_T: 0.42,          // 공중에 있는 시간
   JUMP_H: 18,            // 가장 높이 뜨는 높이 (그림만). 13 이면 떴는지 잘 안 보였다
-  JUMPS_PER_CROP: 3,
   E_WALL: 0.85,
   E_ENEMY: 0.92,         // 농부↔적 반발
   E_ENEMY_ENEMY: 0.8,
@@ -66,30 +65,40 @@ G.CFG = {
   GAUGE_START: 40,       // 스테이지 시작 시 게이지
   GAUGE_PER_HIT: 10,     // 한 번 때릴 때마다
 
+  // 작물 바구니와 몬스터 골탕 (G.CROPS)
+  BASKET: 2,             // 바구니 칸. 꽉 차면 다 익은 작물을 밟아도 못 담는다
+  BURN_TURNS: 2,         // 불붙음: 몬스터 차례마다 1 데미지, 이만큼
+  STUN_TURNS: 1,         // 찌릿: 이만큼 몬스터 차례에 못 움직인다
+  ZAP_TARGETS: 3,        // 찌릿: 처음 맞은 몬스터 + 가까운 둘
+  BOOM_R: 30,            // 쾅: 처음 부딪힌 자리 둘레
+  BOOM_DMG: 2,
+  SLIP_TURNS: 2,         // 미끌: 이번 발 + 다음 발까지
+  SLIP_FRICTION: 0.35,   // 미끌한 몬스터가 미끄러질 때 마찰 배율 (작을수록 멀리)
+  TICK_TIME: 0.6,        // 몬스터 차례 앞에 골탕(불·찌릿)이 듣는 걸 보여 주는 시간
+
   // 적 진군
   STEP: 14,              // 한 턴에 내려오는 거리
   ADVANCE_TIME: 0.45,
   BOSS_SUMMON_EVERY: 3,  // 두목이 부하를 부르는 턴 간격
 };
 
-// 필살기 6종. 농부는 한 명이고, '내 농부' 화면에서 하나를 장착해 간다 (새로 열리면 자동 장착).
+// 컨셉: 농부는 몸으로 굴리고(필살기), 밭은 작물로 거든다(몬스터 골탕). 굴리며 거두고, 조준하며 쓴다.
+// 필살기 = 농부의 구르기가 바뀌는 것 4종. 몬스터를 맞혀 게이지를 채우고, 조준할 때 아래 패널을 눌러 쓴다.
+// '내 농장' 화면에서 하나를 장착해 간다 (새로 열리면 자동 장착).
 // unlock = 이 스테이지를 깨면 열림 (0 = 처음부터). icon = 아이콘으로 쓸 이펙트 시트.
-// desc 는 개발 메모 — 화면에는 이름·아이콘만 띄우고, 효과는 써 보며 알게 한다.
+// desc 는 개발 메모 — 화면에는 이름·아이콘만 띄우고, 효과는 조준선 미리보기와 써 보는 것으로 알게 한다.
+// (불꽃 질주는 당근 불붙이기로, 번개 튕김은 해바라기 찌릿으로 합쳤다)
 G.SKILLS = {
   again:  { name: '한 번 더',  unlock: 0,  icon: 'Magic/Buff Up',
             desc: '멈춘 뒤 바로 한 번 더 굴러요. 그동안 적은 안 내려와요.' },
   quake:  { name: '땅울림',    unlock: 2,  icon: 'Explosions/Shockwave',
             desc: '멈추는 자리에 충격파! 주변 적에게 2 데미지.' },
-  blaze:  { name: '불꽃 질주', unlock: 4,  icon: 'Fire/Fire Puff',
-            desc: '최고 속도로 출발하고, 이번엔 모든 공격 +1.' },
   pierce: { name: '뚫고 가기', unlock: 6,  icon: 'Magic/Wind Gust',
             desc: '이번엔 적에게 막히지 않고 뚫고 지나가며 때려요.' },
-  chain:  { name: '번개 튕김', unlock: 8,  icon: 'Lightning/Bolt Strike',
-            desc: '벽·바위에 튕길 때마다 가까운 적에게 벼락.' },
   bloom:  { name: '풍년',      unlock: 10, icon: 'Pickups and UI/Item Glow',
             desc: '밭 작물이 전부 다 자라고, 뺏긴 호박 하나를 되찾아요.' },
 };
-G.SKILL_ORDER = ['again', 'quake', 'blaze', 'pierce', 'chain', 'bloom'];
+G.SKILL_ORDER = ['again', 'quake', 'pierce', 'bloom'];
 
 // 코인: 전투에서 벌어 꾸미기에 쓴다
 G.COINS = {
@@ -238,14 +247,21 @@ G.ANIMALS = {
   cage:  { r: 7, hp: 3 },     // 부수면 닭 구출
 };
 
-// 다 자란(5단계) 작물을 굴러서 밟으면 발동하는 능력. label 은 밟는 순간 외치는 말
+// 작물 = 몬스터 골탕. 다 자란(5단계) 작물을 굴러 밟으면 아래 패널 바구니(BASKET 칸)에 담기고,
+// 조준할 때 바구니 칸을 눌러 쥐면 조준선이 미리 보여 주고, 그 발에 효과가 난다.
+//   burn  이번 발에 부딪힌 몬스터에 불 — 몬스터 차례마다 1 데미지 (BURN_TURNS)
+//   zap   처음 부딪힌 몬스터 + 가까운 둘에 번개 1 데미지, 다음 몬스터 차례에 못 움직임
+//   boom  처음 부딪힌 자리에서 펑 (아무것도 안 맞으면 멈춘 자리)
+//   slip  이번 발에 부딪힌 몬스터가 미끌미끌 — 맞으면 훨씬 멀리 미끄러진다 (SLIP_TURNS)
+//   hop   이번 발에는 연못 바로 앞에서 저절로 폴짝 (몬스터 골탕은 아니고 농부 길잡이 — 연못 판 전용)
+// label 은 머리 위 골탕 이름(짧게), icon = 머리 위·조준선 표시 그림 (game.js STATUS_ART)
+// (밀 탄막은 호박 쾅과 겹쳐서 뺐다)
 G.CROPS = {
-  carrot:    { name: '당근',    power: 'fire',     label: '불덩이!',     color: '#ff8a3d' },
-  sunflower: { name: '해바라기', power: 'thunder',  label: '번개!',      color: '#ffd84a' },
-  pumpkin:   { name: '호박',    power: 'boom',     label: '대폭발!',     color: '#ff6a2a' },
-  wheat:     { name: '밀',      power: 'missiles', label: '탄막!',      color: '#e8e1a0' },
-  cabbage:   { name: '양배추',   power: 'boost',    label: '재가속!',     color: '#9be15d' },
-  radish:    { name: '빨간 무',  power: 'jump',     label: '폴짝 ×3',     color: '#e43b44', pond: true },   // 연못이 있을 때만 저절로 심긴다
+  carrot:    { name: '당근',    power: 'burn', label: '불붙이기', color: '#f77622' },
+  sunflower: { name: '해바라기', power: 'zap',  label: '찌릿',    color: '#fee761' },
+  pumpkin:   { name: '호박',    power: 'boom', label: '쾅',      color: '#ff6a2a' },
+  cabbage:   { name: '양배추',   power: 'slip', label: '미끌',    color: '#63c74d' },
+  radish:    { name: '빨간 무',  power: 'hop',  label: '폴짝',    color: '#e43b44', pond: true },   // 연못이 있을 때만 저절로 심긴다
 };
 // 저절로 심는 작물 (연못이 없으면 점프 무는 빼고)
 G.cropPool = hasPond => Object.keys(G.CROPS).filter(k => hasPond || !G.CROPS[k].pond);

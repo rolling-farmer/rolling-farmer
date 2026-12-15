@@ -298,6 +298,7 @@ window.G = window.G || {};
     basket: () => spriteIcon('icon.basket'),
   };
   const icon = name => ICONS[name]();
+  const cropIcon = t => spriteIcon(`crop.${t}.5`);   // 바구니 칸 (다 자란 작물)
 
   // 코인 (직접 그린 8×8 픽셀)
   const COIN_ART = [
@@ -327,6 +328,6 @@ window.G = window.G || {};
   }
   const coinIcon = () => { coin(); return coinUrl; };
 
-  G.Assets = { load, img, sheets, monsters, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, coin, coinIcon,
+  G.Assets = { load, img, sheets, monsters, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, cropIcon, coin, coinIcon,
                 HAIRS, CHAR_FW, CHAR_FH, CHAR_AX, CHAR_AY };
 })();

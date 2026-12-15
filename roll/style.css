@@ -34,15 +34,19 @@
 #starGoal .chip.ok .st { background-image: var(--ui-star); animation: starPop 0.4s both; }
 #starGoal .chip.fail { opacity: 0.45; }
 
-/* 설정 톱니 (왼쪽 위) */
+/* 일시정지 (왼쪽 위): 단추 틀 없이 Ⅱ 그림만. 누르는 자리는 16u 네모로 넉넉하게, 모서리에서 떼어 둔다 */
 #hud > .gear {
-  top: calc(var(--u) * 3); left: calc(var(--u) * 3); pointer-events: auto;
-  width: calc(var(--u) * 13); height: calc(var(--u) * 13); padding: 0; display: flex; align-items: center; justify-content: center;
-  border-radius: calc(var(--u) * 3); background: linear-gradient(#fffaf0, #f3e3c3);
-  box-shadow: inset 0 calc(var(--u) * 0.6) 0 #fff, 0 calc(var(--u) * 1) 0 #b08a5a, 0 calc(var(--u) * 1.8) 0 #2a1d12;
+  top: calc(var(--u) * 3.5); left: calc(var(--u) * 4); pointer-events: auto;
+  width: calc(var(--u) * 16); height: calc(var(--u) * 16); padding: 0; border: 0; border-radius: 0; box-shadow: none;
+  background: var(--ui-pause) center / calc(var(--u) * 11) calc(var(--u) * 11) no-repeat; image-rendering: pixelated;
+  filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(24, 20, 37, 0.45));
 }
-#hud > .gear:active { transform: translateY(calc(var(--u) * 0.8)); box-shadow: 0 calc(var(--u) * 0.3) 0 #b08a5a, 0 calc(var(--u) * 1) 0 #2a1d12; }
-#stageInfo { left: calc(var(--u) * 19); }
+#hud > .gear:active { transform: translateY(calc(var(--u) * 0.8)); filter: none; }
+#stageInfo { left: calc(var(--u) * 21); top: calc(var(--u) * 5); }
+/* 작물·골탕 외침 (색은 작물마다 game.js 가 넣는다) */
+.floater.crop { font-weight: 900; }
+.floater.zap, .floater.ready { color: #fee761; }
+.floater.dmg.burn { color: #f77622; }
 
 #bossBar { top: calc(var(--u) * 16); left: 50%; transform: translateX(-50%); width: calc(var(--u) * 88); text-align: center; }
 #bossBar .nm { font-size: max(9px, calc(var(--u) * 4.2)); font-weight: 900; color: #ff9a7a; }
@@ -152,6 +156,16 @@
 #dockSkill.ready { border-color: #ffe066; animation: glow 0.8s ease-in-out infinite alternate; }
 #dockSkill.ready .g i { background: linear-gradient(#ffe066, #ff9a3d); }
 #dockSkill.ready .sk { opacity: 1; }
+#dockSkill.ready .rd { display: block; animation: rdBob 0.5s ease-in-out infinite alternate; }
+@keyframes rdBob { from { transform: translateY(0); } to { transform: translateY(calc(var(--u) * -1.2)); } }
+/* 다 찬 동안: 얼굴 둘레 노란 픽셀 테두리가 깜빡, 다 찬 순간(pop): 얼굴이 통 커졌다가 번쩍 */
+#dockSkill.ready:not(.armed) .pt { animation: ptGlow 0.6s steps(1) infinite; }
+@keyframes ptGlow {
+  0% { filter: drop-shadow(var(--u) 0 0 #fee761) drop-shadow(calc(var(--u) * -1) 0 0 #fee761) drop-shadow(0 var(--u) 0 #fee761) drop-shadow(0 calc(var(--u) * -1) 0 #fee761); }
+  50% { filter: none; }
+}
+#dockSkill.pop .pt { animation: skillPop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes skillPop { 0% { transform: scale(1.5); filter: brightness(2.4); } 100% { transform: scale(1); filter: brightness(1); } }
 #dockSkill.armed .rd { display: block; }
 #dockSkill.armed { background: #a0461a; }
 #dockSkill.armed .rd { background: #fff; }
@@ -161,8 +175,47 @@
   from { box-shadow: 0 calc(var(--u) * 0.8) 0 #1c130c, 0 0 0 0 rgba(255, 224, 102, 0); }
   to { box-shadow: 0 calc(var(--u) * 0.8) 0 #1c130c, 0 0 calc(var(--u) * 3) calc(var(--u) * 0.8) rgba(255, 224, 102, 0.85); }
 }
+/* 바구니 두 칸: 엮은 바구니(앞)·입구 그늘(뒤) 사이에 작물을 2배로 꽂아서 위로 솟게 (작아 보이지 않게) */
+#dockBasket { flex: none; display: flex; gap: calc(var(--u) * 2); align-self: flex-end; margin: 0 calc(var(--u) * 1) calc(var(--u) * 0.5); }
+#dockBasket.nope { animation: nope 0.3s; }
+#dockBasket .bslot {
+  position: relative; width: calc(var(--u) * 20); height: calc(var(--u) * 15); padding: 0; border: 0; background: none;
+  image-rendering: pixelated; transition: transform 0.12s;
+}
+#dockBasket .bslot::before, #dockBasket .bslot::after { content: ''; position: absolute; left: 0; width: 100%; image-rendering: pixelated; pointer-events: none; }
+#dockBasket .bslot::before { bottom: calc(var(--u) * 8); height: calc(var(--u) * 6); background: var(--ui-basket-back) center / 100% 100% no-repeat; }
+#dockBasket .bslot::after { bottom: 0; height: calc(var(--u) * 11); background: var(--ui-basket) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(20, 12, 6, 0.6)); }
+#dockBasket .bslot img {
+  position: absolute; left: 50%; bottom: calc(var(--u) * 4); transform: translateX(-50%); transform-origin: 50% 100%;
+  image-rendering: pixelated; pointer-events: none; display: none;
+}
+#dockBasket .bslot.has img { display: block; }
+#dockBasket .bslot:not(.has) { opacity: 0.55; }
+#dockBasket .bslot.can img { animation: cropBob 1.1s ease-in-out infinite; }
+#dockBasket .bslot.on { transform: translateY(calc(var(--u) * -3)); }
+#dockBasket .bslot.on::after { background-image: var(--ui-basket-on); }
+#dockBasket .bslot.on img {
+  filter: drop-shadow(var(--u) 0 0 #fee761) drop-shadow(calc(var(--u) * -1) 0 0 #fee761)
+          drop-shadow(0 var(--u) 0 #fee761) drop-shadow(0 calc(var(--u) * -1) 0 #fee761);
+  animation: cropHeld 0.5s ease-in-out infinite alternate;
+}
+#dockBasket .bslot.got img { animation: cropGot 0.5s cubic-bezier(0.3, 1.4, 0.5, 1); }
+#dockBasket .bslot.call img { animation: cropCall 0.5s ease-in-out infinite; }
+#dockBasket .bslot.nope { animation: nope 0.3s; }
+@keyframes cropBob { 0%, 60%, 100% { transform: translateX(-50%); } 75% { transform: translateX(-50%) translateY(calc(var(--u) * -2.5)); } }
+@keyframes cropHeld { from { transform: translateX(-50%) translateY(calc(var(--u) * -1)); } to { transform: translateX(-50%) translateY(calc(var(--u) * -3)); } }
+@keyframes cropGot {
+  0% { transform: translateX(-50%) scale(1.5); filter: brightness(2.2); }
+  100% { transform: translateX(-50%) scale(1); filter: brightness(1); }
+}
+@keyframes cropCall {
+  0%, 100% { transform: translateX(-50%) rotate(0); }
+  25% { transform: translateX(-50%) translateY(calc(var(--u) * -4)) rotate(-8deg); }
+  75% { transform: translateX(-50%) translateY(calc(var(--u) * -4)) rotate(8deg); }
+}
 #dockCoins {
-  flex: none; min-width: calc(var(--u) * 22); display: flex; align-items: center; gap: calc(var(--u) * 1);
+  flex: none; min-width: calc(var(--u) * 18); display: flex; align-items: center; gap: calc(var(--u) * 1);
   font-size: max(10px, calc(var(--u) * 5)); font-weight: 900; color: #ffe066;
   text-shadow: 0 calc(var(--u) * 0.5) 0 #2a1d12; pointer-events: none;
 }

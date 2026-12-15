@@ -17,7 +17,7 @@
     hud: $('hud'), score: $('score'), stageN: $('stageN'), goalN: $('goalN'), starGoal: $('starGoal'),
     shot: $('shotCombo'), shotN: $('shotCombo').querySelector('.n'), banner: $('banner'),
     flash: $('flash'), floaters: $('floaters'), boss: $('bossBar'), bossFill: $('bossFill'), stamp: $('stamp'),
-    dock: $('dock'), dockBtn: $('dockSkill'), dockCoinN: $('dockCoinN'), dockCoins: $('dockCoins'),
+    dock: $('dock'), dockBtn: $('dockSkill'), basket: $('dockBasket'), dockCoinN: $('dockCoinN'), dockCoins: $('dockCoins'),
     hand: $('tutHand'),
     loading: $('loading'), loadText: $('loadText'), over: $('over'), overStats: $('overStats'),
     pause: $('pause'), mute: $('btnMute'), gear: $('btnGear'), pauseConds: $('pauseConds'), pauseStage: $('pauseStage'),
@@ -182,7 +182,7 @@
         case 'safe': return '호박 지키기';
         case 'shots': return `${c.n}발 안에 깨기`;
         case 'kills': return `${c.n}마리 물리치기`;
-        case 'harvest': return `다 자란 작물 ${c.n}번 밟기`;
+        case 'harvest': return `작물 ${c.n}개 거두기`;
         case 'combo': return `한 번에 ${c.n}마리 맞히기`;
         case 'drown': return `연못에 ${c.n}마리 풍덩`;
       }
@@ -228,8 +228,9 @@
     return { kind: 'farmer', x: C.FARMER_X, y: C.FARMER_Y, vx: 0, vy: 0, r: C.FARMER_R, m: 1,
              facing: 1, fire: false, inPond: false, animT: 0, look, sheets: A.farmerSheets(look),
              trail: G.lookItem('trail', look.trail).vfx || null,
-             skillKey, gauge: C.GAUGE_START, armed: false, skill: null, bounces: 0, pierced: null, quakeDone: true, chainLeft: 0,
-             popT: 0, bumpT: 0, jumps: 0, airT: 0, sunk: false, sinkT: 0 };
+             skillKey, gauge: C.GAUGE_START, armed: false, skill: null, bounces: 0, pierced: null, quakeDone: true,
+             carry: null, carryDone: true, hop: false, slick: false,   // 이번 발에 쥔 작물 (G.CROPS)
+             popT: 0, bumpT: 0, airT: 0, sunk: false, sinkT: 0 };
   }
 
   // cfg: { mode: 'stage', stage: 번호, skill } | { mode: 'endless' | 'daily', seed }
@@ -250,6 +251,7 @@
       cagesTotal: 0, cagesBroken: 0, boss: null, extraShot: false,
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
       hitstop: 0, shake: 0, seen: new Set(), hand: null, tutSkill: false, result: null,
+      basket: [], pick: -1, cropFx: [], parts: [], bolts: [], stars: [], fullShown: false, pondWarn: false, callSlot: -1,   // 바구니 {type, in}, pick = 쥔 칸
       slowT: 0, slowX: 0, slowY: 0, slams: 0, stampT: 0, finisher: false,
     };
     run.theme = st && st.ch === 2 ? 'cave' : 'farm';
@@ -369,9 +371,10 @@
     });
   }
 
-  function floater(text, x, y, cls) {
+  function floater(text, x, y, cls, color) {
     const el = document.createElement('div');
     el.className = 'floater ' + (cls || '');
+    if (color) el.style.color = color;
     el.textContent = text;
     // 데미지 숫자는 좌우로 조금씩 흩어져 떨어진다
     if (/\bdmg\b/.test(cls || '')) el.style.setProperty('--dx', `${Math.round((Math.random() * 2 - 1) * 8)}`);
@@ -425,21 +428,29 @@
     const len = Math.hypot(dx, dy) || 1;
     f.skill = f.armed ? f.skillKey : null;
     f.armed = false;
-    let sp = C.MAX_SPEED * (0.2 + 0.8 * power);
-    if (f.skill === 'blaze') sp = C.MAX_SPEED * 1.15;
+    // 쥔 작물을 바구니에서 꺼내 이번 발에 들고 간다
+    f.carry = null;
+    if (run.pick >= 0 && run.basket[run.pick]) f.carry = run.basket.splice(run.pick, 1)[0].type;
+    run.pick = -1;
+    const pw = f.carry ? G.CROPS[f.carry].power : null;
+    const sp = C.MAX_SPEED * (0.2 + 0.8 * power);
     f.vx = dx / len * sp;
     f.vy = dy / len * sp;
-    f.fire = f.skill === 'blaze';
+    f.fire = pw === 'burn';
+    f.slick = pw === 'slip';
+    f.hop = pw === 'hop';
+    f.carryDone = !(pw === 'zap' || pw === 'boom');
     f.bounces = 0;
     f.pierced = new Set();
     f.quakeDone = f.skill !== 'quake';
-    f.chainLeft = f.skill === 'chain' ? 6 : 0;
+    run.fullShown = false;
     run.phase = 'roll';
     run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set(); run.slams = 0;
     run.shots++; run.shotsThisWave++;
     f.popT = 0.3; f.bumpT = 0;
     for (const e of run.enemies) if (e.alertT > 0.4) e.alertT = 0.4;
     if (f.skill) castSkill(f);
+    if (f.carry) { const d = G.CROPS[f.carry]; floater(d.label + '!', f.x, f.y - 24, 'crop', d.color); spark(f.x, f.y - 16, d.color, 6, 45); }
     addVfx('Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false });
     S.jump();
     run.hand = null;
@@ -513,6 +524,7 @@
         (b.kind === 'farmer' ? 1 : b.kind === 'animal' ? C.COW_FRICTION_MULT : C.ENEMY_FRICTION_MULT);
       if (b.kind === 'farmer') { if (b.airT > 0) mult *= 0.3; }   // 공중에서는 거의 안 느려진다
       else if (inPond(b)) mult *= C.POND_FRICTION_MULT;
+      if (b.slip > 0) mult *= C.SLIP_FRICTION;   // 양배추 미끌: 맞으면 훨씬 멀리
       if (run.rollT > C.LATE_ROLL) mult *= 1 + (run.rollT - C.LATE_ROLL) * 2;   // 오래 구르면 점점 멈추게
       const ns = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * mult * h);
       b.vx *= ns / sp; b.vy *= ns / sp;
@@ -552,14 +564,9 @@
     }
   }
 
-  // 번개 튕김 필살기: 튕길 때마다 가까운 적에게 벼락
   function onFarmerBounce(f) {
     f.bounces++;
     if (f.popT <= 0) f.bumpT = 0.2;
-    if (f.chainLeft > 0) {
-      const t = nearestEnemy(f.x, f.y);
-      if (t) { f.chainLeft--; strike(t); S.zap(); }
-    }
   }
 
   function collide(a, b, e, onHit) {
@@ -596,13 +603,15 @@
 
   function farmerHitDamage(f, impact) {
     const heavy = impact >= C.HEAVY_HIT_SPEED;
-    return { dmg: 1 + (heavy ? 1 : 0) + (f.fire ? 1 : 0), heavy, crit: false };
+    return { dmg: 1 + (heavy ? 1 : 0), heavy, crit: false };
   }
 
   function onFarmerHit(e, impact, mx, my) {
     if (impact < 25 || e.hitCD > 0 || e.dead) return;
     e.hitCD = 0.12;
     const f = run.farmer;
+    cropTouch(e, mx, my);
+    if (e.dead) return;
     let { dmg, heavy, crit } = farmerHitDamage(f, impact);
     let cls = crit ? 'boom' : dmg > 1 ? 'gold' : '';
     if (e.def.shield) {
@@ -687,7 +696,7 @@
   function onCageHit(cg, b, impact) {
     if (cg.broken || cg.hitCD > 0) return;
     let dmg = 0;
-    if (b.kind === 'farmer' && impact > 25) dmg = farmerHitDamage(b, impact).dmg;
+    if (b.kind === 'farmer' && impact > 25) { dmg = farmerHitDamage(b, impact).dmg; cropTouch(null, cg.x, cg.y); }
     else if (b.kind === 'enemy' && impact > C.WALL_SLAM_SPEED * 0.8) dmg = 1;
     else if (b.kind === 'animal' && impact > C.COW_HIT_SPEED) dmg = 1;
     if (dmg) damageCage(cg, dmg);
@@ -726,8 +735,49 @@
     const f = run.farmer;
     const was = f.gauge >= 100;
     f.gauge = Math.min(100, f.gauge + C.GAUGE_PER_HIT);
-    if (!was && f.gauge >= 100) { addVfx('Pickups and UI/Level Up', f.x, f.y - 10); S.milestone(); }
+    if (!was && f.gauge >= 100) { addVfx('Pickups and UI/Level Up', f.x, f.y - 10); S.milestone(); skillReady(); }
     updateDock();
+  }
+
+  // 필살기 게이지가 다 찬 순간: 농부 둘레에 빛 고리·불똥, 별똥 다섯이 아래 농부 칸으로 날아가 닿으면 칸이 번쩍
+  function skillReady() {
+    const f = run.farmer;
+    ring(f.x, f.y - 6, '#fee761', 16);
+    spark(f.x, f.y - 6, '#fee761', 10, 70);
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i - 2) * 0.6;
+      run.stars.push({ x: f.x, y: f.y - 6, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, t: -i * 0.05, last: i === 4 });
+    }
+  }
+  function updateStars(dt) {
+    if (!run.stars.length) return;
+    const [tx, ty] = logicalOf(ui.dockBtn);
+    for (const p of run.stars) {
+      p.t += dt;
+      if (p.t < 0) continue;
+      if (p.t < 0.25) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; continue; }
+      if (p.sx == null) { p.sx = p.x; p.sy = p.y; }
+      const k = Math.min(1, (p.t - 0.25) / 0.45), e = k * k;
+      p.x = p.sx + (tx - p.sx) * e; p.y = p.sy + (ty - p.sy) * e;
+      if (k >= 1) {
+        p.done = true;
+        if (p.last) {
+          ui.dockBtn.classList.remove('pop'); void ui.dockBtn.offsetWidth; ui.dockBtn.classList.add('pop');
+          floater('필살기 준비!', tx, ty - 12, 'ready');
+          S.coin();
+        }
+      }
+    }
+    run.stars = run.stars.filter(p => !p.done);
+  }
+  function drawStars() {
+    for (const p of run.stars) {
+      if (p.t < 0) continue;
+      const x = Math.round(p.x), y = Math.round(p.y);
+      ctx.fillStyle = '#fee761';
+      ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, 1, 1);
+    }
   }
 
   // 코인: 그 자리에서 튀어 올랐다가 아래 패널의 코인 칸으로 날아간다
@@ -895,51 +945,219 @@
     updateHud();
   }
 
-  function triggerCrop(c) {
+  // ---------------------------------------------------------------- 작물 바구니·몬스터 골탕
+  // 다 익은 작물을 밟으면 바구니로: 그 자리에서 통 튀어 오르고(번쩍·고리·불꽃), 아래 패널 바구니 칸으로 날아가 담긴다.
+  // 바구니가 꽉 차 있으면 밟아도 그대로 (한 발에 한 번 '가득!')
+  function harvestCrop(c) {
+    if (run.basket.length >= C.BASKET) {
+      if (!run.fullShown) { run.fullShown = true; basketFull(); }
+      return;
+    }
     const def = G.CROPS[c.type];
-    const f = run.farmer;
     run.crops.splice(run.crops.indexOf(c), 1);
     run.harvested++;
+    const item = { type: c.type, in: false };
+    run.basket.push(item);
+    run.cropFx.push({ item, x: c.x, y: c.y - 4, x0: c.x, y0: c.y - 4, t: 0, s: 1 });
     addVfx('Pickups and UI/Star Burst', c.x, c.y - 4);
-    floater(def.label, c.x, c.y - 12, 'good');
+    ring(c.x, c.y - 4, def.color, 15);
+    spark(c.x, c.y - 4, def.color, 10, 70);
+    floater(def.name + '!', c.x, c.y - 16, 'crop', def.color);
+    hitstop(0.05);
     run.score += 30;
     S.harvest();
-    switch (def.power) {
-      case 'fire':
-        f.fire = true;
-        addVfx('Fire/Fire Puff', f.x, f.y - 3);
-        break;
-      case 'thunder': {
-        addVfx('Lightning/Chain Lightning', c.x, c.y - 4);
-        const targets = solid().sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)).slice(0, 3);
-        for (const t of targets) strike(t);
-        S.zap();
-        shake(2);
-        break;
+    updateDock();
+    updateHud();
+  }
+
+  function basketFull() {
+    const [x, y] = logicalOf(ui.basket);
+    floater('가득!', x, y - 8, 'miss');
+    ui.basket.classList.remove('nope'); void ui.basket.offsetWidth; ui.basket.classList.add('nope');
+    S.whiff();
+  }
+
+  // 바구니 칸 i 의 가운데 (논리 좌표)
+  function slotTarget(i) {
+    const el = ui.basket.children[Math.max(0, Math.min(i, ui.basket.children.length - 1))];
+    if (!el) return [C.W / 2, C.H - 12];
+    const r = el.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    if (!sr.width) return [C.W / 2, C.H - 12];
+    return [(r.left + r.width / 2 - sr.left) / sr.width * C.W, (r.top + r.height / 2 - sr.top) / sr.height * C.H];
+  }
+
+  // 담기는 작물: 0.32초 위로 통 (커졌다가) → 0.5초 동안 바구니 칸으로 포물선. 닿으면 칸이 통 튀고 반짝
+  function updateCropFx(dt) {
+    for (const c of run.cropFx) {
+      c.t += dt;
+      if (c.t < 0.32) {
+        const k = c.t / 0.32;
+        c.x = c.x0; c.y = c.y0 - Math.sin(k * Math.PI / 2) * 14;
+        c.s = 1 + 0.8 * Math.sin(Math.min(1, k * 1.6) * Math.PI / 2) - 0.3 * k;
+        continue;
       }
-      case 'boom':
-        explode(c.x, c.y, 32, 2);
-        break;
-      case 'missiles':
-        for (let i = 0; i < 8; i++) {
-          const a = i / 8 * Math.PI * 2;
-          run.projectiles.push({ x: c.x, y: c.y - 3, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, a, t: 0 });
-        }
-        S.zap();
-        break;
-      case 'jump':   // 큰 이펙트 없이: 바로 뒤 연못 앞에서 농부가 잘 보여야 한다
-        f.jumps = C.JUMPS_PER_CROP;
-        break;
-      case 'boost': {
-        const sp = speedOf(f);
-        const nx = sp > 1 ? f.vx / sp : 0, ny = sp > 1 ? f.vy / sp : -1;
-        f.vx = nx * C.MAX_SPEED; f.vy = ny * C.MAX_SPEED;
-        run.rollT = Math.min(run.rollT, 3);
-        addVfx('Magic/Wind Gust', f.x, f.y - 3, { fps: 30 });
-        addVfx('Magic/Buff Up', f.x, f.y - 6);
-        S.wind();
-        break;
+      if (c.sx == null) { c.sx = c.x; c.sy = c.y; }
+      const i = run.basket.indexOf(c.item), [tx, ty] = slotTarget(i);
+      const k = Math.min(1, (c.t - 0.32) / 0.5), e = k * k * (3 - 2 * k);
+      c.x = c.sx + (tx - c.sx) * e;
+      c.y = c.sy + (ty - c.sy) * e - Math.sin(k * Math.PI) * 16;
+      c.s = 1.5 - 0.5 * k;
+      if (k >= 1) {
+        c.done = true;
+        c.item.in = true;
+        const el = ui.basket.children[i];
+        if (el) { el.classList.remove('got'); void el.offsetWidth; el.classList.add('got'); }
+        S.ting();
+        updateDock();
       }
+    }
+    run.cropFx = run.cropFx.filter(c => !c.done);
+  }
+
+  function drawCropFx() {
+    for (const c of run.cropFx) {
+      const im = A.img[`crop.${c.item.type}.5`];
+      const w = Math.round(im.width * c.s), h = Math.round(im.height * c.s);
+      ctx.drawImage(im, Math.round(c.x - w / 2), Math.round(c.y - h / 2), w, h);
+      if (c.t < 0.08) {   // 뽑히는 순간 하얗게 번쩍
+        ctx.globalAlpha = 0.8; ctx.fillStyle = '#ffffff';
+        pixelCircle(ctx, c.x, c.y, Math.round(6 * c.s), '#ffffff');
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  // 쥐고 굴린 작물이 몬스터에 닿았을 때 (e = null 이면 닭장)
+  function cropTouch(e, x, y) {
+    const f = run.farmer;
+    if (!f.carry || run.phase !== 'roll') return;
+    const pw = G.CROPS[f.carry].power;
+    if (pw === 'burn') { if (e) setBurn(e); }
+    else if (pw === 'slip') { if (e) setSlip(e); }
+    else if (!f.carryDone) { f.carryDone = true; cropBurst(pw, x, y, e); }
+  }
+  // 쾅·찌릿: 처음 부딪힌 자리 (아무것도 안 맞으면 멈춘 자리, endShot)
+  function cropBurst(pw, x, y, first) {
+    if (pw === 'boom') explode(x, y, C.BOOM_R, C.BOOM_DMG);
+    else if (pw === 'zap') zap(x, y, first);
+  }
+
+  // 찌릿을 맞을 몬스터: 처음 맞은 몬스터 + 그와 가장 가까운 둘 (조준선 미리보기도 같은 걸 쓴다)
+  function zapTargets(x, y, first) {
+    const cx = first ? first.x : x, cy = first ? first.y : y;
+    const rest = solid().filter(e => e !== first).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+    return (first ? [first, ...rest] : rest).slice(0, C.ZAP_TARGETS);
+  }
+  function zap(x, y, first) {
+    const ts = zapTargets(x, y, first);
+    if (!ts.length) return;
+    run.bolts.push({ pts: [[x, y], ...ts.map(t => [t.x, t.y - 4])], t: 0 });
+    addVfx('Lightning/Chain Lightning', x, y - 4);
+    for (const t of ts) { strike(t); setStun(t); }
+    S.zap(); shake(2.5); hitstop(0.06);
+  }
+
+  // 몬스터 골탕 상태 (머리 위 아이콘 · 몸에 이펙트). 숫자 = 남은 몬스터 차례
+  function setBurn(e) {
+    if (e.dead) return;
+    if (!(e.burn > 0)) { e.statusT = 0; addVfx('Hit Sparks/Fire Hit', e.x, e.y - 4); S.crumble(); }
+    e.burn = C.BURN_TURNS;
+  }
+  function setStun(e) {
+    if (e.dead) return;
+    if (!(e.stun > 0)) e.statusT = 0;
+    e.stun = Math.max(e.stun || 0, C.STUN_TURNS);
+  }
+  function setSlip(e) {
+    if (e.dead) return;
+    if (!(e.slip > 0)) { e.statusT = 0; spark(e.x, e.y - 4, '#63c74d', 6, 45); }
+    e.slip = C.SLIP_TURNS;
+  }
+  const hasStatus = e => e.burn > 0 || e.stun > 0 || e.slip > 0;
+
+  // 몬스터 차례 앞: 골탕이 듣는 걸 천천히 보여 준다 (불 → 1 데미지, 찌릿 → 이번엔 못 움직임)
+  function startTick() {
+    run.phase = 'tick'; run.tickT = 0;
+    let zapped = false;
+    for (const e of alive()) {
+      if (e.stun > 0) {
+        e.stun--; e.frozen = true; zapped = true;
+        floater('찌릿!', e.x, e.y - 20 - (e.def.boss ? 12 : 0), 'zap');
+        addVfx('Lightning/Thunder Impact', e.x, e.y - 3, { alpha: 0.8 });
+      }
+      if (e.slip > 0) e.slip--;
+    }
+    for (const e of alive()) if (e.burn > 0) { e.burn--; burnHit(e); }
+    if (zapped) S.zap();
+  }
+  function burnHit(e) {
+    addVfx('Fire/Fire Puff', e.x, e.y - 6);
+    addVfx('Hit Sparks/Fire Hit', e.x, e.y - 4);
+    e.hp -= 1; e.hurtT = 0.25;
+    floater('1', e.x, e.y - 12 - (e.def.boss ? 12 : 0), 'dmg d1 burn');
+    S.hit(1);
+    if (e.def.boss) updateBossBar();
+    if (e.hp <= 0) kill(e);
+  }
+
+  // ---------------------------------------------------------------- 작은 이펙트 (픽셀 불꽃·퍼지는 고리·번개 줄)
+  function spark(x, y, color, n, sp) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = sp * (0.5 + Math.random() * 0.6);
+      run.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.4, t: 0, life: 0.35 + Math.random() * 0.25, color });
+    }
+  }
+  function ring(x, y, color, r) { run.parts.push({ ring: true, x, y, r, t: 0, life: 0.32, color }); }
+  function updateParts(dt) {
+    for (const p of run.parts) {
+      p.t += dt;
+      if (!p.ring) { p.vy += 160 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; }
+    }
+    run.parts = run.parts.filter(p => p.t < p.life);
+    for (const b of run.bolts) b.t += dt;
+    run.bolts = run.bolts.filter(b => b.t < 0.3);
+  }
+  function drawParts() {
+    for (const p of run.parts) {
+      const k = p.t / p.life;
+      if (p.ring) {
+        ctx.globalAlpha = 1 - k;
+        pixelRingLine(p.x, p.y, Math.max(2, Math.round(p.r * (0.25 + 0.75 * Math.sqrt(k)))), p.color);
+      } else {
+        ctx.globalAlpha = Math.min(1, 2 * (1 - k));
+        ctx.fillStyle = p.color;
+        const sz = k < 0.5 ? 2 : 1;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), sz, sz);
+      }
+    }
+    ctx.globalAlpha = 1;
+    for (const b of run.bolts) {
+      ctx.globalAlpha = 1 - b.t / 0.3;
+      for (let i = 1; i < b.pts.length; i++) zigzag(b.pts[i - 1], b.pts[i], Math.floor(time * 30) % 2 ? '#fee761' : '#ffffff', b.t * 97 + i);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 1px 픽셀 원 (테두리만)
+  function pixelRingLine(cx, cy, r, color) {
+    ctx.fillStyle = color;
+    const n = Math.max(12, Math.round(r * 6.3));
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+    }
+  }
+  // 두 점 사이 번개 줄 (지그재그, seed 로 모양 고정)
+  function zigzag([x0, y0], [x1, y1], color, seed) {
+    const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(d / 6));
+    const nx = -(y1 - y0) / (d || 1), ny = (x1 - x0) / (d || 1);
+    let px = x0, py = y0;
+    ctx.fillStyle = color;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n, off = i === n ? 0 : (Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453 % 1) * 4;
+      const qx = x0 + (x1 - x0) * k + nx * off, qy = y0 + (y1 - y0) * k + ny * off;
+      const m = Math.max(Math.abs(qx - px), Math.abs(qy - py));
+      for (let j = 0; j <= m; j++) ctx.fillRect(Math.round(px + (qx - px) * j / (m || 1)), Math.round(py + (qy - py) * j / (m || 1)), 1, 1);
+      px = qx; py = qy;
     }
   }
 
@@ -947,13 +1165,11 @@
   // 구르는 중 화면을 톡: 무로 얻은 점프를 하나 써서 폴짝 (공중에서는 연못·작물 위를 그냥 지나간다)
   function jump() {
     const f = run.farmer;
-    if (run.phase !== 'roll' || f.jumps <= 0 || f.airT > 0 || f.sunk) return false;
-    f.jumps--;
+    if (run.phase !== 'roll' || !f.hop || f.airT > 0 || f.sunk) return false;
     f.airT = C.JUMP_T;
     f.popT = 0.3; f.bumpT = 0;
     addVfx('Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false, alpha: 0.8 });
     S.jump();
-    if (run.tutSlow) { run.tutSlow = false; run.hand = null; G.Save.setTut('jump'); }
     return true;
   }
   function land(f) {
@@ -980,7 +1196,7 @@
     f.x += (p.x - f.x) * 0.25; f.y += (p.y - f.y) * 0.25;
     for (const b of [f, ...run.enemies, ...run.animals]) b.vx = b.vy = 0;
     run.projectiles = [];
-    run.tutSlow = false; run.hand = null;
+    run.hand = null;
     addVfx('Magic/Water Splash', f.x, f.y - 3);
     addVfx('Magic/Water Splash', f.x - 6, f.y, { alpha: 0.8 });
     addVfx('Magic/Water Splash', f.x + 6, f.y, { alpha: 0.8 });
@@ -1083,9 +1299,9 @@
         if (p) { if (speedOf(f) >= C.TEETER_SPEED) { sinkFarmer(p); return; } teeter(f, p); }
       }
 
-      // 작물: 다 자란 걸 밟으면 발동 (공중에서는 못 밟는다)
+      // 작물: 다 자란 걸 밟으면 바구니로 (공중에서는 못 밟는다)
       if (f.airT <= 0) for (const c of run.crops.slice())
-        if (c.stage >= 5 && Math.hypot(c.x - f.x, c.y - f.y) < 8) triggerCrop(c);
+        if (c.stage >= 5 && Math.hypot(c.x - f.x, c.y - f.y) < 8) harvestCrop(c);
     }
 
     // 탄막
@@ -1117,6 +1333,9 @@
     }
     if (f.fire && sp > 40 && run.trailT <= 0) { run.trailT = 0.04; addVfx('Fire/Fire Puff', f.x, f.y - 2, { front: false, alpha: 0.85 }); }
     if (f.skill === 'pierce' && sp > 40 && run.trailT <= 0) { run.trailT = 0.05; addVfx('Magic/Wind Gust', f.x, f.y - 2, { front: false, alpha: 0.6, fps: 30 }); }
+    // 미끌: 농부(양배추를 쥠)와 미끌한 몬스터가 빠르게 가면 초록 물방울이 튄다
+    if (f.slick && sp > 50 && Math.random() < dt * 30) spark(f.x, f.y + 3, Math.random() < 0.5 ? '#63c74d' : '#3e8948', 1, 20);
+    for (const e of solid()) if (e.slip > 0 && speedOf(e) > 50 && Math.random() < dt * 30) spark(e.x, e.y + 3, Math.random() < 0.5 ? '#63c74d' : '#3e8948', 1, 20);
     if (sp > 120 && run.dustT <= 0) {
       run.dustT = run.ground === 'mud' ? 0.07 : 0.12;
       addVfx(run.ground === 'mud' ? 'Smoke and Dust/Dirt Kick' : 'Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false, alpha: 0.45 });
@@ -1129,8 +1348,10 @@
   function endShot() {
     const f = run.farmer;
     if (!f.quakeDone) { f.quakeDone = true; quake(f); run.stillT = 0; return; }   // 충격파로 날아간 적이 멈출 때까지 더 본다
+    // 쥔 호박·해바라기가 아무것도 못 맞혔으면 멈춘 자리에서 터진다 (그냥 버려지지 않게)
+    if (f.carry && !f.carryDone) { f.carryDone = true; cropBurst(G.CROPS[f.carry].power, f.x, f.y, null); run.stillT = 0; return; }
     for (const b of [run.farmer, ...run.enemies, ...run.animals]) b.vx = b.vy = 0;
-    f.fire = false;
+    f.fire = false; f.slick = false; f.hop = false; f.carry = null;
     f.skill = null;
     run.projectiles = [];
     run.bestShot = Math.max(run.bestShot, run.shotCombo);
@@ -1142,11 +1363,7 @@
     }
     setTimeout(() => ui.shot.classList.remove('show'), 700);
 
-    // 목표 달성?
-    if (run.goal === 'rescue' && run.cagesTotal > 0 && run.cagesBroken >= run.cagesTotal) { stageClear(); return; }
-    if (run.goal === 'boss' && run.boss && run.boss.dead) { stageClear(); return; }
-    const clearGoal = run.goal === 'clear' || run.goal === 'endless' || run.goal === 'boss';
-    if (clearGoal && alive().length === 0) { waveClear(); return; }
+    if (goalDone()) return;
 
     if (run.extraShot) {   // 한 번 더 필살기: 적이 내려오지 않고 한 번 더
       run.extraShot = false;
@@ -1155,19 +1372,36 @@
       updateDock();
       return;
     }
+    // 몬스터 차례: 골탕(불·찌릿·미끌)이 걸린 녀석이 있으면 먼저 그게 듣는 걸 보여 준다
+    if (alive().some(hasStatus)) { startTick(); return; }
+    startAdvance();
+  }
+
+  // 목표 달성? (이뤘으면 다음 단계로 넘기고 true)
+  function goalDone() {
+    if (run.goal === 'rescue' && run.cagesTotal > 0 && run.cagesBroken >= run.cagesTotal) { stageClear(); return true; }
+    if (run.goal === 'boss' && run.boss && run.boss.dead) { stageClear(); return true; }
+    const clearGoal = run.goal === 'clear' || run.goal === 'endless' || run.goal === 'boss';
+    if (clearGoal && alive().length === 0) { waveClear(); return true; }
+    return false;
+  }
+
+  function startAdvance() {
+    const f = run.farmer;
     run.phase = 'advance';
     run.advT = 0;
     for (const e of alive()) {
       e.ax0 = e.ax1 = e.x; e.ay0 = e.y;
-      if (e.def.burrow && e.under) { e.ax1 = e.tx; e.ay1 = e.ty; }   // 땅속: 정해 둔 자리로 파고 간다
+      if (e.frozen) e.ay1 = e.y;                                      // 찌릿: 이번엔 못 움직인다
+      else if (e.def.burrow && e.under) { e.ax1 = e.tx; e.ay1 = e.ty; }   // 땅속: 정해 둔 자리로 파고 간다
       else e.ay1 = e.y + C.STEP * e.def.steps;                       // 나와 있는 두더지는 제자리에서 숨는다 (steps 0)
       e.facing = f.x >= e.x ? 1 : -1;
     }
     for (const e of run.enemies) e.over = false;
   }
 
-  // 적 턴 뒤 같은 줄에 설 자리 (방어선 경고 화살표용)
-  const nextY = e => e.def.burrow ? (e.under ? e.ty : e.y) : e.y + C.STEP * e.def.steps;
+  // 적 턴 뒤 같은 줄에 설 자리 (방어선 경고 화살표용). 찌릿한 녀석은 제자리
+  const nextY = e => e.stun > 0 ? e.y : e.def.burrow ? (e.under ? e.ty : e.y) : e.y + C.STEP * e.def.steps;
 
   // ---------------------------------------------------------------- 두더지
   // 땅속 턴 → 적 턴에 정해 둔 자리로 파고 가서 튀어나옴 → 땅 위 턴(이때만 맞는다) → 적 턴에 제자리에서 숨음 → …
@@ -1325,8 +1559,10 @@
 
   function afterAdvance() {
     run.turn++;
-    for (const e of alive()) if (e.def.burrow) e.under ? molePop(e) : moleDive(e);
+    for (const e of alive()) if (e.def.burrow && !e.frozen) e.under ? molePop(e) : moleDive(e);
     for (const e of alive()) if (e.y >= C.STEAL_Y) steal(e);
+    const bossFrozen = run.boss && run.boss.frozen;
+    for (const e of run.enemies) e.frozen = false;
     // 작물 성장 (+ 가끔 새로 심기)
     for (const c of run.crops) {
       if (c.stage < 5) {
@@ -1342,7 +1578,7 @@
         if (ok) { run.crops.push({ x, y, type: run.rng.pick(G.cropPool(run.ponds.length > 0)), stage: 0 }); break; }
       }
     }
-    if (run.boss && !run.boss.dead && run.turn % C.BOSS_SUMMON_EVERY === 0) summon(run.boss);
+    if (run.boss && !run.boss.dead && !bossFrozen && run.turn % C.BOSS_SUMMON_EVERY === 0) summon(run.boss);
     if (run.goal === 'survive' && run.turn < run.stage.turns && run.turn % run.stage.spawnEvery === 0) spawnRow(run.stage.spawn);
     resolveOverlaps();
     updateHud(true);
@@ -1413,9 +1649,11 @@
   // ---------------------------------------------------------------- 업데이트
   function update(dt) {
     if (run.slowT > 0) { run.slowT -= dt; dt *= 0.3; }   // 마지막 한 방 슬로모션
-    if (run.tutSlow) dt *= 0.12;                          // 처음 연못 앞: 거의 멈추고 손가락이 톡톡
     updateCoins(dt);
+    updateCropFx(dt);
+    updateStars(dt);
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
+    updateParts(dt);
     // 구르는 중에는 물리·맞는 쿨타임을 늦춘 시간으로 (그림·이펙트는 제 빠르기)
     const pace = run.pace = run.phase === 'roll' ? rollPace() : 1;
     run.farmer.animT += dt;
@@ -1443,6 +1681,12 @@
       if (e.popT < 1) e.popT += dt;
       if (e.alertT > 0) e.alertT -= dt;
       if (e.dead) e.deathT += dt;
+      e.statusT = (e.statusT || 0) + dt;
+      // 불붙은 몬스터: 몸에서 작은 불꽃이 피어오른다
+      if (e.burn > 0 && !e.dead && (e.fxT = (e.fxT || 0) - dt) <= 0) {
+        e.fxT = 0.18 + Math.random() * 0.1;
+        spark(e.x + (Math.random() - 0.5) * 8, e.y - 6 - (e.def.boss ? 8 : 0), Math.random() < 0.5 ? '#f77622' : '#feae34', 1, 18);
+      }
     }
     run.enemies = run.enemies.filter(e => !(e.dead && (e.deathT > 0.9 || e.drowned || e.stolen || e.split || (e.fled && e.deathT > 0.1))));
     for (const a of run.animals) {
@@ -1463,18 +1707,18 @@
         const f = run.farmer;
         if (run.phase !== 'roll') break;   // 연못에 빠짐
         if (!f.quakeDone && run.rollT > 0.15 && speedOf(f) < 45) { f.quakeDone = true; quake(f); }
-        // 점프할 수 있을 때 연못으로 가는 중: 처음 한 번은 거의 멈추고 손가락이 농부를 톡톡 (테스트 봇은 알아서 뜀)
-        if (f.jumps > 0 && f.airT <= 0) {
-          if (botJump && pondAhead(f, 0.07)) jump();
-          else if (!run.tutSlow && !G.Save.tut('jump') && speedOf(f) > C.TEETER_SPEED + 20 && pondAhead(f, 0.3)) { run.tutSlow = true; run.hand = { mode: 'tapFarmer' }; }
-        }
-        if (run.tutSlow && !pondAhead(f, 0.5)) { run.tutSlow = false; run.hand = null; }   // 튕겨서 비껴 갔다
+        // 빨간 무를 쥐고 굴리면: 연못 바로 앞에서 저절로 폴짝
+        if (f.hop && f.airT <= 0 && pondAhead(f, 0.07)) jump();
         const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) ||
           cows().some(c => speedOf(c) > C.STOP_SPEED) || run.projectiles.length > 0;
         run.stillT = moving ? 0 : run.stillT + dt;
         if (run.stillT > 0.2 || run.rollT > C.MAX_ROLL_TIME || (run.finisher && run.slowT <= 0)) endShot();
         break;
       }
+      case 'tick':   // 골탕이 듣는 걸 보여 주는 동안 (불에 마지막 몬스터가 쓰러지면 슬로모션이 끝날 때까지)
+        run.tickT += dt;
+        if (run.tickT >= C.TICK_TIME && run.slowT <= 0 && !goalDone()) startAdvance();
+        break;
       case 'advance': {
         run.advT += dt;
         const u = Math.min(1, run.advT / C.ADVANCE_TIME);
@@ -1516,11 +1760,18 @@
         break;
     }
 
-    // 필살기: 게이지가 처음 다 찼을 때 손이 아래 패널을 톡톡 친다 (글 없음)
-    if (run.phase === 'aim' && !run.tutSkill && !G.Save.tut('skill') && run.farmer.gauge >= 100) {
-      run.tutSkill = true;
-      run.hand = { mode: 'tap', el: ui.dockBtn };
+    // 처음 바구니에 작물이 담기면 손이 그 칸을, 필살기 게이지가 처음 다 차면 농부 칸을 톡톡 (글 없음)
+    if (run.phase === 'aim' && !aim && (!run.hand || run.hand.soft)) {
+      const ci = run.basket.findIndex(it => it.in);
+      if (ci >= 0 && run.pick < 0 && !G.Save.tut('crop')) run.hand = { mode: 'tap', el: ui.basket.children[ci], soft: true };
+      else if (!run.tutSkill && !G.Save.tut('skill') && run.farmer.gauge >= 100 && !run.farmer.armed) {
+        run.tutSkill = true;
+        run.hand = { mode: 'tap', el: ui.dockBtn };
+      }
     }
+    // 조준선이 연못에 빠지는데 바구니에 빨간 무가 있으면 그 칸이 들썩들썩
+    const ri = run.phase === 'aim' && run.pondWarn && run.pick < 0 ? run.basket.findIndex(it => it.in && it.type === 'radish') : -1;
+    if (ri !== run.callSlot) { run.callSlot = ri; [...ui.basket.children].forEach((b, i) => b.classList.toggle('call', i === ri)); }
   }
 
   // ---------------------------------------------------------------- 렌더링
@@ -1564,13 +1815,22 @@
     }
   }
 
+  // 풍년을 쥐고 조준하면: 덜 자란 작물 위에 다 자란 모습이 아른아른 (미리보기)
+  const bloomPreview = () => run.phase === 'aim' && run.farmer.armed && run.farmer.skillKey === 'bloom';
   function drawCrops() {
+    const bp = bloomPreview();
     for (const c of run.crops) {
       ctx.drawImage(A.img.soil, Math.round(c.x - 8), Math.round(c.y - 4));
       const im = A.img[`crop.${c.type}.${c.stage}`];
       const ready = c.stage >= 5;
       const bob = ready ? Math.round(Math.sin(time * 6 + c.x) * 0.8) : 0;
       ctx.drawImage(im, Math.round(c.x - im.width / 2), Math.round(c.y + 5 - im.height + bob));
+      if (bp && !ready) {
+        const rip = A.img[`crop.${c.type}.5`];
+        ctx.globalAlpha = 0.45 + 0.3 * Math.sin(time * 6);
+        ctx.drawImage(rip, Math.round(c.x - rip.width / 2), Math.round(c.y + 5 - rip.height));
+        ctx.globalAlpha = 1;
+      }
       if (ready) {
         const gf = Math.floor(time * 10 + c.x) % 6;
         ctx.drawImage(A.img.glint, gf * 7, 0, 7, 7, Math.round(c.x + 1), Math.round(c.y - im.height + 1), 7, 7);
@@ -1591,6 +1851,10 @@
         ctx.scale(pop, pop);
         ctx.drawImage(im, -Math.round(im.width / 2), -im.height);
         ctx.restore();
+      } else if (bloomPreview() && l === run.lives.find(o => !o.alive)) {   // 풍년: 되찾을 호박이 아른아른
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 6);
+        ctx.drawImage(im, Math.round(l.x - im.width / 2), Math.round(l.y + 5 - im.height));
+        ctx.globalAlpha = 1;
       } else if (l.stolenT != null && l.stolenT < 0.7) {
         ctx.globalAlpha = 1 - l.stolenT / 0.7;
         ctx.drawImage(im, Math.round(l.x - im.width / 2), Math.round(l.y + 5 - im.height - l.stolenT * 30));
@@ -1783,6 +2047,7 @@
         ctx.fillRect(px + 1, headY - 2, 1, 1);
       }
     }
+    drawStatus(e, headY);
     if (e.alertT > 0 && !e.def.explode) {
       // 처음 보는 적: 머리 위 "!" 가 통통 튄다
       const ic = A.img['icon.alert'];
@@ -1809,12 +2074,55 @@
     }
   }
 
-  // 남은 점프: 머리 위 작은 빨간 무
-  let radishPip = null;
-  function drawJumps(f, y) {
-    if (!radishPip) radishPip = G.pixelArtCanvas(['.kVk.', 'kkvkk', 'khphk', 'khhhk', '.kHk.', '..k..']);
-    const n = f.jumps, x0 = Math.round(f.x - (n * 6 - 1) / 2);
-    for (let i = 0; i < n; i++) ctx.drawImage(radishPip, x0 + i * 6, Math.round(y - 6));
+  // 몬스터 골탕 표시 (머리 위 작은 그림): 불붙음 · 찌릿 · 미끌
+  const STATUS_ART = {
+    burn:  [['..k..', '.kyk.', '.kYyk', 'kyYok', 'koYok', 'kxook', '.kkk.'],
+            ['.k...', '.kyk.', 'kyYk.', 'kyYyk', 'koYok', 'kooxk', '.kkk.']],
+    stun:  [['..kkk', '.kYYk', '.kYk.', 'kYYYk', '.kYk.', '.kk..'],
+            ['..kkk', '.kwwk', '.kwk.', 'kwwwk', '.kwk.', '.kk..']],
+    slip:  [['..k..', '.kvk.', 'kvwvk', 'kvvVk', 'kVvVk', '.kkk.']],
+  };
+  const statusImg = {};
+  const statusArt = (k, fr) => (statusImg[k + fr] = statusImg[k + fr] || G.pixelArtCanvas(STATUS_ART[k][fr % STATUS_ART[k].length]));
+  // 한 칸 그리기 (pop: 새로 걸린 순간 통 커졌다가)
+  function drawStatusIcon(k, cx, bottom, pop) {
+    const im = statusArt(k, Math.floor(time * (k === 'burn' ? 8 : 5)));
+    const sc = pop < 0.25 ? 1 + 0.8 * Math.sin(pop / 0.25 * Math.PI) : 1;
+    const w = Math.round(im.width * sc), h = Math.round(im.height * sc);
+    ctx.drawImage(im, Math.round(cx - w / 2), Math.round(bottom - h), w, h);
+  }
+  function drawStatus(e, headY) {
+    const ks = ['burn', 'stun', 'slip'].filter(k => e[k] > 0 || (k === 'stun' && e.frozen));
+    if (!ks.length) return;
+    const top = e.def.boss ? headY - 2 : headY - 4;
+    ks.forEach((k, i) => drawStatusIcon(k, e.x + (i - (ks.length - 1) / 2) * 6, top, e.statusT || 1));
+    // 찌릿: 머리 둘레에 노란 불똥이 깜빡
+    if (e.stun > 0 || e.frozen) {
+      ctx.fillStyle = Math.floor(time * 12) % 2 ? '#fee761' : '#ffffff';
+      for (let i = 0; i < 3; i++) {
+        const a = time * 7 + i * 2.1 + e.id;
+        ctx.fillRect(Math.round(e.x + Math.cos(a) * (e.r + 2)), Math.round(e.y - 4 + Math.sin(a) * 4), 1, 1);
+      }
+    }
+  }
+
+  // 쥔 작물: 머리 위에 작물이 통통 (조준할 때 고른 것 · 구르는 동안 들고 간 것)
+  function drawCarry(f, y) {
+    let type = null;
+    if (run.phase === 'aim' && run.pick >= 0 && run.basket[run.pick]) type = run.basket[run.pick].type;
+    else if (run.phase === 'roll' && f.carry) {
+      const pw = G.CROPS[f.carry].power;
+      if (!((pw === 'zap' || pw === 'boom') && f.carryDone)) type = f.carry;
+    }
+    if (!type) return;
+    const im = A.img[`crop.${type}.5`], bob = Math.round(Math.sin(time * 8) * 1);
+    const x0 = Math.round(f.x - im.width / 2), y0 = Math.round(y - im.height + bob);
+    ctx.globalAlpha = 0.22;
+    pixelCircle(ctx, f.x, y0 + im.height / 2, Math.round(im.height / 2) + 1, G.CROPS[type].color);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(im, x0, y0);
+    const gf = Math.floor(time * 10) % 6;
+    ctx.drawImage(A.img.glint, gf * 7, 0, 7, 7, x0 + im.width - 4, y0 - 2, 7, 7);
   }
   // 연못에 빠진 농부: 물 위로 보이는 만큼만, 점점 가라앉고 물결이 퍼진다
   function drawSunk(f) {
@@ -1854,10 +2162,18 @@
     ctx.fillRect(Math.round(f.x - sw / 2) + 1, sy0, sw - 2, 1);
     ctx.fillRect(Math.round(f.x - sw / 2), sy0 + 1, sw, 1);
     if (airK >= 0) ctx.fillRect(Math.round(f.x - sw / 2) + 1, sy0 + 2, sw - 2, 1);
-    // 필살기 대기: 발밑에 빛
+    // 필살기 대기: 발밑에 빛 고리 + 위로 오르는 불똥
     if (f.armed) {
       ctx.globalAlpha = 0.55 + 0.35 * Math.sin(time * 10);
       pixelCircle(ctx, f.x, f.y + 5, 7, '#ffb23d');
+      ctx.globalAlpha = 1;
+      pixelRingLine(f.x, f.y + 5, 8 + Math.floor(time * 6) % 3, '#fee761');
+      ctx.fillStyle = '#fee761';
+      for (let i = 0; i < 3; i++) {
+        const k = (time * 1.6 + i / 3) % 1;
+        ctx.globalAlpha = 1 - k;
+        ctx.fillRect(Math.round(f.x - 6 + i * 6 + Math.sin(time * 5 + i) * 1), Math.round(f.y + 4 - k * 18), 1, 2);
+      }
       ctx.globalAlpha = 1;
     }
     // 당기는 동안: 힘만큼 웅크리고(가로로 넓게), 끝까지 당기면 바들바들. 쏘는 순간 세로로 쭉, 벽에 튕기면 납작
@@ -1887,8 +2203,8 @@
       drawStrip(v.img, 32, 32, Math.floor(time * 20) % v.n, f.x - 16, f.y - 20 - lift);
       ctx.globalAlpha = 1;
     }
-    // 남은 점프 (당기는 동안은 힘 게이지 자리라서 숨김)
-    if (f.jumps > 0 && !(run.phase === 'aim' && aim) && run.phase !== 'dying') drawJumps(f, f.y - 13 - lift - Math.round(air * 6));
+    // 쥔 작물 (당기는 동안은 힘 게이지 위로)
+    if (run.phase !== 'dying') drawCarry(f, f.y - 15 - lift - Math.round(air * 6) - (run.phase === 'aim' && aim ? 5 : 0));
   }
 
   function drawCoins() {
@@ -2020,6 +2336,7 @@
   }
 
   function drawAimLine() {
+    run.pondWarn = false;
     const p = pullVec();
     if (!p || run.phase !== 'aim') return;
     const f = run.farmer;
@@ -2041,14 +2358,20 @@
     ctx.fillRect(gx + 5, gy, 1, 1); ctx.fillRect(gx + 10, gy, 1, 1);
 
     // 조준선: 실제로 구르는 대로 따라간다 — 마찰로 느려지고, 벽·바위에서 꺾이며 힘을 잃고, 멈추는 곳에서 끝.
-    // 첫 적에 닿으면 거기서 끊긴다(맞은 뒤는 안 보여 줌). 끝으로 갈수록 흐려진다
+    // 첫 적에 닿으면 거기서 끊긴다(맞은 뒤는 안 보여 줌). 끝으로 갈수록 흐려진다.
+    // 쥔 작물·필살기가 있으면 그 색으로, 그리고 무슨 일이 날지 미리 보여 준다 (폭발 원·번개 줄·머리 위 골탕 표시…)
     let x = f.x, y = f.y, ux = p.dx / p.len, uy = p.dy / p.len;
     const r = f.r, st = 2, gf = G.GROUNDS[run.ground].friction, cap = C.MAX_SPEED * 1.15;
-    let sp = f.armed && f.skillKey === 'blaze' ? cap : C.MAX_SPEED * (0.2 + 0.8 * p.power);
-    let t = 0, dist = 0, target = null, splash = null;
+    const held = run.pick >= 0 && run.basket[run.pick] ? G.CROPS[run.basket[run.pick].type] : null;
+    const pw = held ? held.power : null, pierce = f.armed && f.skillKey === 'pierce', hop = pw === 'hop';
+    let sp = C.MAX_SPEED * (0.2 + 0.8 * p.power);
+    let t = 0, dist = 0, target = null, splash = null, air = 0;
+    const passed = [];
     const es = solid();
     const bumpers = [...run.rocks.map(o => ({ o, e: o.crystal ? 1 : C.E_WALL })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
                      ...cages().map(o => ({ o, e: C.E_WALL })), ...cows().map(o => ({ o, e: 0.7 }))];
+    const blink = Math.floor(time * 8) % 2;
+    const dotColor = held ? (pw === 'burn' ? (blink ? '#f77622' : '#feae34') : held.color) : f.armed ? '#ffb23d' : '#ffffff';
     for (let n = 0; n < 600 && sp > C.STOP_SPEED; n++) {
       const dt = st / sp; t += dt;
       const m = gf * (t > C.LATE_ROLL ? 1 + (t - C.LATE_ROLL) * 2 : 1);
@@ -2068,19 +2391,22 @@
         ux = wx / wl; uy = wy / wl; sp = Math.min(cap, sp * wl);
         if (o.crystal) sp = Math.max(sp, C.MAX_SPEED * 0.9);
       }
-      target = f.armed && f.skillKey === 'pierce' ? null : es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r);
-      if (target) break;
-      // 연못: 빠르게 들어가면 빠지는 곳에 빨간 ×(점프로 넘을 수는 있다), 느리면 가장자리에서 멈춘다
-      if (run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - C.POND_SINK_IN)) { if (sp >= C.TEETER_SPEED) splash = { x, y }; break; }
+      if (pierce) { for (const e of es) if (!passed.includes(e) && Math.hypot(e.x - x, e.y - y) < r + e.r) passed.push(e); }
+      else { target = es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r); if (target) break; }
+      // 연못: 빠르게 들어가면 빠지는 곳에 빨간 ×, 느리면 가장자리에서 멈춘다. 빨간 무를 쥐면 폴짝 (점이 떠서 넘어간다)
+      const inP = run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - C.POND_SINK_IN + (hop ? 6 : 0));
+      if (inP && !hop) { if (sp >= C.TEETER_SPEED) splash = { x, y }; break; }
+      air = inP ? Math.min(air + 1, 5) : Math.max(air - 1, 0);
       if (dist % 7 < st) {
         ctx.globalAlpha = Math.max(0.25, Math.min(1, sp / 70));
         ctx.fillStyle = 'rgba(30,20,10,0.55)';
         ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 2);
-        ctx.fillStyle = f.armed ? '#ffb23d' : '#ffffff';
-        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+        ctx.fillStyle = dotColor;
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1 - air, 2, 2);
       }
     }
     ctx.globalAlpha = 1;
+    run.pondWarn = !!splash;
     if (splash) {
       const cx = Math.round(splash.x), cy = Math.round(splash.y);
       ctx.fillStyle = '#181425';
@@ -2088,14 +2414,58 @@
       ctx.fillStyle = Math.floor(time * 6) % 2 ? '#e43b44' : '#f6757a';
       for (let k = -1; k <= 1; k++) { ctx.fillRect(cx + k, cy + k, 1, 1); ctx.fillRect(cx - k, cy + k, 1, 1); }
     }
-    if (target) {
-      ctx.fillStyle = '#ffe066';
-      const tx = Math.round(target.x), ty = Math.round(target.y), o = target.r + 2;
-      for (const [ox, oy] of [[-o, -o], [o - 2, -o], [-o, o], [o - 2, o]]) {
-        ctx.fillRect(tx + ox, ty + oy, 2, 1);
-        ctx.fillRect(tx + ox + (ox < 0 ? 0 : 1), ty + oy + (oy < 0 ? 0 : -1), 1, 2);
-      }
+    const first = target || passed[0] || null;
+    const fx = first ? first.x : x, fy = first ? first.y : y;
+    // 작물 미리보기
+    if (pw === 'boom') {
+      ctx.globalAlpha = 0.55 + 0.45 * blink;
+      pixelRingLine(fx, fy, C.BOOM_R, held.color);
+      ctx.globalAlpha = 1;
+      for (const e of es) if (Math.hypot(e.x - fx, e.y - fy) < C.BOOM_R + e.r) markCorners(e, held.color);
+    } else if (pw === 'zap') {
+      const ts = zapTargets(fx, fy, first);
+      let prev = [fx, fy - 4];
+      for (const e of ts) { const pt = [e.x, e.y - 4]; zigzag(prev, pt, blink ? '#fee761' : '#ffffff', Math.floor(time * 6) + e.id); prev = pt; }
+      for (const e of ts) previewStatus(e, 'stun');
+    } else if (pw === 'burn' || pw === 'slip') {
+      for (const e of pierce ? passed : first ? [first] : []) previewStatus(e, pw === 'burn' ? 'burn' : 'slip');
     }
+    // 필살기 미리보기
+    if (f.armed) {
+      if (f.skillKey === 'quake') {
+        ctx.globalAlpha = 0.5 + 0.5 * blink;
+        pixelRingLine(x, y, 30, '#ffb23d');
+        ctx.globalAlpha = 1;
+      } else if (f.skillKey === 'again') {
+        drawSkillIcon('again', x, y - 12);
+      }
+      if (pierce) for (const e of passed) markCorners(e, '#ffb23d');
+    }
+    if (target) markCorners(target, '#ffe066');
+  }
+
+  // 조준선이 닿는 몬스터 둘레 네 귀퉁이
+  function markCorners(e, color) {
+    ctx.fillStyle = color;
+    const tx = Math.round(e.x), ty = Math.round(e.y), o = e.r + 2;
+    for (const [ox, oy] of [[-o, -o], [o - 2, -o], [-o, o], [o - 2, o]]) {
+      ctx.fillRect(tx + ox, ty + oy, 2, 1);
+      ctx.fillRect(tx + ox + (ox < 0 ? 0 : 1), ty + oy + (oy < 0 ? 0 : -1), 1, 2);
+    }
+  }
+  // 걸릴 골탕을 머리 위에 깜빡이며 미리 보여 준다
+  function previewStatus(e, k) {
+    const top = Math.round(e.y - 13 * (e.def.scale || 1)) - 6;
+    ctx.globalAlpha = Math.floor(time * 4) % 2 ? 1 : 0.45;
+    drawStatusIcon(k, e.x, top, 1);
+    ctx.globalAlpha = 1;
+  }
+  // 필살기 아이콘 (이펙트 시트 첫 장면을 16px 로)
+  function drawSkillIcon(k, x, y) {
+    const v = A.vfx(SK[k].icon), fr = Math.floor(time * 10) % v.n;
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(v.img, fr * 32, 0, 32, 32, Math.round(x - 8), Math.round(y - 8), 16, 16);
+    ctx.globalAlpha = 1;
   }
 
   // 튜토리얼: 손가락이 농부를 눌러 아래로 당겼다 놓는 동작 (0~2.2초 반복)
@@ -2202,10 +2572,13 @@
       drawChickens();
       drawProjectiles();
       drawVfx(true);
+      drawParts();
       drawTutorialGhost();
       drawAim();
       drawRain();
       drawCoins();
+      drawCropFx();
+      drawStars();
       if (DEBUG) {
         ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, C.PANEL_Y - 9, C.W, 9);
         ctx.fillStyle = '#fff'; ctx.font = '7px monospace';
@@ -2275,6 +2648,29 @@
       `<span class="g"><i></i></span></span><span class="sk"><img src="${A.vfxIcon(sk.icon)}" alt=""><b>${sk.name}</b></span><span class="rd"></span>`;
     ui.dockCoins.querySelector('img').src = A.coinIcon();
     ui.dockCoinN.textContent = '0';
+    ui.basket.innerHTML = Array.from({ length: C.BASKET }, (_, i) => `<button class="bslot" data-i="${i}"><img alt=""></button>`).join('');
+    for (const b of ui.basket.children) b.addEventListener('click', () => onSlot(+b.dataset.i));
+    updateDock();
+  }
+
+  // 바구니 칸 누르기: 조준 중이면 그 작물을 쥐고(다시 누르면 내려놓음), 아니면 살짝 흔들림
+  function onSlot(i) {
+    if (state !== 'play' || !run || paused) return;
+    S.init();
+    const it = run.basket[i], el = ui.basket.children[i];
+    if (run.phase !== 'aim' || !it || !it.in) {
+      S.whiff();
+      if (el) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); }
+      return;
+    }
+    run.pick = run.pick === i ? -1 : i;
+    if (run.pick >= 0) {
+      const f = run.farmer;
+      S.ting(); f.popT = 0.3;
+      spark(f.x, f.y - 18, G.CROPS[it.type].color, 6, 40);
+      if (run.hand && run.hand.soft) run.hand = null;
+      G.Save.setTut('crop');
+    } else S.whiff();
     updateDock();
   }
 
@@ -2286,7 +2682,20 @@
     const g = el.querySelector('.g i');
     if (g) g.style.width = f.gauge + '%';
     const rd = el.querySelector('.rd');
-    if (rd) rd.textContent = '발동!';
+    if (rd) rd.textContent = f.armed ? '발동!' : '준비!';
+    [...ui.basket.children].forEach((b, i) => {
+      const it = run.basket[i], has = !!(it && it.in), img = b.firstElementChild, t = has ? it.type : '';
+      b.classList.toggle('has', has);
+      b.classList.toggle('on', run.pick === i);
+      b.classList.toggle('can', has && run.phase === 'aim' && run.pick !== i);
+      if (img.dataset.t !== t) {
+        img.dataset.t = t;
+        if (has) {   // 작물 그림을 1.5배로 (1 그림 픽셀 = 1.5u) — 1배는 작고, 2배는 해바라기가 패널을 가린다
+          img.onload = () => { img.style.width = `calc(var(--u) * ${img.naturalWidth * 1.5})`; img.style.height = `calc(var(--u) * ${img.naturalHeight * 1.5})`; };
+          img.src = A.cropIcon(t);
+        } else img.removeAttribute('src');
+      }
+    });
   }
 
   function onDock() {
@@ -2403,7 +2812,6 @@
     if (e.target.closest('button, a, input, .panel')) return;
     S.init();
     if (state !== 'play' || paused) return;   // 설정 창이 열려 있으면 창의 버튼으로만
-    if (run.phase === 'roll') { if (jump()) e.preventDefault(); return; }
     if (run.phase !== 'aim') return;
     const [x, y] = toLogical(e);
     aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y, maxLen: 0 };
@@ -2483,8 +2891,9 @@
     shoot(dx, dy, power) { if (state === 'play' && run.phase === 'aim') launchWith(dx, dy, power); },
     jump: () => state === 'play' && jump(),
     get botJump() { return botJump; },
-    set botJump(v) { botJump = !!v; },   // 테스트 봇: 연못 바로 앞에서 알아서 점프
+    set botJump(v) { botJump = !!v; },   // 테스트 봇: 빨간 무를 챙겨 연못 건널 때 쥔다 (false = 연못 생각 없이)
     arm() { if (run && run.phase === 'aim') { run.farmer.gauge = 100; onDock(); } },
+    pick(i) { if (run && run.phase === 'aim' && run.basket[i]) { run.basket[i].in = true; run.pick = i; updateDock(); } },   // 테스트 봇: 바구니 칸 쥐기
     jumpToWave(n) { if (state === 'play' && !run.stage) { run.wave = n - 1; nextWave(); } },
     step(dt, n) {
       for (let i = 0; i < (n || 1); i++) { time += dt; if (state === 'play' && !paused) update(dt); }

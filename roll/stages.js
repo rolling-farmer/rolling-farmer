@@ -5,7 +5,7 @@
 //
 // goal: clear(전멸) | rescue(닭장 전부 부수기) | boss(두목 쓰러뜨리기) | survive(N턴 버티기)
 // 별 3개: ① 클리어 + stars: [②, ③] 조건. 없으면 ② 호박 지키기 ③ par발 안에 (survive는 kills마리 처치)
-//   조건 t: safe(호박 안 뺏김) | shots(n발 안에) | kills(n마리) | harvest(다 자란 작물 n번 밟기)
+//   조건 t: safe(호박 안 뺏김) | shots(n발 안에) | kills(n마리) | harvest(다 자란 작물 n개 바구니에 거두기)
 //          combo(한 번 굴러서 n마리 맞히기) | drown(연못에 n마리)
 // 판 중에는 HUD 오른쪽 위 칩(아이콘+숫자), 설정 창, 결과 판넬에 조건이 보인다. 시작 전 설명 창은 없다.
 //
@@ -21,10 +21,11 @@
 //          crops: [[종류, x, y, 단계 0~5]]   ※ 농부는 (72, 225)에서 출발, 곧게 위로 쏘면 x=72 줄을 지난다
 //
 // 새 기믹은 처음 나오는 판에서 '첫 발에 저절로 겪게' 놓는다 (마리오 1-1처럼):
-//   1-1 곧게 쏘면 다 익은 당근을 밟고 → 불붙은 채 고블린 한 방
-//   1-3 곧게 쏘면 빨간 무를 밟고(폴짝 ×3) 바로 앞 연못으로 → 처음 한 번은 거의 멈추고 손가락이 톡톡 → 뛰어넘어 고블린
-//       → 조금 약하게 쏘면 맞은 고블린이 위 연못으로 풍덩
-//       (농부가 연못에 빠지면 그 판 실패, 걸어 내려오던 적도 빠진다)
+//   1-1 곧게 쏘면 다 익은 당근이 바구니로 → 고블린 한 방. 다음 차례에 손이 바구니 칸을 톡톡 → 쥐면 조준선이 불길
+//       → 쏘면 맞은 고블린에 불이 붙고, 몬스터 차례마다 1 데미지
+//   1-3 곧게 쏘면 빨간 무가 바구니로 → 연못 앞 고블린을 친다 (조금 약하게 쏘면 고블린이 연못에 풍덩)
+//       → 다음 발에 곧게 겨누면 조준선이 연못에 빨간 × 이고 바구니의 빨간 무가 들썩 → 쥐면 조준선이 연못을 폴짝 넘는다
+//       (농부가 빠르게 연못에 들어가면 호박 하나를 잃고 물가로, 걸어 내려오던 적도 빠진다)
 //   1-4 곧게 쏘면 약한 닭장이 부서지며 닭이 나온다 → 위 카운터가 1/2
 //   1-7 세게 곧게 쏘면 슬라임이 둘로 갈라져 양옆 고블린을 친다 (약하게 쏘면 통 튕겨 나옴)
 //   1-10 곧게 쏘면 고블린 사이의 폭탄 고블린이 터져 한꺼번에 날아간다
@@ -50,11 +51,11 @@ const CH1 = [
   { name: '옹기종기', goal: 'clear', par: 3, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 3 }],
     waves: [{ e: { goblin: 5 }, form: 'cluster', crops: 3 }] },
 
-  { name: '연못가', goal: 'clear', par: 5, stars: [{ t: 'drown', n: 1 }, { t: 'shots', n: 5 }],
+  { name: '연못가', goal: 'clear', par: 6, stars: [{ t: 'drown', n: 1 }, { t: 'shots', n: 6 }],
     waves: [{ place: {
-      e: [['goblin', 72, 92], ['goblin', 50, 70], ['goblin', 98, 72], ['goblin', 34, 110], ['goblin', 110, 112]],
+      e: [['goblin', 72, 172], ['goblin', 72, 92], ['goblin', 50, 70], ['goblin', 98, 72], ['goblin', 34, 110], ['goblin', 110, 112]],
       ponds: [[72, 146, 13], [72, 50, 12]],
-      crops: [['radish', 72, 194, 5], ['cabbage', 114, 176, 2], ['wheat', 30, 176, 1]],
+      crops: [['radish', 72, 200, 5], ['cabbage', 114, 176, 2], ['pumpkin', 30, 176, 1]],
     } }] },
 
   { name: '닭장 털이', goal: 'rescue', par: 5, spawn: { goblin: 3 },
@@ -78,7 +79,7 @@ const CH1 = [
       { place: {
         e: [['slime', 72, 136], ['goblin', 46, 128], ['goblin', 98, 128], ['slime', 36, 82], ['goblin', 96, 78]],
         cow: [[34, 152]],
-        crops: [['carrot', 22, 186, 5], ['wheat', 112, 170, 2], ['sunflower', 118, 120, 1]],
+        crops: [['carrot', 22, 186, 5], ['pumpkin', 112, 170, 2], ['sunflower', 118, 120, 1]],
       }, hp: { goblin: 1 } },
       { e: { slime: 2, goblin: 3, runner: 1 }, form: 'column', cows: 1, rocks: 1 },
     ] },
@@ -116,7 +117,7 @@ const CH2 = [
   { name: '두더지 굴', goal: 'clear', par: 5,
     waves: [{ place: {
       e: [['mole', 72, 150], ['skeleton', 72, 92], ['skeleton', 36, 112]],
-      crops: [['carrot', 102, 180, 3], ['sunflower', 30, 150, 5], ['wheat', 112, 70, 1]],
+      crops: [['carrot', 102, 180, 3], ['sunflower', 30, 150, 5], ['cabbage', 112, 70, 1]],
     }, hp: { skeleton: 3 } }] },
 
   { name: '뼈다귀 갱도', goal: 'clear', par: 11,
@@ -132,7 +133,7 @@ const CH2 = [
     waves: [{ place: {
       e: [['skeleton', 30, 112], ['skeleton', 44, 74], ['mole', 100, 96]],
       crystals: [[82, 150], [22, 60]],
-      crops: [['carrot', 112, 176, 1], ['sunflower', 106, 130, 3], ['wheat', 30, 160, 5]],
+      crops: [['carrot', 112, 176, 1], ['sunflower', 106, 130, 3], ['pumpkin', 30, 160, 5]],
     }, hp: { skeleton: 3 } }] },
 
   { name: '펑펑 갱도', goal: 'clear', par: 9,

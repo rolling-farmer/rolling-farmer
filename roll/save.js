@@ -20,7 +20,7 @@ G.Save = (function () {
     o.coins = o.coins || 0;
     o.owned = o.owned || [];
     o.look = o.look ? Object.assign({}, G.DEFAULT_LOOK, o.look) : null;   // null = 아직 안 만듦
-    o.skill = o.skill || 'again';
+    o.skill = G.SKILLS[o.skill] ? o.skill : 'again';   // 예전 필살기(불꽃 질주·번개 튕김)는 작물로 합쳐졌다
     o.farm = Object.assign({}, G.DEFAULT_FARM, o.farm || {});
     delete o.party;   // 예전 파티 저장
     return o;
@@ -35,7 +35,7 @@ G.Save = (function () {
   const stars = i => d.stars[i] || 0;
   const cleared = i => stars(i) > 0;
   const stageOpen = i => OPEN_ALL || i === 0 || cleared(i - 1);
-  const skillOpen = k => OPEN_ALL || !G.SKILLS[k].unlock || cleared(G.SKILLS[k].unlock - 1);
+  const skillOpen = k => !!G.SKILLS[k] && (OPEN_ALL || !G.SKILLS[k].unlock || cleared(G.SKILLS[k].unlock - 1));
   const openSkills = () => G.SKILL_ORDER.filter(skillOpen);
   const owns = (part, id) => OPEN_ALL || G.lookItem(part, id).price === 0 || d.owned.includes(`${part}.${id}`);
   // 내 농장 꾸미기 (키 'farm.자리.id')

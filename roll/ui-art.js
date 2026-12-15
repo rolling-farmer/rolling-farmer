@@ -81,6 +81,42 @@ window.G = window.G || {};
     return c;
   }
 
+  // 판 안 일시정지 (Ⅱ): 단추 틀 없이 흰 막대 둘 + 진한 테두리 (오른쪽·아래는 옅은 그늘)
+  const PAUSE = [
+    'kkkkk.kkkkk',
+    'kwwGk.kwwGk',
+    'kwwGk.kwwGk',
+    'kwwGk.kwwGk',
+    'kwwGk.kwwGk',
+    'kwwGk.kwwGk',
+    'kwwGk.kwwGk',
+    'kwwGk.kwwGk',
+    'kwwGk.kwwGk',
+    'kGGGk.kGGGk',
+    'kkkkk.kkkkk',
+  ];
+
+  // 바구니 칸: 뒤(바구니 입구 안쪽 그늘)와 앞(엮은 몸통) 두 장 — 사이에 작물이 꽂혀 위로 솟는다. on = 쥔 칸(노랑)
+  function basketBack() {
+    const [c, x] = canvas(20, 6);
+    shape(x, 20, 6, (i, j) => i >= 0 && j >= 0 && i < 20 && j < 6 && !((i < 2 || i > 17) && j < 2) && !((i < 1 || i > 18) && j > 3),
+      (i, j) => (j === 1 ? 'B' : 'b'));
+    return c;
+  }
+  function basketFront(on) {
+    const W = 20, H = 11;
+    const [c, x] = canvas(W, H);
+    const inside = (i, j) => i >= 0 && j >= 0 && i < W && j < H && !((i < 1 || i > W - 2) && j > H - 3) && !((i < 2 || i > W - 3) && j > H - 2);
+    const lt = on ? 'Y' : 'e', md = on ? 'y' : 'r', dk = on ? 'o' : 'B';
+    shape(x, W, H, inside, (i, j) => {
+      if (j === 1) return lt;                                   // 테두리 빛
+      if (j === 2) return md;
+      if (j >= H - 3) return dk;                                // 바닥 그늘
+      return ((i + (j >> 1) * 2) % 4 < 2) ? md : (j % 2 ? dk : lt);   // 엮은 결
+    });
+    return c;
+  }
+
   // 큰 별 (켜짐·꺼짐)
   const STAR = [
     '.......k.......',
@@ -323,6 +359,10 @@ window.G = window.G || {};
       '--ui-chest-open': url(chest(true)),
       '--ui-star': url(art(STAR)),
       '--ui-star-off': url(art(STAR, STAR_OFF)),
+      '--ui-pause': url(art(PAUSE)),
+      '--ui-basket-back': url(basketBack()),
+      '--ui-basket': url(basketFront(false)),
+      '--ui-basket-on': url(basketFront(true)),
     };
     for (const [k, rows] of Object.entries(ICON)) vars[`--ui-i-${k}`] = url(art(rows));
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
