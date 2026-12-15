@@ -16,7 +16,7 @@
   const ui = {
     hud: $('hud'), score: $('score'), stageN: $('stageN'), goalN: $('goalN'), starGoal: $('starGoal'),
     shot: $('shotCombo'), shotN: $('shotCombo').querySelector('.n'), banner: $('banner'),
-    flash: $('flash'), floaters: $('floaters'), boss: $('bossBar'), bossFill: $('bossFill'),
+    flash: $('flash'), floaters: $('floaters'), boss: $('bossBar'), bossFill: $('bossFill'), stamp: $('stamp'),
     dock: $('dock'), dockBtn: $('dockSkill'), dockCoinN: $('dockCoinN'), dockCoins: $('dockCoins'),
     hand: $('tutHand'),
     loading: $('loading'), loadText: $('loadText'), over: $('over'), overStats: $('overStats'),
@@ -228,7 +228,8 @@
     return { kind: 'farmer', x: C.FARMER_X, y: C.FARMER_Y, vx: 0, vy: 0, r: C.FARMER_R, m: 1,
              facing: 1, fire: false, inPond: false, animT: 0, look, sheets: A.farmerSheets(look),
              trail: G.lookItem('trail', look.trail).vfx || null,
-             skillKey, gauge: C.GAUGE_START, armed: false, skill: null, bounces: 0, pierced: null, quakeDone: true, chainLeft: 0 };
+             skillKey, gauge: C.GAUGE_START, armed: false, skill: null, bounces: 0, pierced: null, quakeDone: true, chainLeft: 0,
+             popT: 0, bumpT: 0 };
   }
 
   // cfg: { mode: 'stage', stage: 번호, skill } | { mode: 'endless' | 'daily', seed }
@@ -249,6 +250,7 @@
       cagesTotal: 0, cagesBroken: 0, boss: null, extraShot: false,
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
       hitstop: 0, shake: 0, seen: new Set(), hand: null, tutSkill: false, result: null,
+      slowT: 0, slowX: 0, slowY: 0, slams: 0, stampT: 0, finisher: false,
     };
     run.theme = st && st.ch === 2 ? 'cave' : 'farm';
     fieldBg = buildField(seed, run.theme);
@@ -264,6 +266,7 @@
     ui.mute.classList.add('hidden');
     ui.boss.classList.add('hidden');
     ui.floaters.innerHTML = '';   // 지난 판에서 결과 화면에 가려 멈춰 있던 글자들
+    ui.stamp.classList.remove('go');
     buildDock();
     nextWave();
   }
@@ -365,6 +368,8 @@
     const el = document.createElement('div');
     el.className = 'floater ' + (cls || '');
     el.textContent = text;
+    // 데미지 숫자는 좌우로 조금씩 흩어져 떨어진다
+    if (/\bdmg\b/.test(cls || '')) el.style.setProperty('--dx', `${Math.round((Math.random() * 2 - 1) * 8)}`);
     el.style.left = (x / C.W * 100) + '%';
     el.style.top = (y / C.H * 100) + '%';
     el.addEventListener('animationend', () => el.remove());
@@ -407,8 +412,9 @@
     f.quakeDone = f.skill !== 'quake';
     f.chainLeft = f.skill === 'chain' ? 6 : 0;
     run.phase = 'roll';
-    run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set();
+    run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set(); run.slams = 0;
     run.shots++; run.shotsThisWave++;
+    f.popT = 0.3; f.bumpT = 0;
     for (const e of run.enemies) if (e.alertT > 0.4) e.alertT = 0.4;
     if (f.skill) castSkill(f);
     addVfx('Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false });
@@ -488,7 +494,8 @@
         addVfx('Hit Sparks/Punch Impact', b.x, b.y - 3);
         hitstop(0.03);
         shake(1.5);
-        floater('벽꿍!', b.x, b.y - 18, 'gold');
+        run.slams++;
+        floater(run.slams > 1 ? `벽꿍 ×${run.slams}` : '벽꿍!', b.x, b.y - 18, `gold slam s${Math.min(run.slams, 4)}`);
         damage(b, 1);
       }
       return;
@@ -509,6 +516,7 @@
   // 번개 튕김 필살기: 튕길 때마다 가까운 적에게 벼락
   function onFarmerBounce(f) {
     f.bounces++;
+    if (f.popT <= 0) f.bumpT = 0.2;
     if (f.chainLeft > 0) {
       const t = nearestEnemy(f.x, f.y);
       if (t) { f.chainLeft--; strike(t); S.zap(); }
@@ -663,6 +671,7 @@
   function breakCage(cg) {
     cg.broken = true;
     run.cagesBroken++;
+    if (run.goal === 'rescue' && run.cagesBroken >= run.cagesTotal) lastHit(cg.x, cg.y);
     run.score += 150;
     addVfx('Smoke and Dust/Smoke Puff', cg.x, cg.y - 3);
     addVfx('Pickups and UI/Star Burst', cg.x, cg.y - 8);
@@ -733,7 +742,8 @@
     run.score += 10 * run.shotCombo;
     if (run.phase === 'roll') chargeGauge();
     bumpShot();
-    floater(split ? '뿅!' : String(dmg), e.x, e.y - 12 - (e.def.boss ? 12 : 0), split ? 'gold' : cls || (dmg > 1 ? 'gold' : ''));
+    if (split) floater('뿅!', e.x, e.y - 12, 'gold');
+    else floater(String(dmg), e.x, e.y - 12 - (e.def.boss ? 12 : 0), `dmg d${Math.min(dmg, 3)} ${cls || ''}`);
     S.hit(run.shotCombo);
     if (e.def.boss) updateBossBar();
     if (split) splitSlime(e);
@@ -757,9 +767,19 @@
     S.jump();
   }
 
+  // 판을 끝내는 마지막 한 방: 0.9초 동안 느리게, 그 자리로 살짝 당겨 본다
+  function lastHit(x, y) {
+    if (run.finisher) return;
+    run.finisher = true;   // 슬로모션이 끝나면 굴러가는 걸 기다리지 않고 바로 끝낸다
+    run.slowT = 0.9; run.slowX = x; run.slowY = y;
+    hitstop(0.08);
+  }
+
   function kill(e) {
     if (e.dead) return;
     e.dead = true; e.deathT = 0; e.vx = e.vy = 0;
+    if (run.stage && ((run.goal === 'clear' && run.wave >= run.stage.waves.length && !alive().length) ||
+                      (run.goal === 'boss' && e === run.boss))) lastHit(e.x, e.y);
     run.kills++;
     run.score += e.def.boss ? 1000 : 50;
     dropCoins(e.x, e.y - 6, e.def.boss ? G.COINS.boss : G.COINS.kill);
@@ -1069,12 +1089,15 @@
     run.score += bonus;
     run.extraShot = false;
     const last = run.stage && run.wave >= run.stage.waves.length;
-    if (!last) banner(run.stage ? '좋아요!' : `웨이브 ${run.wave} 클리어!`, '#9be15d', `${one ? '한 방 클리어! ' : ''}+${bonus}`);
-    addVfx('Pickups and UI/Level Up', run.farmer.x, run.farmer.y - 10);
-    S.fever();
+    if (!last) {   // 마지막 웨이브는 곧 클리어 도장이 찍히니 여기선 조용히
+      banner(run.stage ? '좋아요!' : `웨이브 ${run.wave} 클리어!`, '#9be15d', `${one ? '한 방 클리어! ' : ''}+${bonus}`);
+      addVfx('Pickups and UI/Level Up', run.farmer.x, run.farmer.y - 10);
+      S.fever();
+    }
     if (!run.stage && run.wave % 3 === 0) reviveLife();
     run.phase = 'clear';
-    run.clearT = last ? 0.4 : 1.4;
+    run.clearT = last ? 0.25 : 1.4;
+    run.lastWave = last;
   }
 
   function afterWaveClear() {
@@ -1101,7 +1124,9 @@
     G.Save.addCoins(coins.total);
     run.result = { win: true, stage: run.stageIdx, stars, n, conds, skills: rec.skills, coins, score: run.score,
                    kept: livesLeft(), lives: C.LIFE_XS.length };
-    banner('클리어!', '#9be15d', '');
+    // 클리어 도장: 크게 떨어져 쾅 찍힌다 (찍히는 순간 흔들림·소리는 update 의 stampT)
+    ui.stamp.classList.remove('go'); void ui.stamp.offsetWidth; ui.stamp.classList.add('go');
+    run.stampT = 0.22;
     addVfx('Pickups and UI/Level Up', run.farmer.x, run.farmer.y - 10);
     S.fever();
     ui.boss.classList.add('hidden');
@@ -1250,9 +1275,12 @@
 
   // ---------------------------------------------------------------- 업데이트
   function update(dt) {
+    if (run.slowT > 0) { run.slowT -= dt; dt *= 0.3; }   // 마지막 한 방 슬로모션
     updateCoins(dt);
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
     run.farmer.animT += dt;
+    run.farmer.popT = Math.max(0, run.farmer.popT - dt);
+    run.farmer.bumpT = Math.max(0, run.farmer.bumpT - dt);
     for (const v of run.vfx) v.t += dt;
     run.vfx = run.vfx.filter(v => v.t * v.fps < v.n * (v.loop || 1));
     run.shake = Math.max(0, run.shake - dt * 20);
@@ -1285,7 +1313,7 @@
         const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) ||
           cows().some(c => speedOf(c) > C.STOP_SPEED) || run.projectiles.length > 0;
         run.stillT = moving ? 0 : run.stillT + dt;
-        if (run.stillT > 0.2 || run.rollT > C.MAX_ROLL_TIME) endShot();
+        if (run.stillT > 0.2 || run.rollT > C.MAX_ROLL_TIME || (run.finisher && run.slowT <= 0)) endShot();
         break;
       }
       case 'advance': {
@@ -1306,9 +1334,11 @@
       }
       case 'clear':
         run.clearT -= dt;
-        if (run.clearT <= 0 && !run.enemies.some(e => e.dead && e.deathT < 0.9)) afterWaveClear();
+        // 마지막 웨이브는 쓰러지는 모습을 다 기다리지 않고 도장부터 (쓰러지는 건 그 뒤로도 이어진다)
+        if (run.clearT <= 0 && (run.lastWave || !run.enemies.some(e => e.dead && e.deathT < 0.9))) afterWaveClear();
         break;
       case 'won':
+        if (run.stampT > 0 && (run.stampT -= dt) <= 0) { shake(4); S.heavy(); addVfx('Smoke and Dust/Landing Dust', C.W / 2, C.H * 0.36, { alpha: 0.8 }); }
         run.clearT -= dt;
         if (run.clearT <= 0) showResult();
         break;
@@ -1326,16 +1356,32 @@
   }
 
   // ---------------------------------------------------------------- 렌더링
-  function drawChar(im, frame, x, y, flip, alpha, scale) {
-    const sc = scale || 1;
+  // scale: 숫자 또는 [가로, 세로] (발밑 기준으로 찌그러짐·늘어남). white: 하얗게 번쩍 (맞은 순간)
+  let whiteFrame = null;   // G.Scene 은 game.js 뒤에 실려서, 처음 쓸 때 만든다
+  function drawChar(im, frame, x, y, flip, alpha, scale, white) {
+    const [sx, sy] = Array.isArray(scale) ? scale : [scale || 1, scale || 1];
+    let src = im, fx = frame * A.CHAR_FW;
+    if (white) {
+      if (!whiteFrame) whiteFrame = G.Scene.makeCanvas(A.CHAR_FW, A.CHAR_FH);
+      const [wc, wx] = whiteFrame;
+      wx.globalCompositeOperation = 'source-over';
+      wx.clearRect(0, 0, A.CHAR_FW, A.CHAR_FH);
+      wx.drawImage(im, fx, 0, A.CHAR_FW, A.CHAR_FH, 0, 0, A.CHAR_FW, A.CHAR_FH);
+      wx.globalCompositeOperation = 'source-atop';
+      wx.fillStyle = '#fff';
+      wx.fillRect(0, 0, A.CHAR_FW, A.CHAR_FH);
+      src = wc; fx = 0;
+    }
     if (alpha != null) ctx.globalAlpha = alpha;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
-    ctx.scale(flip ? -sc : sc, sc);
-    ctx.drawImage(im, frame * A.CHAR_FW, 0, A.CHAR_FW, A.CHAR_FH, -A.CHAR_AX, -A.CHAR_AY, A.CHAR_FW, A.CHAR_FH);
+    ctx.scale(flip ? -sx : sx, sy);
+    ctx.drawImage(src, fx, 0, A.CHAR_FW, A.CHAR_FH, -A.CHAR_AX, -A.CHAR_AY, A.CHAR_FW, A.CHAR_FH);
     ctx.restore();
     ctx.globalAlpha = 1;
   }
+  // 0 → 1 로 가는 동안 튕기며 1 로 돌아오는 값 (찌그러짐 풀릴 때)
+  const springBack = (k, amt) => 1 + amt * Math.exp(-6 * k) * Math.cos(k * 14);
 
   function drawStrip(im, fw, fh, frame, x, y, rot, flip) {
     if (rot || flip) {
@@ -1542,7 +1588,10 @@
       ctx.fillStyle = 'rgba(40,25,10,0.28)';
       ctx.fillRect(Math.round(e.x) - 5 * sc, Math.round(e.y + 5 * sc), 10 * sc, 2);
     }
-    drawChar(im, f, e.x, e.y + 6 * sc, e.facing < 0, e.dead ? Math.max(0, 1 - e.deathT / 0.9) : null, sc);
+    // 맞은 순간: 하얗게 번쩍(0.07초) + 납작했다가 통 (튕기며 돌아옴)
+    const k = e.dead ? 1 : 1 - e.hurtT / 0.25, sq = e.hurtT > 0 && !e.dead ? springBack(k, 0.28) : 1;
+    drawChar(im, f, e.x, e.y + 6 * sc, e.facing < 0, e.dead ? Math.max(0, 1 - e.deathT / 0.9) : null,
+             [sc * sq, sc * (2 - sq)], !e.dead && e.hurtT > 0.18);
     if (e.dead) return;
     drawEnemyMarks(e, Math.round(e.y - 13 * sc));
   }
@@ -1608,7 +1657,21 @@
       pixelCircle(ctx, f.x, f.y + 5, 7, '#ffb23d');
       ctx.globalAlpha = 1;
     }
-    drawChar(f.sheets[anim].img, fr, f.x, f.y + 6, f.facing < 0);
+    // 당기는 동안: 힘만큼 웅크리고(가로로 넓게), 끝까지 당기면 바들바들. 쏘는 순간 세로로 쭉, 벽에 튕기면 납작
+    let sx = 1, sy = 1, jx = 0;
+    const p = run.phase === 'aim' ? pullVec() : null;
+    if (p && p.len >= C.MIN_PULL) {
+      sx = 1 + 0.22 * p.power; sy = 1 - 0.2 * p.power;
+      if (p.power > 0.95) jx = Math.floor(time * 30) % 2 ? 1 : -1;
+      if (Math.abs(p.dx) > 4) f.facing = p.dx > 0 ? -1 : 1;   // 쏠 쪽을 본다
+    } else if (f.popT > 0) {
+      const k = 1 - f.popT / 0.3, v = springBack(k, 0.3);
+      sx = 2 - v; sy = v;
+    } else if (f.bumpT > 0) {
+      const k = 1 - f.bumpT / 0.2, v = springBack(k, 0.2);
+      sx = v; sy = 2 - v;
+    }
+    drawChar(f.sheets[anim].img, fr, f.x + jx, f.y + 6, f.facing < 0, null, [sx, sy]);
     if (f.fire) {
       const v = A.vfx('Fire/Fire Puff');
       ctx.globalAlpha = 0.7;
@@ -1805,6 +1868,10 @@
     if (!fieldBg) { ctx.fillStyle = '#1c2617'; ctx.fillRect(0, 0, C.W, C.H); return; }
     const sh = run ? run.shake : 0;
     ctx.setTransform(1, 0, 0, 1, sh ? Math.round((Math.random() * 2 - 1) * sh) : 0, sh ? Math.round((Math.random() * 2 - 1) * sh) : 0);
+    if (run && run.slowT > 0) {   // 마지막 한 방: 그 자리로 살짝 당겨 보기 (들어갈 때 빠르게, 나올 때 천천히)
+      const k = run.slowT / 0.9, z = 1 + 0.12 * Math.min(1, (1 - k) * 6) * Math.min(1, k * 2.5);
+      ctx.translate(run.slowX, run.slowY); ctx.scale(z, z); ctx.translate(-run.slowX, -run.slowY);
+    }
     ctx.drawImage(fieldBg, 0, 0);
     if (run) {
       if (waveLayer) ctx.drawImage(waveLayer, 0, 0);
@@ -1838,12 +1905,18 @@
   }
 
   // ---------------------------------------------------------------- HUD
+  // 한 번 굴러 맞힌 수: 2부터 보이고, 3·5·8·12·16·20 에서 크게 쾅 (색도 노랑 → 주황 → 빨강)
+  const COMBO_BIG = [3, 5, 8, 12, 16, 20];
   function bumpShot() {
-    ui.shotN.textContent = run.shotCombo;
-    ui.shot.classList.toggle('show', run.shotCombo >= 2);
-    ui.shot.classList.remove('bump');
+    const n = run.shotCombo, big = COMBO_BIG.includes(n) || (n > 20 && n % 5 === 0);
+    ui.shotN.textContent = n;
+    ui.shot.querySelector('.l').textContent = n >= 3 ? 'HIT!' : 'HIT';
+    ui.shot.classList.toggle('show', n >= 2);
+    ui.shot.dataset.tier = n >= 8 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
+    ui.shot.classList.remove('bump', 'big');
     void ui.shot.offsetWidth;
-    ui.shot.classList.add('bump');
+    ui.shot.classList.add(big ? 'big' : 'bump');
+    if (big) { shake(1.5 + Math.min(n, 12) * 0.15); S.milestone(); }
   }
 
   // 목표 진행: 글 대신 아이콘과 숫자. 전멸·두목 판은 적이 보이니 아무것도 안 띄운다.

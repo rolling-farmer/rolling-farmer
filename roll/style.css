@@ -61,6 +61,55 @@
 #shotCombo .n { font-size: max(22px, calc(var(--u) * 18)); font-weight: 900; color: #ffe066; }
 #shotCombo .l { font-size: max(10px, calc(var(--u) * 5)); font-weight: 800; letter-spacing: 0.2em; color: #ffe9a8; }
 #shotCombo.bump .n { animation: bump 0.16s ease-out; }
+/* 3·5·8 HIT 부터 색이 올라가고(노랑 → 주황 → 빨강), 고비마다 크게 쾅 */
+#shotCombo[data-tier="1"] .n { color: #feae34; }
+#shotCombo[data-tier="2"] .n { color: #f77622; font-size: calc(var(--u) * 21); }
+#shotCombo[data-tier="3"] .n { color: #e43b44; font-size: calc(var(--u) * 24); }
+#shotCombo:not([data-tier="0"]) .l { font-size: calc(var(--u) * 6.5); letter-spacing: 0.08em; margin-top: calc(var(--u) * 0.5); }
+#shotCombo[data-tier="2"] .l, #shotCombo[data-tier="3"] .l { color: #fee761; }
+#shotCombo.big .n { animation: comboBig 0.36s cubic-bezier(0.3, 1.6, 0.5, 1); }
+#shotCombo.big .l { animation: comboBig 0.36s 0.04s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes comboBig { 0% { transform: scale(2.4) rotate(-8deg); } 60% { transform: scale(0.9) rotate(2deg); } 100% { transform: scale(1) rotate(0); } }
+
+/* 데미지 숫자: 뽕 튀어 올랐다가 옆으로 흩어지며 떨어진다. 센 한 방일수록 크고 노랗게 */
+#hud .floater.dmg {
+  font-size: calc(var(--u) * 8); color: #fff; line-height: 1;
+  text-shadow: calc(var(--u) * 0.7) 0 0 #181425, calc(var(--u) * -0.7) 0 0 #181425, 0 calc(var(--u) * 0.7) 0 #181425, 0 calc(var(--u) * -0.7) 0 #181425,
+               0 calc(var(--u) * 1.4) 0 #181425;
+  animation: dmgPop 0.7s cubic-bezier(0.2, 0.8, 0.4, 1) forwards;
+}
+#hud .floater.dmg.d2 { font-size: calc(var(--u) * 10); color: #fee761; }
+#hud .floater.dmg.d3 { font-size: calc(var(--u) * 12); color: #feae34; }
+#hud .floater.dmg.boom { color: #f77622; }
+@keyframes dmgPop {
+  0%   { opacity: 1; transform: translate(-50%, -40%) scale(0.4); }
+  18%  { opacity: 1; transform: translate(calc(-50% + var(--dx, 0) * var(--u) * 0.4), -150%) scale(1.5); }
+  34%  { transform: translate(calc(-50% + var(--dx, 0) * var(--u) * 0.6), -170%) scale(1); }
+  75%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0) * var(--u)), -110%) scale(1); }
+}
+/* 벽꿍 ×N: 한 번 굴러 여러 번 벽꿍이면 점점 크게 */
+#hud .floater.slam.s2 { font-size: calc(var(--u) * 7); color: #feae34; }
+#hud .floater.slam.s3 { font-size: calc(var(--u) * 8.5); color: #f77622; }
+#hud .floater.slam.s4 { font-size: calc(var(--u) * 10); color: #e43b44; }
+
+/* 클리어 도장: 크게 떨어져 쾅 찍히고 그대로 남는다 (결과 판넬이 뜰 때까지) */
+#stamp {
+  top: 34%; left: 50%; opacity: 0; transform: translate(-50%, -50%);
+  padding: calc(var(--u) * 2.5) calc(var(--u) * 6) calc(var(--u) * 2); line-height: 1;
+  font-size: calc(var(--u) * 15); font-weight: 900; color: #e43b44; white-space: nowrap;
+  background: rgba(255, 243, 220, 0.92);
+  box-shadow: 0 0 0 calc(var(--u) * 1) #e43b44, 0 0 0 calc(var(--u) * 2) #fff3dc, 0 0 0 calc(var(--u) * 3) #e43b44,
+              0 calc(var(--u) * 3) 0 calc(var(--u) * 3) rgba(24, 20, 37, 0.35);
+}
+#hud #stamp, #hud #stamp * { text-shadow: 0 calc(var(--u) * 1) 0 #a22633; }
+#stamp.go { animation: stampIn 0.34s cubic-bezier(0.5, 0, 0.75, 0) forwards, stampLand 0.3s 0.22s ease-out forwards; }
+@keyframes stampIn {
+  0%   { opacity: 0; transform: translate(-50%, -50%) rotate(-24deg) scale(3); }
+  65%  { opacity: 1; transform: translate(-50%, -50%) rotate(-9deg) scale(0.9); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(-9deg) scale(1); }
+}
+@keyframes stampLand { 0% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
 
 #banner { top: 38%; font-size: max(15px, calc(var(--u) * 9)); text-align: center; white-space: normal; width: 92%; }
 #banner .small { display: block; font-size: 0.6em; margin-top: 0.3em; line-height: 1.35; }
