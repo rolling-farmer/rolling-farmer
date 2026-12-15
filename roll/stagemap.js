@@ -80,13 +80,64 @@
   let clouds = [], birds = [], birdT = 2, animals = [], trees = [], hearts = [], vfx = [], crops = [], duck = null, moles = [], bats = [];
   const farmer = { s: 0, x: 0, y: 0, facing: 1, anim: 'idle', at: 0, node: -1, ch: 0, travel: null, cheer: 0, puff: 0 };
   const route = () => built[ch].route;
-  const shade = S.makeCanvas(W, H);   // 동굴 어둠 (빛 자리만 뚫는다)
+  let shade = S.makeCanvas(W, H);   // 동굴 어둠 (빛 자리만 뚫는다) — 화면 밖 띠까지
 
   // ---------------------------------------------------------------- 배경 (장마다 한 번만)
+  // 화면 밖 띠(G.Frame bx·by)는 장마다 ext 로 따로 이어 그리고, 화면 안(144×296)은 land 가 그대로 덮는다.
   function buildSky() {
-    const [c, x] = S.makeCanvas(W, H);
-    S.sky(x, W, LAND_Y);
+    const { bx, by } = G.Frame;
+    const [c, x] = S.makeCanvas(W + bx * 2, H + by * 2);
+    x.translate(bx, by);
+    S.sky(x, W + bx * 2, LAND_Y, -bx, -by);
     return c;
+  }
+  // 흙길: 화면 안과 같은 길 + 아래 입구에서 곧게 더 (띠 아래 끝까지). x 는 변환 없이 캔버스 칸으로 칠한다
+  function extPath(x, m, bx, by, path, o) {
+    const [[hx, hy], [nx, ny]] = m.head, k = (by + 24) / (hy - ny);   // 첫 두 점 방향으로 띠 아래까지
+    const sh = pts => pts.map(([px, py]) => [px + bx, py + by]);
+    S.paintPath(x, [Object.assign({ pts: sh(m.route) }, path), { pts: sh([[hx + (hx - nx) * k, hy + (hy - ny) * k], [hx, hy]]), width: path.width }],
+                Object.assign({ ox: bx, oy: by }, o));
+  }
+  function buildFarmExt(m) {
+    const { bx, by } = G.Frame;
+    const w = W + bx * 2, [c, x] = S.makeCanvas(w, H + by * 2);
+    x.translate(bx, by);
+    S.hills(x, w, LAND_Y, LAND_Y - 22, LAND_Y - 9, -bx);
+    S.grassAt(x, -bx, LAND_Y, w, H - LAND_Y + by, m.grassSeed);
+    if (by > 0) { x.setTransform(1, 0, 0, 1, 0, 0); extPath(x, m, bx, by, { width: 13, fade: 26 }, { seed: m.pathSeed, tuftEvery: 14 }); x.translate(bx, by); }
+    const tile = S.tileFn(x);
+    for (let tx = -Math.ceil(bx / 16) * 16; tx < W + bx; tx += 16) if (tx < 0 || tx >= W) tile(39, 2, tx, LAND_Y - 12);
+    return c;
+  }
+  // 동굴: 사방이 바위 벽, 아래 굴 입구 길만 바깥 풀밭으로 이어진다
+  function buildCaveExt(m) {
+    const { bx, by } = G.Frame;
+    const w = W + bx * 2, h = H + by * 2, [c, x] = S.makeCanvas(w, h);
+    x.translate(bx, by);
+    S.floorAt(x, -bx, -by, w, h, m.grassSeed);
+    if (by > 0) { x.save(); x.beginPath(); x.rect(0, H - 1, 60, by + 1); x.clip(); S.grassAt(x, 0, H - 16, 64, by + 16, 5); x.restore(); }
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    if (by > 0) extPath(x, m, bx, by, { width: 13, fade: 10 }, { seed: m.pathSeed, pal: S.CAVE_PATH, tufts: false, crumbs: 0.03 });
+    const out = (gx, gy) => gx < 3 || gx > W - 3 || gy < 3 || (gy > H - 4 && !(gx > 8 && gx < 52));
+    S.rocks(x, (cx, cy) => cy - by >= LAND_Y - 3 && out(cx - bx, cy - by), 61, 8);   // 옆 벽, 아래 (입구 길만 비움)
+    S.rocks(x, (cx, cy) => cy - by < LAND_Y - 3 && out(cx - bx, cy - by), 67, 10);   // 뒤 벽
+    x.translate(bx, by);
+    for (let py = -by; py < LAND_Y; py++) {   // 뒤 벽은 위로 갈수록 어둡게 (화면 안과 같은 비율, 그 위는 가장 어둡게)
+      x.fillStyle = `rgba(24,20,37,${(0.5 * (1 - Math.max(0, py) / LAND_Y)).toFixed(3)})`;
+      x.fillRect(-bx, py, w, 1);
+    }
+    const r = G.makeRng(405);   // 벽 속 광맥 반짝이
+    for (let i = 0; i < Math.round((bx + by) * 1.2); i++) {
+      const vx = r.int(-bx, W + bx - 1), vy = r.int(-by, H + by - 1);
+      if (!out(vx, vy) || (vy > H - 8 && vx < 60)) continue;
+      x.fillStyle = r.chance(0.5) ? '#feae34' : '#2ce8f5'; x.fillRect(vx, vy, 1, 1);
+    }
+    return c;
+  }
+  function extFor(b) {
+    const { bx, by } = G.Frame, key = bx + ',' + by;
+    if (b.extKey !== key) { b.extKey = key; b.ext = bx || by ? (map.cave ? buildCaveExt(map) : buildFarmExt(map)) : null; }
+    return b.ext;
   }
 
   // 두더지 흙더미 (두더지 그림의 흙더미 줄과 같은 색)
@@ -248,7 +299,8 @@
   function reset() {
     t = 0;
     clouds = [];
-    if (!map.cave) for (let i = 0; i < 5; i++) clouds.push(S.makeCloud(rand, rand(-20, W + 20), 8, 34));
+    const bx = G.Frame.bx;
+    if (!map.cave) for (let i = 0; i < 5 + Math.round(bx / 24); i++) clouds.push(S.makeCloud(rand, rand(-20 - bx, W + 20 + bx), 8, 34));
     birds = []; hearts = []; vfx = [];
     animals = map.animals(rand);
     trees = map.trees;
@@ -347,11 +399,12 @@
   function update(dt) {
     if (rattleT > 0) rattleT = Math.max(0, rattleT - dt);
     if (!map.cave) {
-      S.moveClouds(clouds, dt, W, rand, 8, 34);
+      const bx = G.Frame.bx;
+      S.moveClouds(clouds, dt, W + bx * 2, rand, 8, 34, -bx);
       birdT -= dt;
-      if (birdT <= 0) { birdT = rand(9, 18); birds.push(...S.flock(rand, W, 10, 40)); }
+      if (birdT <= 0) { birdT = rand(9, 18); birds.push(...S.flock(rand, W + bx * 2, 10, 40, -bx)); }
       for (const b of birds) b.x += b.vx * dt;
-      birds = birds.filter(b => b.x > -60 && b.x < W + 60);
+      birds = birds.filter(b => b.x > -60 - bx && b.x < W + 60 + bx);
     }
     for (const a of animals) S.moveAnimal(a, dt, rand);
     // 오리: 연못 안에서만 왔다 갔다
@@ -452,19 +505,22 @@
 
   // 동굴 어둠: 전체를 어둡게 칠하고 빛 자리만 계단식으로 뚫는다. 횃불 빛은 살짝 일렁인다.
   function drawDark() {
-    const [, x] = shade;
+    const [sc, x] = shade, { bx, by } = G.Frame;
+    x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalCompositeOperation = 'source-over';
-    x.clearRect(0, 0, W, H);
+    x.clearRect(0, 0, sc.width, sc.height);
     x.fillStyle = 'rgba(14,10,26,0.62)';
-    x.fillRect(0, 0, W, H);
+    x.fillRect(0, 0, sc.width, sc.height);
+    x.translate(bx, by);
     x.globalCompositeOperation = 'destination-out';
     for (const [tx, ty] of litTorches()) S.light(x, tx, ty - 14, 25 + Math.round(Math.sin(t * 9 + tx) * 1.2));
     S.light(x, farmer.x, farmer.y - 2, 17);
     S.light(x, 30, H + 4, 46);   // 굴 입구로 들어오는 바깥 빛
+    if (by > 20) S.light(x, 30, H + by, 46);   // 화면 밖 띠: 입구 길 아래 끝
     for (const [cx, cy] of map.crystals) S.light(x, cx, cy - 4, 9);
     for (const [mx, my] of map.blueShrooms) S.light(x, mx, my - 4, 6);
     x.globalCompositeOperation = 'source-over';
-    ctx.drawImage(shade[0], 0, 0);
+    ctx.drawImage(sc, -bx, -by);
     // 빛 색: 횃불 둘레는 따뜻하게, 수정 둘레는 푸르게
     ctx.globalAlpha = 0.13;
     for (const [tx, ty] of litTorches()) S.disc(ctx, tx, ty - 14, 15, '#feae34');
@@ -481,12 +537,15 @@
   }
 
   function draw() {
+    const { bx, by } = G.Frame, ext = extFor(built[ch]);
+    ctx.setTransform(1, 0, 0, 1, bx, by);
     if (!map.cave) {
-      ctx.drawImage(sky, 0, 0);
+      ctx.drawImage(sky, -bx, -by);
       for (const c of clouds) if (c.far) S.drawCloud(ctx, c);
       for (const b of birds) S.drawBird(ctx, b, t);
       for (const c of clouds) if (!c.far) S.drawCloud(ctx, c);
     }
+    if (ext) ctx.drawImage(ext, -bx, -by);
     ctx.drawImage(built[ch].land, 0, 0);
     drawGate();
     if (duck) drawDuck();
@@ -512,7 +571,7 @@
   canvas.addEventListener('pointerdown', e => {
     if (!map) return;
     const r = canvas.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H;
+    const px = (e.clientX - r.left) / r.width * canvas.width - G.Frame.bx, py = (e.clientY - r.top) / r.height * canvas.height - G.Frame.by;
     if (S.poke(animals, hearts, px, py)) return;
     for (const m of moles) {
       if (Math.hypot(m.x - px, m.y - 6 - py) < 10) {
@@ -532,6 +591,11 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  G.Frame.on((bx, by) => {
+    G.Frame.fit(canvas, W, H);
+    shade = S.makeCanvas(W + bx * 2, H + by * 2);
+    if (sky) sky = buildSky();
+  });
 
   // 지도를 열 때마다. c = 보여 줄 장, cur = 그 장 안에서 농부가 설 칸 (그 칸 앞에 선다),
   // n = 그 장에 실제로 있는 판 수 (뒤의 칸 자리는 길만 있고 울타리로 막힘)

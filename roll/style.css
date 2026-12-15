@@ -14,6 +14,15 @@
 @supports (height: 100dvh) {
   #stage { --u: min(calc(100vw / 144), calc(100dvh / 296)); }
 }
+/* 화면 밖 띠: 화면 비율이 달라 남는 자리. 캔버스는 띠까지 넓어져 배경을 이어 그리고(game.js G.Frame),
+   오버레이 바탕색은 그림자로 화면 끝까지 칠한다. 놀이 범위·글자·단추는 144×296 안 그대로 */
+#stage { overflow: visible; }
+#screen { position: absolute; left: 0; top: 0; }
+.overlay { box-shadow: 0 0 0 100vmax rgba(22, 32, 16, 0.78); }
+#menu, #stages { box-shadow: none; }
+#result, #pause, #settings, #chestPop { box-shadow: 0 0 0 100vmax rgba(14, 10, 26, 0.72); }
+#closet { box-shadow: 0 0 0 100vmax #2a1d12; }
+#hud > #flash { position: fixed; }
 #stage {
   font-family: 'Galmuri', system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-synthesis: none; -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset;
@@ -875,4 +884,4 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
 #stage.splash #menu { cursor: pointer; }
 
 /* 화면 넘김: 어둡게 덮었다가 걷힌다 (G.Fade) */
-#fade { position: absolute; inset: 0; z-index: 90; background: #120c1a; opacity: 0; pointer-events: none; }
+#fade { position: fixed; inset: 0; z-index: 90; background: #120c1a; opacity: 0; pointer-events: none; }

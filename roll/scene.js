@@ -30,30 +30,32 @@
   }
 
   // ---------------------------------------------------------------- 하늘·언덕·풀밭
-  function sky(x, w, h) {
+  // x0, y0: 화면 밖 띠까지 칠할 때 왼쪽·위 시작 (색 변화는 늘 0~h 사이, 그 위는 맨 위 색)
+  function sky(x, w, h, x0 = 0, y0 = 0) {
     const g = x.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#3a95e6');
     g.addColorStop(0.55, '#6fc2f7');
     g.addColorStop(1, '#c6eafc');
     x.fillStyle = g;
-    x.fillRect(0, 0, w, h);
+    x.fillRect(x0, y0, w, h - y0);
   }
 
   const hillY = (px, base, amp, f, ph) =>
     Math.round(base + Math.sin(px * f + ph) * amp + Math.sin(px * f * 2.3 + ph * 1.7) * amp * 0.35);
 
-  // 먼 언덕(연두)과 가까운 언덕(초록)을 bottom 줄까지 채운다
-  function hills(x, w, bottom, farBase, nearBase) {
-    for (let px = 0; px < w; px++) {
+  // 먼 언덕(연두)과 가까운 언덕(초록)을 bottom 줄까지 채운다. x0 = 왼쪽 시작 (화면 밖 띠까지 이어 그릴 때 음수)
+  const mod = (a, n) => ((a % n) + n) % n;
+  function hills(x, w, bottom, farBase, nearBase, x0 = 0) {
+    for (let px = x0; px < x0 + w; px++) {
       const y1 = hillY(px, farBase, 7, 0.045, 0.6);
       x.fillStyle = '#a9dc7c'; x.fillRect(px, y1, 1, bottom - y1);
       x.fillStyle = '#c4ea98'; x.fillRect(px, y1, 1, 1);
     }
-    for (let px = 0; px < w; px++) {
+    for (let px = x0; px < x0 + w; px++) {
       const y2 = hillY(px, nearBase, 5, 0.07, 2.2);
       x.fillStyle = '#76c24f'; x.fillRect(px, y2, 1, bottom - y2);
       x.fillStyle = '#9ad66a'; x.fillRect(px, y2, 1, 1);
-      if (px % 7 === 3) { x.fillStyle = '#64ad43'; x.fillRect(px, y2 + 4 + (px % 5), 1, 1); }
+      if (mod(px, 7) === 3) { x.fillStyle = '#64ad43'; x.fillRect(px, y2 + 4 + mod(px, 5), 1, 1); }
     }
   }
 
@@ -63,6 +65,16 @@
       for (let tx = x0; tx < x0 + w; tx += 16)
         r.chance(0.7) ? tile(1, 1, tx, ty) : tile(r.int(1, 6), 2, tx, ty);
   }
+  // 화면 밖 띠용 풀밭·돌바닥: 16칸 눈금을 (0, 0) 에 맞추고, 칸마다 자리로 정해지는 무늬 (넓이가 바뀌어도 그대로)
+  function tilesAt(x, x0, y0, w, h, pick) {
+    const tile = tileFn(x);
+    for (let ty = Math.floor(y0 / 16) * 16; ty < y0 + h; ty += 16)
+      for (let tx = Math.floor(x0 / 16) * 16; tx < x0 + w; tx += 16) pick(tile, tx, ty);
+  }
+  const grassAt = (x, x0, y0, w, h, seed) => tilesAt(x, x0, y0, w, h, (tile, tx, ty) =>
+    hash(tx, ty, seed) < 0.7 ? tile(1, 1, tx, ty) : tile(1 + Math.floor(hash(tx, ty, seed + 1) * 6), 2, tx, ty));
+  const floorAt = (x, x0, y0, w, h, seed) => tilesAt(x, x0, y0, w, h, (tile, tx, ty) =>
+    hash(tx, ty, seed) < 0.72 ? tile(8, 16, tx, ty) : tile(hash(tx, ty, seed + 1) < 0.5 ? 13 : 14, hash(tx, ty, seed + 2) < 0.5 ? 15 : 16, tx, ty));
 
   // ---------------------------------------------------------------- 흙길
   // 타일셋 색: 흙·자갈은 (9,7)~(10,8) 흙길 타일, 풀 테두리·그늘은 흙/풀 경계 타일에서.
@@ -125,6 +137,7 @@
     o = o || {};
     const PAL = Object.assign({}, PAL0, o.pal);   // o.pal: 동굴처럼 가장자리 색을 바꿀 때
     const W = x.canvas.width, H = x.canvas.height;
+    const OX = o.ox || 0, OY = o.oy || 0;   // 화면 밖 띠까지 넓힌 캔버스: 원래 (0, 0) 자리 — 무늬가 화면 안 길과 같게
     const rng = G.makeRng(o.seed || 7);
     const sd = new Float32Array(W * H).fill(99), ny = new Float32Array(W * H);
     const edges = [];
@@ -168,13 +181,14 @@
       for (let px = 0; px < W; px++) {
         const i = py * W + px;
         if (sd[i] > 6) continue;
-        const v = sd[i] + (hash(px, py, 1) - 0.5) * 0.9;
+        const gx = px - OX, gy = py - OY;
+        const v = sd[i] + (hash(gx, gy, 1) - 0.5) * 0.9;
         if (v < 0) {
           if (v > -1 || (ny[i] < -0.45 && v > -2)) put(i, PAL.shade);
-          else { const t = ((py & 31) * 32 + (px & 31)) * 4; D[i * 4] = tex[t]; D[i * 4 + 1] = tex[t + 1]; D[i * 4 + 2] = tex[t + 2]; D[i * 4 + 3] = 255; }
-        } else if (v < 1) put(i, hash(px, py, 2) < 0.8 ? PAL.line : PAL.line2);
-        else if (v < 2) { if (hash(px, py, 3) < 0.35) put(i, PAL.lip); }
-        else if (hash(px, py, 4) < crumbs * (1 - v / 6)) put(i, hash(px, py, 5) < 0.55 ? PAL.dirt : PAL.pebble);
+          else { const t = ((gy & 31) * 32 + (gx & 31)) * 4; D[i * 4] = tex[t]; D[i * 4 + 1] = tex[t + 1]; D[i * 4 + 2] = tex[t + 2]; D[i * 4 + 3] = 255; }
+        } else if (v < 1) put(i, hash(gx, gy, 2) < 0.8 ? PAL.line : PAL.line2);
+        else if (v < 2) { if (hash(gx, gy, 3) < 0.35) put(i, PAL.lip); }
+        else if (hash(gx, gy, 4) < crumbs * (1 - v / 6)) put(i, hash(gx, gy, 5) < 0.55 ? PAL.dirt : PAL.pebble);
       }
     }
     // 길가로 삐져나온 풀 포기 (o.tufts === false 면 없음)
@@ -285,17 +299,17 @@
     for (const p of c.parts) disc(x, x0 + p.dx, y0 + p.dy - 1, p.r - 1, c.far ? '#f2f9ff' : '#ffffff');
   }
 
-  // 구름은 오른쪽으로 흘러가다 왼쪽에서 다시 나온다
-  function moveClouds(clouds, dt, w, rand, y0, y1) {
+  // 구름은 오른쪽으로 흘러가다 왼쪽에서 다시 나온다. x0 = 왼쪽 끝 (화면 밖 띠까지 넓히면 음수), w = 폭
+  function moveClouds(clouds, dt, w, rand, y0, y1, x0 = 0) {
     for (const c of clouds) {
       c.x += c.sp * dt;
-      if (c.x > w + 10) Object.assign(c, makeCloud(rand, -c.w - rand(5, 30), y0, y1));
+      if (c.x > x0 + w + 10) Object.assign(c, makeCloud(rand, x0 - c.w - rand(5, 30), y0, y1));
     }
   }
 
-  function flock(rand, w, y0, y1) {
+  function flock(rand, w, y0, y1, x0 = 0) {
     const n = 2 + Math.floor(rand(0, 3)), y = rand(y0, y1), dir = rand(0, 1) < 0.5 ? 1 : -1, sp = rand(16, 20), out = [];
-    for (let i = 0; i < n; i++) out.push({ x: dir > 0 ? -10 - i * 7 : w + 10 + i * 7, y: y + (i % 2) * 4 - i, vx: dir * sp, ph: rand(0, 6) });
+    for (let i = 0; i < n; i++) out.push({ x: dir > 0 ? x0 - 10 - i * 7 : x0 + w + 10 + i * 7, y: y + (i % 2) * 4 - i, vx: dir * sp, ph: rand(0, 6) });
     return out;
   }
 
@@ -388,7 +402,7 @@
   }
 
   G.Scene = {
-    makeCanvas, tileFn, disc, hash, sky, hills, grass,
+    makeCanvas, tileFn, disc, hash, sky, hills, grass, grassAt, floorAt,
     spline, along, paintPath, paintPond,
     CAVE_PATH, CAVE_POND, rock, rocks, stoneFloor, torchPost, light,
     makeCloud, drawCloud, moveClouds, flock, drawBird,

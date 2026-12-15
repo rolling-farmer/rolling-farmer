@@ -16,7 +16,7 @@
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  let sky = null, land = null;   // 한 번만 그려 두는 배경
+  let sky = null, land = null, landExt = null;   // 한 번만 그려 두는 배경 (landExt = 화면 밖 띠에 이어 그린 언덕·울타리·마당)
   let look = null, sheets = null, trailVfx = null;
   let t = 0, last = performance.now();
   let rng = Math.random;
@@ -25,13 +25,41 @@
   const pick = arr => arr[Math.floor(rng() * arr.length)];
 
   // ---------------------------------------------------------------- 배경 (한 번만)
+  // 화면 밖 띠(G.Frame bx·by)까지: 하늘은 위로, 언덕·울타리·마당은 옆으로, 마당과 흙길은 아래로 잇는다.
+  // 화면 안(144×296)은 land 가 그대로 덮는다.
   function buildSky() {
-    const [c, x] = S.makeCanvas(W, H);
-    S.sky(x, W, YARD_Y);
+    const { bx, by } = G.Frame;
+    const [c, x] = S.makeCanvas(W + bx * 2, H + by * 2);
+    x.translate(bx, by);
+    S.sky(x, W + bx * 2, YARD_Y, -bx, -by);
+    return c;
+  }
+  function buildLandExt() {
+    const { bx, by } = G.Frame;
+    if (!bx && !by) return null;
+    const w = W + bx * 2, [c, x] = S.makeCanvas(w, H + by * 2);
+    x.translate(bx, by);
+    S.hills(x, w, YARD_Y, YARD_Y - 40, YARD_Y - 22, -bx);
+    S.grassAt(x, -bx, YARD_Y, w, H - YARD_Y + by, 4242);
+    if (by > 0) {   // 흙길: 화면 안과 같은 길 + 아래 끝에서 곧게 더
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      const sh = pts => pts.map(([px, py]) => [px + bx, py + by]), k = (by + 24) / 14;
+      S.paintPath(x, [
+        { pts: sh(PATHS[0].pts), width: 15, fade: 16 }, { pts: sh(PATHS[1].pts), width: 9, wobble: 0.8, fade: 8 },
+        { pts: sh([[64 - 3 * k, H + 12 + 14 * k], [64, H + 12]]), width: 15 },
+      ], { seed: 11, ox: bx, oy: by });
+      x.translate(bx, by);
+    }
+    const tile = S.tileFn(x);
+    for (let tx = -Math.ceil(bx / 16) * 16; tx < W + bx; tx += 16) if (tx < 0 || tx >= W) tile(39, 2, tx, YARD_Y - 12);
     return c;
   }
 
   const GATE_X = 56;   // 울타리 문 (길이 들어오는 자리)
+  const PATHS = [
+    { pts: [[64, H + 12], [67, YARD_Y + 54], [63, YARD_Y + 34], [58, YARD_Y + 14], [GATE_X, YARD_Y - 2], [GATE_X - 1, YARD_Y - 16]] },
+    { pts: [[62, YARD_Y + 24], [74, YARD_Y + 28], [88, YARD_Y + 28]] },
+  ];
 
   function buildLand() {
     const [c, x] = S.makeCanvas(W, H);
@@ -61,8 +89,8 @@
     S.grass(x, 0, YARD_Y, W, H - YARD_Y, 4242);
     // 흙길: 아래에서 올라와 울타리 문을 지나 언덕 너머로 가늘어지고, 중간에 밭으로 가는 샛길
     S.paintPath(x, [
-      { pts: [[64, H + 12], [67, YARD_Y + 54], [63, YARD_Y + 34], [58, YARD_Y + 14], [GATE_X, YARD_Y - 2], [GATE_X - 1, YARD_Y - 16]], width: 15, fade: 16 },
-      { pts: [[62, YARD_Y + 24], [74, YARD_Y + 28], [88, YARD_Y + 28]], width: 9, wobble: 0.8, fade: 8 },
+      { pts: PATHS[0].pts, width: 15, fade: 16 },
+      { pts: PATHS[1].pts, width: 9, wobble: 0.8, fade: 8 },
     ], { seed: 11 });
     // 울타리: 문 자리만 비우고 양쪽 끝은 기둥으로 마무리
     const gate = Math.floor(GATE_X / 16) * 16;
@@ -153,7 +181,8 @@
     t = 0;
     crops = PLOTS.map((p, i) => ({ x: p.x, y: p.y, type: CROP_TYPES[i % CROP_TYPES.length], stage: [5, 3, 5, 2, 4, 1][i], growT: rand(4, 9) }));
     clouds = [];
-    for (let i = 0; i < 7; i++) clouds.push(S.makeCloud(rand, rand(-20, W + 20), 10, YARD_Y - 50));
+    const bx = G.Frame.bx;
+    for (let i = 0; i < 7 + Math.round(bx / 20); i++) clouds.push(S.makeCloud(rand, rand(-20 - bx, W + 20 + bx), 10, YARD_Y - 50));
     birds = [];
     animals = [];
     buildAnimals();
@@ -163,6 +192,11 @@
       { key: 'deco.tree', fw: 32, x: 135, y: YARD_Y - 5, ph: 1.3 },
       { key: 'deco.pine', fw: 28, x: 146, y: YARD_Y - 14, ph: 2.1 },
       { key: 'deco.tree', fw: 32, x: 38, y: YARD_Y - 7, ph: 0.7 },
+      // 화면 밖 띠 (넓은 화면에서만 보인다)
+      { key: 'deco.pine', fw: 28, x: -16, y: YARD_Y - 12, ph: 1.6 },
+      { key: 'deco.tree', fw: 32, x: -34, y: YARD_Y - 6, ph: 0.3 },
+      { key: 'deco.tree', fw: 32, x: 166, y: YARD_Y - 7, ph: 2.6 },
+      { key: 'deco.pine', fw: 28, x: 184, y: YARD_Y - 13, ph: 0.9 },
     ];
     vfx = []; hearts = [];
     farmer = { x: 56, y: YARD_Y + 30, facing: 1, state: 'idle', st: 1.5, anim: 'idle', at: 0, task: null, vx: 0, vy: 0 };
@@ -335,11 +369,12 @@
 
   // ---------------------------------------------------------------- 그 밖의 것들
   function updateWorld(dt) {
-    S.moveClouds(clouds, dt, W, rand, 10, YARD_Y - 50);
+    const bx = G.Frame.bx;
+    S.moveClouds(clouds, dt, W + bx * 2, rand, 10, YARD_Y - 50, -bx);
     birdT -= dt;
-    if (birdT <= 0) { birdT = rand(8, 16); birds.push(...S.flock(rand, W, 20, YARD_Y - 60)); }
+    if (birdT <= 0) { birdT = rand(8, 16); birds.push(...S.flock(rand, W + bx * 2, 20, YARD_Y - 60, -bx)); }
     for (const b of birds) b.x += b.vx * dt;
-    birds = birds.filter(b => b.x > -60 && b.x < W + 60);
+    birds = birds.filter(b => b.x > -60 - bx && b.x < W + 60 + bx);
 
     for (const c of crops) {
       if (c.pop > 0) c.pop -= dt;
@@ -364,7 +399,7 @@
 
   // ---------------------------------------------------------------- 그리기
   function drawRays() {
-    const [cx, cy] = SUN, n = 14, R = 110, rot = t * 0.12;
+    const [cx, cy] = SUN, n = 14, R = 110 + Math.max(G.Frame.bx, G.Frame.by), rot = t * 0.12;
     ctx.save();
     ctx.globalAlpha = 0.16;
     ctx.fillStyle = '#fffbe0';
@@ -433,11 +468,14 @@
   }
 
   function draw() {
-    ctx.drawImage(sky, 0, 0);
+    const { bx, by } = G.Frame;
+    ctx.setTransform(1, 0, 0, 1, bx, by);
+    ctx.drawImage(sky, -bx, -by);
     drawRays();
     for (const c of clouds) if (c.far) S.drawCloud(ctx, c);
     for (const b of birds) S.drawBird(ctx, b, t);
     for (const c of clouds) if (!c.far) S.drawCloud(ctx, c);
+    if (landExt) ctx.drawImage(landExt, -bx, -by);
     ctx.drawImage(land, 0, 0);
     // 풍차 날개 (원본이 큰 탑용이라 반으로 줄여 그린다)
     const mill = A.img['deco.windmill'];
@@ -465,7 +503,7 @@
   // ---------------------------------------------------------------- 입력: 마당 누르기
   function toLogical(e) {
     const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+    return [(e.clientX - r.left) / r.width * canvas.width - G.Frame.bx, (e.clientY - r.top) / r.height * canvas.height - G.Frame.by];
   }
   canvas.addEventListener('pointerdown', e => { const [x, y] = toLogical(e); tap(x, y); });
   function tap(x, y) {
@@ -495,12 +533,13 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  G.Frame.on(() => { G.Frame.fit(canvas, W, H); if (sky) { sky = buildSky(); landExt = buildLandExt(); } });
 
   // 타이틀을 열 때마다 부른다. 내 농부 모습·내 농장이 바뀌었으면 다시 칠한다.
   function show(l, f) {
     if (f) setFarm(f);
     if (!farm) setFarm(G.DEFAULT_FARM);
-    if (!sky) { sky = buildSky(); land = buildLand(); reset(); }
+    if (!sky) { sky = buildSky(); land = buildLand(); landExt = buildLandExt(); reset(); }
     look = l;
     sheets = A.farmerSheets(l);
     trailVfx = G.lookItem('trail', l.trail).vfx || null;

@@ -85,13 +85,19 @@ G.Fade = (function () {
     x.imageSmoothingEnabled = false;
     let bg = null;
     const trees = [{ key: 'deco.pine', fw: 28, x: 4, y: YARD + 4, ph: 0 }, { key: 'deco.tree', fw: 32, x: 70, y: YARD + 6, ph: 1 }];
+    // 화면 밖 띠(G.Frame)까지: 옆과 위로 넓힌다 (아래는 판넬 뒤 나무색)
+    let fo = { ox: 0, oy: 0 };
+    G.Frame.on(() => { fo = G.Frame.fit(canvas, FW, FH, { k: 2, sides: 'lrt' }); bg = null; });
     function background() {
-      const [c, y] = G.Scene.makeCanvas(FW, FH);
-      G.Scene.sky(y, FW, YARD);
-      G.Scene.hills(y, FW, YARD, YARD - 14, YARD - 7);
+      const { ox, oy } = fo, w = FW + ox * 2;
+      const [c, y] = G.Scene.makeCanvas(w, FH + oy);
+      y.translate(ox, oy);
+      G.Scene.sky(y, w, YARD, -ox, -oy);
+      G.Scene.hills(y, w, YARD, YARD - 14, YARD - 7, -ox);
+      if (ox) G.Scene.grassAt(y, -ox, YARD, w, FH - YARD, 4242);
       G.Scene.grass(y, 0, YARD, FW, FH - YARD, 4242);
       const tile = G.Scene.tileFn(y);
-      for (let tx = 0; tx < FW; tx += 16) tile(39, 2, tx, YARD - 12);   // 울타리
+      for (let tx = -Math.ceil(ox / 16) * 16; tx < FW + ox; tx += 16) tile(39, 2, tx, YARD - 12);   // 울타리
       return c;
     }
     const p = { canvas, look: null, sheets: null, mode: 'idle', t: 0, x: FW / 2, dir: 1, parts: [], spawnT: 0, trail: null };
@@ -109,7 +115,8 @@ G.Fade = (function () {
       if (!bg) bg = background();
       p.t += dt;
       const rolling = p.mode === 'roll';
-      x.drawImage(bg, 0, 0);
+      x.setTransform(1, 0, 0, 1, fo.ox, fo.oy);
+      x.drawImage(bg, -fo.ox, -fo.oy);
       for (const tr of trees) G.Scene.drawTree(x, tr, p.t);
       if (rolling) {
         p.x += p.dir * 34 * dt;
@@ -154,12 +161,17 @@ G.Fade = (function () {
   const farmCv = $('farmCanvas'), fctx = farmCv.getContext('2d');
   fctx.imageSmoothingEnabled = false;
   const FARM_TOP = 166;   // 로비 그림의 y 166 아래 (언덕·울타리·마당) — 판넬 위로 마당이 끝까지 보이게
-  let farmT = 0;
+  let farmT = 0, fo = { ox: 0, oy: 0 };
+  // 화면 밖 띠(G.Frame)까지 옆·위로 넓힌다. 로비 캔버스도 같은 띠만큼 넓어서 같은 자리를 그대로 옮겨 온다
+  G.Frame.on(() => { fo = G.Frame.fit(farmCv, 144, 152, { sides: 'lrt' }); });
   function drawFarmView(dt) {
     farmT += dt;
     G.Lobby.step(dt);
-    fctx.clearRect(0, 0, 144, 152);
-    fctx.drawImage(G.Lobby.canvas, 0, FARM_TOP, 144, 296 - FARM_TOP, 0, 0, 144, 296 - FARM_TOP);
+    const w = 144 + fo.ox * 2, h = 296 - FARM_TOP + fo.oy;
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.clearRect(0, 0, farmCv.width, farmCv.height);
+    fctx.drawImage(G.Lobby.canvas, 0, FARM_TOP, w, h, 0, 0, w, h);
+    fctx.setTransform(1, 0, 0, 1, fo.ox, fo.oy);
     for (const k of ['well', 'bush', 'flower']) if (!closet.farm[k]) hammerSign(G.Lobby.spot(k));
     const t = closet.ftry;
     if (t) {
@@ -189,7 +201,7 @@ G.Fade = (function () {
   farmCv.addEventListener('pointerdown', e => {
     if (current !== 'closet' || closet.tab !== 'farm') return;
     const r = farmCv.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width * 144, y = (e.clientY - r.top) / r.height * 152 + FARM_TOP;
+    const x = (e.clientX - r.left) / r.width * farmCv.width - fo.ox, y = (e.clientY - r.top) / r.height * farmCv.height - fo.oy + FARM_TOP;
     if (y > 296) return;
     for (const k of ['hut', 'well', 'bush', 'flower']) {
       const sp = G.Lobby.spot(k), h = Math.max(sp.h, 26);

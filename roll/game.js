@@ -34,19 +34,45 @@
   let paused = false;
   let run = null;
   let fieldBg = null;      // 잔디·울타리·마당·패널 바닥 (고정)
+  let fieldExt = null, fieldKey = null;   // 화면 밖 띠에 이어 그리는 바닥 (G.Frame), 다시 그릴 때 쓰는 [seed, theme]
   let waveLayer = null;    // 연못·바위·지면 (웨이브마다)
   let time = 0;
   let aim = null;          // 드래그 중인 조준
 
   // ---------------------------------------------------------------- 화면 크기
-  // 크기는 style.css 가 정한다(--u). 여기서는 작은 화면 표시(compact)만 실제 크기로 맞춘다.
+  // 크기는 style.css 가 정한다(--u). 화면 비율이 144:296 과 달라 남는 띠(논리 px bx·by, 한쪽 폭)는
+  // 화면마다 배경을 이어 그려 채운다: G.Frame.fit 으로 캔버스를 띠까지 넓히고, G.Frame.on 으로 바뀔 때 다시 그린다.
+  // 놀이 범위·그림 크기는 그대로다 (띠에는 울타리 밖 풍경만).
+  const Frame = G.Frame = { bx: 0, by: 0, subs: [] };
+  Frame.on = fn => { Frame.subs.push(fn); fn(Frame.bx, Frame.by); };
+  // 논리 w×h 그림을 (left, top)u 자리에 두는 캔버스를 sides('lrtb') 쪽으로 띠만큼 넓힌다. k = 캔버스 1px 이 논리 몇 px.
+  // 돌려주는 ox, oy = 캔버스 안에서 원래 (0, 0) 자리
+  Frame.fit = (cv, w, h, o) => {
+    o = o || {};
+    const k = o.k || 1, sides = o.sides || 'lrtb', ex = Math.ceil(Frame.bx / k), ey = Math.ceil(Frame.by / k);
+    const l = sides.includes('l') ? ex : 0, r = sides.includes('r') ? ex : 0, t = sides.includes('t') ? ey : 0, b = sides.includes('b') ? ey : 0;
+    const cw = w + l + r, chh = h + t + b;
+    if (cv.width !== cw || cv.height !== chh) { cv.width = cw; cv.height = chh; }
+    const st = cv.style, U = n => `calc(var(--u) * ${n})`;
+    st.left = U((o.left || 0) - l * k); st.top = U((o.top || 0) - t * k); st.width = U(cw * k); st.height = U(chh * k);
+    cv.getContext('2d').imageSmoothingEnabled = false;
+    return { ox: l, oy: t };
+  };
   function resize() {
-    const h = stage.getBoundingClientRect().height;
-    stage.classList.toggle('compact', h > 0 && h < 460);
+    const r = stage.getBoundingClientRect();
+    if (!r.width) return;
+    const u = r.width / C.W;
+    stage.classList.toggle('compact', r.height < 460);
+    const bx = Math.min(320, Math.max(0, Math.ceil(r.left / u - 0.02))), by = Math.min(320, Math.max(0, Math.ceil(r.top / u - 0.02)));
+    if (bx === Frame.bx && by === Frame.by) return;
+    Frame.bx = bx; Frame.by = by;
+    for (const fn of Frame.subs) fn(bx, by);
   }
   addEventListener('resize', resize);
-  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+  if (window.visualViewport) visualViewport.addEventListener('resize', resize);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(resize); ro.observe(stage); ro.observe(document.documentElement); }
   resize();
+  Frame.on(() => { Frame.fit(canvas, C.W, C.H); if (fieldKey) fieldExt = buildFieldExt(...fieldKey); });
 
   // ---------------------------------------------------------------- 배경
   function tileFn(x) {
@@ -106,6 +132,30 @@
     x.fillStyle = '#3b2a1e';
     x.fillRect(0, C.PANEL_Y + 1, C.W, C.H - C.PANEL_Y - 1);
     return c;
+  }
+
+  // 화면 밖 띠: 울타리 밖 풀밭(동굴은 바위 벽)과 아래 패널 바닥을 이어 그린다. (-bx-PAD, -by-PAD) 에 놓는다
+  const PAD = 8;   // 화면이 흔들려도 가장자리가 비지 않게
+  function buildFieldExt(seed, theme) {
+    if (!Frame.bx && !Frame.by) return null;
+    const bx = Frame.bx + PAD, by = Frame.by + PAD, w = C.W + bx * 2, top = C.PANEL_Y + by;
+    const [c, x] = G.Scene.makeCanvas(w, C.H + by * 2);
+    x.translate(bx, by);
+    if (theme === 'cave') {
+      G.Scene.floorAt(x, -bx, -by, w, top, seed);
+      x.fillStyle = 'rgba(14,10,26,0.3)'; x.fillRect(-bx, -by, w, top);
+      x.setTransform(1, 0, 0, 1, 0, 0);   // 바위 무더기는 캔버스 칸으로 고른다
+      G.Scene.rocks(x, (cx, cy) => { const gx = cx - bx, gy = cy - by; return gy < C.PANEL_Y - 4 && (gx < 3 || gx > C.W - 3 || gy < 3); }, (seed & 1023) + 7, 7);
+      x.translate(bx, by);
+    } else G.Scene.grassAt(x, -bx, -by, w, top, seed);
+    x.fillStyle = '#2a1d12'; x.fillRect(-bx, C.PANEL_Y, w, C.H - C.PANEL_Y + by);
+    x.fillStyle = '#3b2a1e'; x.fillRect(-bx, C.PANEL_Y + 1, w, C.H - C.PANEL_Y - 1 + by);
+    return c;
+  }
+  function setField(seed, theme) {
+    fieldBg = buildField(seed, theme);
+    fieldKey = [seed, theme];
+    fieldExt = buildFieldExt(seed, theme);
   }
 
   // 동굴 벽 횃불 자리 [x, 밑동 y] (불꽃은 매 프레임 그린다)
@@ -261,7 +311,7 @@
     // 내 농장의 동물 친구: 호박 옆에서 응원 (꾸밈뿐, 판에는 영향 없음)
     const pal = G.Save.farm().buddy;
     run.buddy = pal ? { type: pal, x: 50, y: 238, at: 0, hop: 0, wait: 1, facing: 1, hearts: [] } : null;
-    fieldBg = buildField(seed, run.theme);
+    setField(seed, run.theme);
     state = 'play';
     paused = false;
     aim = null;
@@ -2620,22 +2670,24 @@
   function drawRain() {
     if (run.ground !== 'slick') return;
     ctx.fillStyle = 'rgba(210,235,255,0.6)';
-    for (let i = 0; i < 46; i++) {
-      const x = Math.floor((i * 37.3 + time * 30) % C.W);
-      const y = Math.floor((i * 71.7 + time * (150 + (i % 5) * 12)) % C.PANEL_Y);
+    const bx = Frame.bx, by = Frame.by, w = C.W + bx * 2, n = Math.round(46 * w / C.W);   // 띠까지 같은 굵기로
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor((i * 37.3 + time * 30) % w) - bx;
+      const y = Math.floor((i * 71.7 + time * (150 + (i % 5) * 12)) % (C.PANEL_Y + by)) - by;
       ctx.fillRect(x, y, 1, 3);
     }
   }
 
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (!fieldBg) { ctx.fillStyle = '#1c2617'; ctx.fillRect(0, 0, C.W, C.H); return; }
-    const sh = run ? run.shake : 0;
-    ctx.setTransform(1, 0, 0, 1, sh ? Math.round((Math.random() * 2 - 1) * sh) : 0, sh ? Math.round((Math.random() * 2 - 1) * sh) : 0);
+    if (!fieldBg) { ctx.fillStyle = '#1c2617'; ctx.fillRect(0, 0, canvas.width, canvas.height); return; }
+    const sh = run ? run.shake : 0, bx = Frame.bx, by = Frame.by;
+    ctx.setTransform(1, 0, 0, 1, bx + (sh ? Math.round((Math.random() * 2 - 1) * sh) : 0), by + (sh ? Math.round((Math.random() * 2 - 1) * sh) : 0));
     if (run && run.slowT > 0) {   // 마지막 한 방: 그 자리로 살짝 당겨 보기 (들어갈 때 빠르게, 나올 때 천천히)
       const k = run.slowT / 0.9, z = 1 + 0.12 * Math.min(1, (1 - k) * 6) * Math.min(1, k * 2.5);
       ctx.translate(run.slowX, run.slowY); ctx.scale(z, z); ctx.translate(-run.slowX, -run.slowY);
     }
+    if (fieldExt) ctx.drawImage(fieldExt, -bx - PAD, -by - PAD);
     ctx.drawImage(fieldBg, 0, 0);
     if (run) {
       if (waveLayer) ctx.drawImage(waveLayer, 0, 0);
@@ -2666,7 +2718,7 @@
       // 두목 등장: 화면을 검붉게 덮고 두목만 다시 그려 도드라지게
       if (run.intro && run.intro.dim > 0) {
         ctx.fillStyle = `rgba(22,6,12,${run.intro.dim.toFixed(3)})`;
-        ctx.fillRect(-12, -12, C.W + 24, C.H + 24);
+        ctx.fillRect(-bx - 12, -by - 12, C.W + bx * 2 + 24, C.H + by * 2 + 24);
         if (run.boss) drawEnemy(run.boss);
       }
       if (DEBUG) {
@@ -2853,7 +2905,7 @@
     run = null;
     aim = null;
     waveLayer = null;
-    fieldBg = buildField(G.todaySeed());
+    setField(G.todaySeed());
     ui.hand.classList.add('hidden');
     ui.hud.classList.add('hidden');
     ui.dock.classList.add('hidden');
