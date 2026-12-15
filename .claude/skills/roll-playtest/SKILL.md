@@ -64,6 +64,16 @@ javascript_tool: const T = await import('/.claude/skills/roll-playtest/scripts/h
 - 판넬이 흐릿하거나 겹쳐 보이면 `T.hideCanvas()`로 캔버스를 숨겨 HTML 만 보고, 끝나면 `T.hideCanvas(false)`.
 - 애니메이션(별 뽕, 코인 올라감, 리본 내려옴)은 띄운 뒤 1.5~2.5초 기다리고 찍는다.
 
+## 휴대폰으로 해 보기 (사용자가 원격이거나 다른 와이파이일 때)
+
+맥에 ngrok 이 설치·로그인되어 있다. 사용자가 "폰으로 해 보고 싶어" 하면 주소를 여는 건 바깥에 공개하는 일이라 먼저 묻고, 허락하면:
+
+1. `python3 -I .claude/skills/roll-playtest/scripts/phone-serve.py <저장소 루트> 8138` 백그라운드 — roll·musa·assets 만, 공용 파일도 /roll/ 아래 주소로 내주고 휴대폰 불러오기 보고를 남긴다(이유는 스크립트 맨 위 주석).
+2. `ngrok http 127.0.0.1:8138` 백그라운드, `curl -s http://127.0.0.1:4040/api/tunnels`의 public_url + `/roll/` 을 알려 준다. 처음 한 번 ngrok 안내 화면에서 "Visit Site".
+3. 맥이 잠들지 않게 하고, 휴대폰 저장은 따로라 1-1부터라고 말해 준다.
+4. 깨진다고 하면 보고 파일(PHONE_LOG, 기본 임시 폴더 `roll-phone-log.jsonl`)과 `http://127.0.0.1:4040/api/requests/http` (ngrok 이 받은 요청·UA·쿠키)를 먼저 본다. 휴대폰 요청이 아예 안 왔으면 ngrok 앞단이 막은 것.
+5. 다 쓰면 서버와 ngrok 을 끈다.
+
 ## 5. 마무리
 
 - `T.errors`가 비어 있는지 확인한다. 하나라도 있으면 고치고 다시.
