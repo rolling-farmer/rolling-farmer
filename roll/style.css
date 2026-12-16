@@ -23,6 +23,11 @@
 #result, #pause, #settings, #chestPop { box-shadow: 0 0 0 100vmax rgba(14, 10, 26, 0.72); }
 #closet { box-shadow: 0 0 0 100vmax #2a1d12; }
 #hud > #flash { position: fixed; }
+/* 경기장이 화면 끝까지 넓어지면(game.js growField: --fx, --fy 논리 px) 위 HUD·아래 패널도 화면 끝으로.
+   떠오르는 숫자(#floaters)는 경기장 자리 그대로라서 원래 틀로 되돌린다 */
+#stage { --fx: 0; --fy: 0; }
+#hud { inset: calc(var(--u) * var(--fy) * -1) calc(var(--u) * var(--fx) * -1); }
+#hud > #floaters { inset: calc(var(--u) * var(--fy)) calc(var(--u) * var(--fx)); }
 #stage {
   font-family: 'Galmuri', system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-synthesis: none; -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset;
@@ -161,7 +166,8 @@
 
 /* ---------- 아래 농부 패널 ---------- */
 #dock {
-  position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * 24);
+  position: absolute; height: calc(var(--u) * 24);
+  left: calc(var(--u) * var(--fx) * -1); right: calc(var(--u) * var(--fx) * -1); bottom: calc(var(--u) * var(--fy) * -1);   /* 넓어진 경기장 아래 끝 */
   display: flex; gap: calc(var(--u) * 2); align-items: center;
   padding: calc(var(--u) * 2) calc(var(--u) * 2.5) calc(var(--u) * 2.5);
 }
@@ -281,8 +287,6 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 }
 #btnMute.off { background-image: var(--ui-snd-off); }
 #btnMute:active { transform: translateY(calc(var(--u) * 0.8)); filter: none; }
-.switch { color: #ffe9a8; font-weight: 700; text-decoration: none; opacity: 0.85; }
-.switch:hover { text-decoration: underline; }
 
 /* ---------- 스테이지 지도 ---------- */
 /* 뒤에는 stagemap.js 가 그리는 하늘·풀밭·흙길, 위에 칸 버튼 */
@@ -663,10 +667,6 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   86%, 100% { transform: translateY(0) rotate(18deg) scale(1, 1); }
 }
 
-#menu .switch {
-  bottom: calc(var(--u) * 3); right: calc(var(--u) * 3); font-size: max(9px, calc(var(--u) * 3.6));
-  padding: 0.2em 0.7em; background: rgba(42, 29, 18, 0.6); border-radius: 1em; opacity: 0.9;
-}
 
 /* ---------- 내 농장: 내 농부 꾸미기 ---------- */
 /* 위: 농장 한 장면(#lookCanvas 72×76 → 2배), 아래: 나무 판넬(탭 · 카드 · 색 칩 · 구매 줄) */
@@ -880,7 +880,7 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
   animation: tapBlink 1.4s ease-in-out infinite;
 }
 @keyframes tapBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-#stage.splash #menu .ltop, #stage.splash #menu .lmenu, #stage.splash #menu .switch, #stage.splash #btnMute { display: none; }
+#stage.splash #menu .ltop, #stage.splash #menu .lmenu, #stage.splash #btnMute { display: none; }
 #stage.splash #menu { cursor: pointer; }
 
 /* 화면 넘김: 어둡게 덮었다가 걷힌다 (G.Fade) */

@@ -34,7 +34,7 @@
   let paused = false;
   let run = null;
   let fieldBg = null;      // 잔디·울타리·마당·패널 바닥 (고정)
-  let fieldExt = null, fieldKey = null;   // 화면 밖 띠에 이어 그리는 바닥 (G.Frame), 다시 그릴 때 쓰는 [seed, theme]
+  let fieldKey = null;     // 화면 크기가 바뀌면 바닥을 다시 그릴 때 쓰는 [seed, theme]
   let waveLayer = null;    // 연못·바위·지면 (웨이브마다)
   let time = 0;
   let aim = null;          // 드래그 중인 조준
@@ -72,7 +72,11 @@
   if (window.visualViewport) visualViewport.addEventListener('resize', resize);
   if (window.ResizeObserver) { const ro = new ResizeObserver(resize); ro.observe(stage); ro.observe(document.documentElement); }
   resize();
-  Frame.on(() => { Frame.fit(canvas, C.W, C.H); if (fieldKey) fieldExt = buildFieldExt(...fieldKey); });
+  Frame.on(() => {
+    Frame.fit(canvas, C.W, C.H);
+    if (fieldKey) fieldBg = buildField(...fieldKey);
+    if (waveLayer) waveLayer = buildWaveLayer();
+  });
 
   // ---------------------------------------------------------------- 배경
   function tileFn(x) {
@@ -88,21 +92,41 @@
     }
   }
 
+  // ---------------------------------------------------------------- 경기장 넓히기
+  // 화면이 144×296 보다 넓거나 길면 남는 띠(G.Frame)만큼 울타리를 밖으로 민다 — 그림 크기는 그대로, 경기장만 넓어진다.
+  // 옆은 8px 단위(울타리 타일 16px 이 양쪽에 고르게), 너무 넓은 화면(데스크톱)은 GROW 까지만 넓히고 그 밖은 풀밭.
+  // 판을 시작할 때 정해서 그 판 동안은 그대로. 위 HUD·아래 패널도 같은 만큼 화면 끝으로 (--fx, --fy)
+  const BASE = { L: C.L, R: C.R, T: C.T, B: C.B, PANEL_Y: C.PANEL_Y };
+  const GROW_X = 24, GROW_Y = 40;
+  function growField() {
+    const ex = Math.min(GROW_X, Math.floor(Frame.bx / 8) * 8), ey = Math.min(GROW_Y, Frame.by);
+    C.L = BASE.L - ex; C.R = BASE.R + ex; C.T = BASE.T - ey; C.B = BASE.B + ey; C.PANEL_Y = BASE.PANEL_Y + ey;
+    stage.style.setProperty('--fx', ex); stage.style.setProperty('--fy', ey);
+  }
+
   // theme: farm(1장 텃밭) | cave(2장 동굴 — 돌바닥, 울타리 대신 바위 벽, 벽에 횃불)
+  // 화면 밖 띠까지 한 장으로 그린다. 캔버스의 (ox, oy) 가 논리 (0, 0) — 그릴 때 (-ox, -oy) 에 놓는다
+  const PAD = 8;   // 화면이 흔들려도 가장자리가 비지 않게
+  function bigCanvas() {
+    const ox = Frame.bx + PAD, oy = Frame.by + PAD;
+    const [c, x] = G.Scene.makeCanvas(C.W + ox * 2, C.H + oy * 2);
+    c.ox = ox; c.oy = oy;
+    x.translate(ox, oy);
+    return [c, x];
+  }
   function buildField(seed, theme) {
     const rng = G.makeRng((seed ^ 0x2468ace) >>> 0);
-    const c = document.createElement('canvas');
-    c.width = C.W; c.height = C.H;
-    const x = c.getContext('2d');
-    x.imageSmoothingEnabled = false;
+    const [c, x] = bigCanvas(), ox = c.ox, oy = c.oy;
     const tile = tileFn(x), cave = theme === 'cave';
-    if (cave) G.Scene.stoneFloor(x, 0, 0, C.W, C.PANEL_Y, seed);
-    else for (let ty = 0; ty < C.PANEL_Y; ty += 16)
-      for (let tx = 0; tx < C.W; tx += 16)
+    const x0 = -Math.ceil(ox / 16) * 16, y0 = -Math.ceil(oy / 16) * 16, x1 = C.W + ox;
+    const fl = C.L - 11, fr = C.R - 5, ft = C.T - 11, fb = C.B - 1;   // 울타리 타일 자리 (왼·오른 기둥, 위·아래 줄)
+    if (cave) G.Scene.stoneFloor(x, x0, y0, x1 - x0, C.PANEL_Y - y0, seed);
+    else for (let ty = y0; ty < C.PANEL_Y; ty += 16)
+      for (let tx = x0; tx < x1; tx += 16)
         rng.chance(0.72) ? tile(1, 1, tx, ty) : tile(rng.int(1, 6), 2, tx, ty);
-    // 마당 (방어선 아래)
-    for (let tx = 0; tx < C.W; tx += 16)
-      for (const ty of [C.STEAL_Y, C.STEAL_Y + 16, C.STEAL_Y + 32])
+    // 마당 (방어선 아래, 아래 울타리까지)
+    for (let tx = fl; tx < fr + 16; tx += 16)
+      for (let ty = C.STEAL_Y; ty < fb; ty += 16)
         rng.chance(0.55) ? tile(3, 1, tx, ty) : tile(rng.pick([9, 10, 11]), 7, tx, ty);
     // 방어선
     x.fillStyle = 'rgba(70,110,40,0.6)';
@@ -113,57 +137,40 @@
     if (cave) {
       // 바위 벽 (울타리 자리). 바닥은 조금 어둡게, 벽 쪽으로 갈수록 더
       x.fillStyle = 'rgba(14,10,26,0.2)';
-      x.fillRect(0, 0, C.W, C.STEAL_Y);
+      x.fillRect(-ox, -oy, C.W + ox * 2, C.STEAL_Y + oy);
       for (let i = 0; i < 10; i++) {
         x.fillStyle = `rgba(14,10,26,${(0.05 * (10 - i) / 10).toFixed(3)})`;
         x.fillRect(C.L + i, C.T, 1, C.B - C.T); x.fillRect(C.R - 1 - i, C.T, 1, C.B - C.T); x.fillRect(C.L, C.T + i, C.R - C.L, 1);
       }
-      G.Scene.rocks(x, (cx, cy) => cy < C.PANEL_Y - 4 && (cx < 6 || cx > C.W - 6 || cy < 22 || cy > C.B + 6), seed & 1023, 7);
-      for (const [tx, ty] of CAVE_TORCHES) G.Scene.torchPost(x, tx, ty);
+      x.setTransform(1, 0, 0, 1, 0, 0);   // 바위 무더기는 캔버스 칸으로 고른다
+      G.Scene.rocks(x, (cx, cy) => { const gx = cx - ox, gy = cy - oy;
+        return gy < C.PANEL_Y - 4 && (gx < C.L - 5 || gx > C.R + 5 || gy < C.T - 7 || gy > C.B + 6); }, seed & 1023, 7);
+      x.translate(ox, oy);
+      for (const [tx, ty] of caveTorches()) G.Scene.torchPost(x, tx, ty);
     } else {
       // 울타리
-      for (let ty = 18; ty < C.B; ty += 16) { tile(40, 3, 0, ty); tile(40, 3, C.W - 16, ty); }
-      for (let tx = 0; tx < C.W; tx += 16) { tile(39, 2, tx, 18); tile(39, 2, tx, C.B - 1); }
-      for (const [cx, cy] of [[0, 18], [C.W - 16, 18], [0, C.B - 1], [C.W - 16, C.B - 1]]) tile(40, 2, cx, cy);
+      for (let ty = ft; ty < C.B; ty += 16) { tile(40, 3, fl, ty); tile(40, 3, fr, ty); }
+      for (let tx = fl; tx <= fr; tx += 16) { tile(39, 2, tx, ft); tile(39, 2, tx, fb); }
+      for (const [cx, cy] of [[fl, ft], [fr, ft], [fl, fb], [fr, fb]]) tile(40, 2, cx, cy);
     }
-    // 파티 패널 바닥
+    // 아래 패널 바닥 (화면 끝까지)
     x.fillStyle = '#2a1d12';
-    x.fillRect(0, C.PANEL_Y, C.W, C.H - C.PANEL_Y);
+    x.fillRect(-ox, C.PANEL_Y, C.W + ox * 2, C.H + oy - C.PANEL_Y);
     x.fillStyle = '#3b2a1e';
-    x.fillRect(0, C.PANEL_Y + 1, C.W, C.H - C.PANEL_Y - 1);
-    return c;
-  }
-
-  // 화면 밖 띠: 울타리 밖 풀밭(동굴은 바위 벽)과 아래 패널 바닥을 이어 그린다. (-bx-PAD, -by-PAD) 에 놓는다
-  const PAD = 8;   // 화면이 흔들려도 가장자리가 비지 않게
-  function buildFieldExt(seed, theme) {
-    if (!Frame.bx && !Frame.by) return null;
-    const bx = Frame.bx + PAD, by = Frame.by + PAD, w = C.W + bx * 2, top = C.PANEL_Y + by;
-    const [c, x] = G.Scene.makeCanvas(w, C.H + by * 2);
-    x.translate(bx, by);
-    if (theme === 'cave') {
-      G.Scene.floorAt(x, -bx, -by, w, top, seed);
-      x.fillStyle = 'rgba(14,10,26,0.3)'; x.fillRect(-bx, -by, w, top);
-      x.setTransform(1, 0, 0, 1, 0, 0);   // 바위 무더기는 캔버스 칸으로 고른다
-      G.Scene.rocks(x, (cx, cy) => { const gx = cx - bx, gy = cy - by; return gy < C.PANEL_Y - 4 && (gx < 3 || gx > C.W - 3 || gy < 3); }, (seed & 1023) + 7, 7);
-      x.translate(bx, by);
-    } else G.Scene.grassAt(x, -bx, -by, w, top, seed);
-    x.fillStyle = '#2a1d12'; x.fillRect(-bx, C.PANEL_Y, w, C.H - C.PANEL_Y + by);
-    x.fillStyle = '#3b2a1e'; x.fillRect(-bx, C.PANEL_Y + 1, w, C.H - C.PANEL_Y - 1 + by);
+    x.fillRect(-ox, C.PANEL_Y + 1, C.W + ox * 2, C.H + oy - C.PANEL_Y - 1);
     return c;
   }
   function setField(seed, theme) {
     fieldBg = buildField(seed, theme);
     fieldKey = [seed, theme];
-    fieldExt = buildFieldExt(seed, theme);
   }
 
-  // 동굴 벽 횃불 자리 [x, 밑동 y] (불꽃은 매 프레임 그린다)
-  const CAVE_TORCHES = [[6, 80], [138, 80], [6, 160], [138, 160]];
+  // 동굴 벽 횃불 자리 [x, 밑동 y] — 양옆 벽 속 (불꽃은 매 프레임 그린다)
+  const caveTorches = () => [[C.L - 5, 80], [C.R + 5, 80], [C.L - 5, 160], [C.R + 5, 160]];
   function drawTorches() {
     if (run.theme !== 'cave') return;
     const v = A.vfx('Fire/Torch');
-    for (const [tx, ty] of CAVE_TORCHES) {
+    for (const [tx, ty] of caveTorches()) {
       ctx.globalAlpha = 0.1;
       pixelCircle(ctx, tx, ty - 14, 13 + Math.round(Math.sin(time * 9 + tx) * 1), '#feae34');
       ctx.globalAlpha = 1;
@@ -172,10 +179,7 @@
   }
 
   function buildWaveLayer() {
-    const c = document.createElement('canvas');
-    c.width = C.W; c.height = C.H;
-    const x = c.getContext('2d');
-    x.imageSmoothingEnabled = false;
+    const [c, x] = bigCanvas();
     const rng = G.makeRng((run.seed * 31 + run.wave) >>> 0);
     if (run.ground === 'slick') {
       for (let i = 0; i < 10; i++) {
@@ -289,6 +293,7 @@
   // cfg: { mode: 'stage', stage: 번호, skill } | { mode: 'endless' | 'daily', seed }
   function startRun(cfg) {
     S.init();
+    growField();
     const st = cfg.mode === 'stage' ? G.STAGES[cfg.stage] : null;
     const seed = st ? 7001 + cfg.stage * 977 : cfg.seed;
     run = {
@@ -1669,8 +1674,8 @@
     for (let i = types.length - 1; i > 0; i--) { const j = run.rng.int(0, i); [types[i], types[j]] = [types[j], types[i]]; }
     const n = types.length;
     for (let i = 0; i < n; i++) {
-      const x = C.L + 16 + (C.R - C.L - 32) * (n === 1 ? 0.5 : i / (n - 1)) + run.rng.range(-5, 5);
-      const y = C.T + 12 + run.rng.range(0, 10);
+      const x = C.PL + 16 + (C.PR - C.PL - 32) * (n === 1 ? 0.5 : i / (n - 1)) + run.rng.range(-5, 5);
+      const y = C.PT + 12 + run.rng.range(0, 10);
       run.enemies.push(makeEnemy({ type: types[i], x, y }));
       addVfx('Smoke and Dust/Smoke Puff', x, y - 2);
     }
@@ -1692,7 +1697,7 @@
     }
     if (run.crops.length < 8 && run.rng.chance(0.45)) {
       for (let t = 0; t < 20; t++) {
-        const x = run.rng.range(C.L + 10, C.R - 10), y = run.rng.range(60, 205);
+        const x = run.rng.range(C.PL + 10, C.PR - 10), y = run.rng.range(60, 205);
         const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), run.farmer, ...run.animals]
           .every(o => Math.hypot(o.x - x, o.y - y) > (o.r || 6) + 10);
         if (ok) { run.crops.push({ x, y, type: run.rng.pick(G.cropPool(run.ponds.length > 0)), stage: 0 }); break; }
@@ -1816,7 +1821,7 @@
       a.mooT -= dt;
     }
     for (const c of run.chickens) { c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vy *= 0.96; }
-    run.chickens = run.chickens.filter(c => c.x > -20 && c.x < C.W + 20);
+    run.chickens = run.chickens.filter(c => c.x > -Frame.bx - 20 && c.x < C.W + Frame.bx + 20);   // 화면 밖으로 달아나면
     for (const l of run.lives) { l.t += dt; if (l.stolenT != null) l.stolenT += dt; }
 
     switch (run.phase) {
@@ -2263,7 +2268,7 @@
     const k = Math.min(1, f.sinkT / 0.8), wy = Math.round(f.y + 2);
     const sh = f.sheets.hurt, fr = Math.min(sh.n - 1, Math.floor(f.sinkT * 10));
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, C.W, wy); ctx.clip();
+    ctx.beginPath(); ctx.rect(C.L - 40, C.T - 80, C.R - C.L + 80, wy - C.T + 80); ctx.clip();
     drawChar(sh.img, fr, f.x, f.y + 6 + Math.round(k * 16), f.facing < 0);
     ctx.restore();
     for (let i = 0; i < 2; i++) {
@@ -2687,10 +2692,9 @@
       const k = run.slowT / 0.9, z = 1 + 0.12 * Math.min(1, (1 - k) * 6) * Math.min(1, k * 2.5);
       ctx.translate(run.slowX, run.slowY); ctx.scale(z, z); ctx.translate(-run.slowX, -run.slowY);
     }
-    if (fieldExt) ctx.drawImage(fieldExt, -bx - PAD, -by - PAD);
-    ctx.drawImage(fieldBg, 0, 0);
+    ctx.drawImage(fieldBg, -fieldBg.ox, -fieldBg.oy);
     if (run) {
-      if (waveLayer) ctx.drawImage(waveLayer, 0, 0);
+      if (waveLayer) ctx.drawImage(waveLayer, -waveLayer.ox, -waveLayer.oy);
       drawTorches();
       drawGroundOverlay();
       drawLives();

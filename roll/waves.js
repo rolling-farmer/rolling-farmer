@@ -32,7 +32,7 @@ G.WaveGen = function (seed) {
   }
 
   function formationPoints(id, n, rng) {
-    const cx = (C.L + C.R) / 2 + rng.range(-12, 12);
+    const cx = (C.PL + C.PR) / 2 + rng.range(-12, 12);
     const cy = rng.range(62, 92);
     const pts = [];
     switch (id) {
@@ -80,17 +80,17 @@ G.WaveGen = function (seed) {
       }
       case 'boss': {
         // 첫 자리는 두목(위 가운데), 나머지는 그 앞에 한 줄
-        pts.push([(C.L + C.R) / 2, 58]);
+        pts.push([(C.PL + C.PR) / 2, 58]);
         const m = n - 1;
-        for (let i = 0; i < m; i++) pts.push([(C.L + C.R) / 2 + (i - (m - 1) / 2) * 24, 88 + (i % 2) * 6]);
+        for (let i = 0; i < m; i++) pts.push([(C.PL + C.PR) / 2 + (i - (m - 1) / 2) * 24, 88 + (i % 2) * 6]);
         return pts;
       }
       default: // scatter
-        for (let i = 0; i < n; i++) pts.push([rng.range(C.L + 10, C.R - 10), rng.range(40, 125)]);
+        for (let i = 0; i < n; i++) pts.push([rng.range(C.PL + 10, C.PR - 10), rng.range(40, 125)]);
     }
     return pts.map(([x, y]) => [
-      Math.max(C.L + 8, Math.min(C.R - 8, x + rng.range(-2, 2))),
-      Math.max(C.T + 9, Math.min(140, y + rng.range(-2, 2))),
+      Math.max(C.PL + 8, Math.min(C.PR - 8, x + rng.range(-2, 2))),
+      Math.max(C.PT + 9, Math.min(140, y + rng.range(-2, 2))),
     ]);
   }
 
@@ -183,34 +183,34 @@ G.WaveGen = function (seed) {
 
     for (let i = 0; i < (pl.ponds ? 0 : sp.ponds); i++) {
       // 출발 자리(72, 225)에서 넉넉히 떨어진 위쪽 가운데쯤에만, 너무 크지 않게 (판이 좁아서 연못 하나가 길을 다 막지 않게)
-      const p = place(rng, placed, rng.int(10, 13), C.L + 18, C.R - 18, 70, 145, 6);
+      const p = place(rng, placed, rng.int(10, 13), C.PL + 18, C.PR - 18, 70, 145, 6);
       if (p) ponds.push(p);
     }
     for (let i = 0; i < (pl.cage ? 0 : sp.cages); i++) {
-      const p = place(rng, placed, G.ANIMALS.cage.r, C.L + 14, C.R - 14, 60, 165, 8);
+      const p = place(rng, placed, G.ANIMALS.cage.r, C.PL + 14, C.PR - 14, 60, 165, 8);
       if (p) animals.push({ type: 'cage', x: p.x, y: p.y });
     }
     for (let i = 0; i < (pl.sheep ? 0 : sp.sheep); i++) {
-      const p = place(rng, placed, G.ANIMALS.sheep.r, C.L + 16, C.R - 16, 100, 195, 10);
+      const p = place(rng, placed, G.ANIMALS.sheep.r, C.PL + 16, C.PR - 16, 100, 195, 10);
       if (p) animals.push({ type: 'sheep', x: p.x, y: p.y });
     }
     for (let i = 0; i < (pl.cow ? 0 : sp.cows); i++) {
-      const p = place(rng, placed, G.ANIMALS.cow.r, C.L + 16, C.R - 16, 110, 195, 10);
+      const p = place(rng, placed, G.ANIMALS.cow.r, C.PL + 16, C.PR - 16, 110, 195, 10);
       if (p) animals.push({ type: 'cow', x: p.x, y: p.y });
     }
     for (let i = 0; i < (pl.rocks ? 0 : sp.rocks); i++) {
-      const p = place(rng, placed, 6, C.L + 10, C.R - 10, 95, 200, 8);
+      const p = place(rng, placed, 6, C.PL + 10, C.PR - 10, 95, 200, 8);
       if (p) rocks.push(p);
     }
     for (let i = 0; i < (pl.crystals ? 0 : sp.crystals); i++) {
-      const p = place(rng, placed, 6, C.L + 14, C.R - 14, 80, 195, 10);
+      const p = place(rng, placed, 6, C.PL + 14, C.PR - 14, 80, 195, 10);
       if (p) rocks.push(Object.assign(p, { crystal: true }));
     }
     const cropTypes = G.cropPool(ponds.length > 0);
     for (let i = 0; i < (pl.crops ? 0 : sp.crops); i++) {
       // 연못 웨이브: 첫 작물은 다 익은 빨간 무를 아래쪽(농부 가까이)에 — 먼저 밟고 연못을 뛰어넘게
       const pondRadish = i === 0 && ponds.length > 0;
-      const p = place(rng, placed, 7, C.L + 10, C.R - 10, pondRadish ? 180 : 60, 205, 4) || (pondRadish && place(rng, placed, 7, C.L + 10, C.R - 10, 60, 205, 4));
+      const p = place(rng, placed, 7, C.PL + 10, C.PR - 10, pondRadish ? 180 : 60, 205, 4) || (pondRadish && place(rng, placed, 7, C.PL + 10, C.PR - 10, 60, 205, 4));
       if (!p) continue;
       // 웨이브마다 하나는 바로 쓸 수 있게 다 자란 상태로
       crops.push({ x: p.x, y: p.y, type: pondRadish ? 'radish' : rng.pick(cropTypes), stage: i === 0 ? 5 : rng.int(0, 4) });
