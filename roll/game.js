@@ -22,7 +22,7 @@
   const ui = {
     hud: $('hud'), score: $('score'), stageN: $('stageN'), goalN: $('goalN'), starGoal: $('starGoal'),
     shot: $('shotCombo'), shotN: $('shotCombo').querySelector('.n'), banner: $('banner'),
-    flash: $('flash'), floaters: $('floaters'), boss: $('bossBar'), bossFill: $('bossFill'), stamp: $('stamp'),
+    flash: $('flash'), floaters: $('floaters'), boss: $('bossBar'), bossFill: $('bossFill'), stamp: $('stamp'), goCall: $('goCall'),
     dock: $('dock'), dockBtn: $('dockSkill'), basket: $('dockBasket'), dockCoinN: $('dockCoinN'), dockCoins: $('dockCoins'),
     hand: $('tutHand'),
     loading: $('loading'), loadText: $('loadText'), over: $('over'), overStats: $('overStats'),
@@ -215,7 +215,7 @@
       x.fillRect(Math.round(p.x + p.r * 0.2), Math.round(p.y + p.r * 0.3), 3, 1);
     }
     const tile = tileFn(x);
-    for (const r of run.rocks) if (!r.crystal) tile(31, 4, Math.round(r.x - 8), Math.round(r.y - 9));
+    for (const r of run.rocks) if (!r.crystal && !r.keg) tile(31, 4, Math.round(r.x - 8), Math.round(r.y - 9));
     return c;
   }
 
@@ -392,7 +392,7 @@
   }
   function updateReady(dt) {
     const r = run.ready;
-    r.t += dt;
+    r.t += dt; run.readyT = r.t;
     if (!r.banner && r.t >= r.bannerAt) { r.banner = true; waveBanner(); }
     for (const e of run.enemies) {
       if (e.inAt == null || r.t < e.inAt) continue;
@@ -405,8 +405,32 @@
     if (r.t < r.end) return;
     run.ready = null;
     if (run.boss) { run.phase = 'intro'; startBossIntro(); }
-    else { run.phase = 'aim'; if (r.newSnd) S.newEnemy(); onTurnStart(); }
+    else { if (r.newSnd) S.newEnemy(); beginPlay(); }
     updateHud(true);
+  }
+
+  // 판의 첫 웨이브: 판이 다 차려지면 '준비' → '시작!' 이 차례로 크게 뜨고, '시작!' 과 함께 쏠 수 있다 (다음 웨이브는 바로)
+  // 판 이름 배너가 아직 떠 있으면 다 읽을 만큼 기다렸다가 배너를 걷고 띄운다
+  const GO = { bannerMin: 1.35, ready: 0.62 };
+  function beginPlay() {
+    if (run.wave === 1 && !run.goDone) { run.goDone = true; run.go = { t: 0, wait: Math.max(0, GO.bannerMin - (run.readyT || 0)), said: false }; run.phase = 'go'; return; }
+    run.phase = 'aim'; onTurnStart();
+  }
+  function updateGo(dt) {
+    const g = run.go;
+    g.t += dt;
+    if (g.t < g.wait) return;
+    if (!g.said) { g.said = true; ui.banner.classList.remove('show'); goCall('준비', 'ready'); S.ready(); return; }
+    if (g.t < g.wait + GO.ready) return;
+    run.go = null;
+    goCall('시작!', 'start'); S.go(); shake(2.5);
+    run.phase = 'aim'; onTurnStart(); updateHud(true);
+  }
+  function goCall(text, cls) {
+    const el = ui.goCall;
+    el.textContent = text; el.className = '';
+    void el.offsetWidth;
+    el.className = cls;
   }
   // 웨이브 배너는 이름만. 목표·지면은 글로 알려 주지 않고 플레이로 알게 한다. 두목 웨이브는 등장 연출이 알린다
   function waveBanner() {
@@ -447,7 +471,7 @@
       }
     } else it.dim = Math.max(0, 0.5 - (it.t - INTRO.land) / 1.1 * 0.5);
     if (!it.music && it.t >= INTRO.music) { it.music = true; G.Music.play('boss', run.theme, { fadeIn: 0.12 }); }
-    if (it.t >= INTRO.end) { run.intro = null; run.phase = 'aim'; onTurnStart(); updateHud(true); }
+    if (it.t >= INTRO.end) { run.intro = null; run.readyT = 9; beginPlay(); updateHud(true); }
   }
 
   // ---------------------------------------------------------------- 차례
@@ -1058,6 +1082,23 @@
     blast(x, y, rad, dmg, 180);
   }
 
+  // 화약 통: 불이 붙으면 delay 초 뒤 쾅 (0이면 바로). 그동안 하얗게 깜빡이며 떤다
+  function lightKeg(k, delay) {
+    if (k.lit) return;
+    k.lit = true; k.fuse = delay;
+    if (delay > 0) { S.fuse(); spark(k.x, k.y - 12, '#fee761', 4, 30); }
+    else kegBoom(k);
+  }
+  function kegBoom(k) {
+    k.gone = true;
+    run.rocks = run.rocks.filter(o => o !== k);
+    spark(k.x, k.y - 5, '#b86f50', 8, 80); spark(k.x, k.y - 5, '#733e39', 6, 60);   // 통 조각
+    explode(k.x, k.y - 2, C.KEG_R, C.KEG_DMG);
+  }
+  function updateKegs(dt) {
+    for (const k of run.rocks.slice()) if (k.keg && k.lit && !k.gone && (k.fuse -= dt) <= 0) kegBoom(k);
+  }
+
   // 범위 안의 적을 밀쳐 내고 데미지, 닭장도 부순다, 소는 밀려난다
   function blast(x, y, rad, dmg, push) {
     for (const o of solid()) {
@@ -1068,6 +1109,7 @@
       damage(o, dmg);
     }
     for (const c of cages()) if (Math.hypot(c.x - x, c.y - y) < rad + c.r) damageCage(c, dmg);
+    for (const k of run.rocks) if (k.keg && !k.lit && Math.hypot(k.x - x, k.y - y) < rad + k.r) lightKeg(k, C.KEG_CHAIN);   // 둘레 통도 연달아
     for (const c of cows()) {
       const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy);
       if (d < rad + c.r && d > 0) { c.vx += dx / d * push / c.m; c.vy += dy / d * push / c.m; }
@@ -1449,6 +1491,12 @@
       // 움직이지 않는 것들: 바위, 양(범퍼), 닭장
       for (const m of [f, ...es, ...cs]) {
         for (const r of run.rocks) {
+          if (r.gone) continue;
+          if (r.keg) {   // 농부는 통을 뚫고 지나가며 터뜨리고, 몬스터·소는 튕기다가 세게 부딪히면 터뜨린다
+            if (m === f) { if (run.phase === 'roll' && Math.hypot(f.x - r.x, f.y - r.y) < f.r + r.r) lightKeg(r, 0); }
+            else collideStatic(m, r, C.E_WALL, imp => { if (imp >= C.KEG_HIT) lightKeg(r, 0.04); });
+            continue;
+          }
           if (r.crystal) collideStatic(m, r, 1, imp => onCrystalHit(r, m, imp), true);
           else collideStatic(m, r, C.E_WALL, null, true);
         }
@@ -1490,6 +1538,7 @@
         }
       }
       if (!pr.dead) for (const c of cages()) if (Math.hypot(c.x - pr.x, c.y - pr.y) < c.r + 3) { damageCage(c, 1); pr.dead = true; break; }
+      if (!pr.dead) for (const k of run.rocks) if (k.keg && !k.lit && Math.hypot(k.x - pr.x, k.y - pr.y) < k.r + 3) { lightKeg(k, 0); pr.dead = true; break; }
       if (!pr.dead && (pr.x < C.L || pr.x > C.R || pr.y < C.T || pr.y > C.STEAL_Y || pr.t > 1.4)) {
         pr.dead = true;
         addVfx('Explosions/Small Pop', pr.x, pr.y, { alpha: 0.8 });
@@ -1841,6 +1890,7 @@
     run.pulls = run.pulls.filter(pl => pl.vt < C.PULL_T + 0.7);
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
     updateParts(dt);
+    updateKegs(dt);
     // 구르는 중에는 물리·맞는 쿨타임을 늦춘 시간으로 (그림·이펙트는 제 빠르기)
     const pace = run.pace = run.phase === 'roll' ? rollPace() : 1;
     run.farmer.animT += dt;
@@ -1889,6 +1939,7 @@
     switch (run.phase) {
       case 'ready': updateReady(dt); break;
       case 'intro': updateBossIntro(dt); break;
+      case 'go': updateGo(dt); break;
       case 'roll': {
         dt *= pace;   // 구르는 동안의 시간은 모두 늦춘 시간
         run.rollT += dt;
@@ -1898,7 +1949,8 @@
         if (!f.quakeDone && run.rollT > 0.15 && speedOf(f) < 45) { f.quakeDone = true; quake(f); }
         for (const pl of run.pulls) pl.t += dt;
         const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) ||
-          cows().some(c => speedOf(c) > C.STOP_SPEED) || run.projectiles.length > 0 || run.pulls.some(pl => pl.t < C.PULL_T);
+          cows().some(c => speedOf(c) > C.STOP_SPEED) || run.projectiles.length > 0 || run.pulls.some(pl => pl.t < C.PULL_T) ||
+          run.rocks.some(k => k.lit);
         run.stillT = moving ? 0 : run.stillT + dt;
         if (run.stillT > 0.2 || run.rollT > C.MAX_ROLL_TIME || (run.finisher && run.slowT <= 0)) endShot();
         break;
@@ -2648,7 +2700,8 @@
     let t = 0, dist = 0, target = null, splash = null;
     const passed = [];
     const es = solid();
-    const bumpers = [...run.rocks.map(o => ({ o, e: o.crystal ? 1 : C.E_WALL, cush: true })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
+    const kegs = run.rocks.filter(o => o.keg), kegHits = [];
+    const bumpers = [...run.rocks.filter(o => !o.keg).map(o => ({ o, e: o.crystal ? 1 : C.E_WALL, cush: true })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
                      ...cages().map(o => ({ o, e: C.E_WALL })), ...cows().map(o => ({ o, e: 0.7 }))];
     const blink = Math.floor(time * 8) % 2;
     const dotColor = held ? (pw === 'burn' ? (blink ? '#f77622' : '#feae34') : held.color) : f.armed ? '#ffb23d' : '#ffffff';
@@ -2680,6 +2733,7 @@
         if (cu && bounce(-un * pre)) sp = Math.min(cap, Math.max(sp, pre * C.CUSHION_E));
         if (o.crystal) sp = Math.max(sp, C.MAX_SPEED * 0.9);
       }
+      for (const k of kegs) if (!kegHits.includes(k) && Math.hypot(k.x - x, k.y - y) < r + k.r) kegHits.push(k);
       if (pierce) { for (const e of es) if (!passed.includes(e) && Math.hypot(e.x - x, e.y - y) < r + e.r) passed.push(e); }
       else { target = es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r); if (target) break; }
       // 연못: 빠르게 들어가면 빠지는 곳에 빨간 ×, 느리면 가장자리에서 멈춘다
@@ -2709,6 +2763,7 @@
     const first = target || passed[0] || null;
     const fx = first ? first.x : x, fy = first ? first.y : y;
     if (cush && target) markCorners(target, CUSH_COL[cush]);   // 쿠션으로 맞힐 몬스터
+    if (kegHits.length) previewKegs(kegHits, kegs, es, blink);
     // 작물 미리보기
     if (pw === 'boom') {
       ctx.globalAlpha = 0.55 + 0.45 * blink;
@@ -2756,6 +2811,51 @@
       if (pierce) for (const e of passed) markCorners(e, '#ffb23d');
     }
     if (target) markCorners(target, '#ffe066');
+  }
+
+  // 조준선이 화약 통을 지나면: 터질 통(연달아 터질 통까지) 둘레에 폭발 고리, 휘말릴 몬스터에 빨간 귀퉁이
+  function previewKegs(hits, kegs, es, blink) {
+    const boom = hits.slice();
+    for (let i = 0; i < boom.length; i++)
+      for (const k of kegs) if (!boom.includes(k) && Math.hypot(k.x - boom[i].x, k.y - boom[i].y) < C.KEG_R + k.r) boom.push(k);
+    ctx.globalAlpha = 0.5 + 0.5 * blink;
+    for (const k of boom) pixelRingLine(k.x, k.y - 2, C.KEG_R, '#e43b44');
+    ctx.globalAlpha = 1;
+    for (const e of es) if (boom.some(k => Math.hypot(e.x - k.x, e.y - k.y + 2) < C.KEG_R + e.r)) markCorners(e, blink ? '#e43b44' : '#f77622');
+  }
+
+  // 화약 통: 빨간 나무통에 불꽃 표시, 위 심지 끝이 반짝. 불붙으면 하얗게 깜빡이며 떨린다
+  const KEG_ROWS = [
+    '.....k.....',
+    '.....kk....',
+    '..kkkkkkk..',
+    '.kRRRRRRRk.',
+    '.kreeeeerk.',
+    'kNGGGGGGGNk',
+    'khphhYhhhHk',
+    'khphYyYhhHk',
+    'khphyoyhhHk',
+    'khphhyhhhHk',
+    'kNGGGGGGGNk',
+    'khphhhhhhHk',
+    '.kHHHHHHHk.',
+    '..kkkkkkk..',
+  ];
+  let kegImg = null, kegFlash = null;
+  function drawKeg(k) {
+    if (!kegImg) {
+      kegImg = G.pixelArtCanvas(KEG_ROWS);
+      kegFlash = G.pixelArtCanvas(KEG_ROWS.map(s => s.replace(/[^.k]/g, 'w')));
+    }
+    const lit = k.lit && !k.gone, jit = lit ? Math.round((Math.random() - 0.5) * 2) : 0;
+    const x = Math.round(k.x) + jit, y = Math.round(k.y);
+    ctx.fillStyle = 'rgba(24,20,37,0.28)';
+    ctx.beginPath(); ctx.ellipse(x, y + 3, 6, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(lit && Math.floor(time * 20) % 2 ? kegFlash : kegImg, x - 5, y + 4 - kegImg.height);
+    const t = Math.floor(time * 10 + k.x) % 4, top = y + 4 - kegImg.height - 1;   // 심지 끝 불똥
+    ctx.fillStyle = t === 0 ? '#ffffff' : t === 1 ? '#fee761' : '#f77622';
+    ctx.fillRect(x, top, 1, 1);
+    if (lit || t === 0) { ctx.fillStyle = '#fee761'; ctx.fillRect(x + 1, top - 1, 1, 1); }
   }
 
   // 조준선이 닿는 몬스터 둘레 네 귀퉁이
@@ -2883,6 +2983,7 @@
         { y: run.farmer.y, draw: () => drawFarmer(run.farmer) },
         ...(run.buddy ? [{ y: run.buddy.y, draw: () => { G.Scene.drawAnimal(ctx, run.buddy); G.Scene.drawHearts(ctx, run.buddy.hearts); } }] : []),
         ...run.animals.map(a => ({ y: a.y, draw: () => drawAnimal(a) })),
+        ...run.rocks.filter(k => k.keg).map(k => ({ y: k.y, draw: () => drawKeg(k) })),
       ];
       list.sort((a, b) => a.y - b.y).forEach(o => o.draw());
       drawChickens();

@@ -15,10 +15,11 @@
 //   ground normal | slick | mud
 //   ponds, rocks, crystals, crops, sheep, cows, cages  지형·동물 개수 (crops 생략 시 3~5개)
 //          crystals = 수정 범퍼 (부딪힌 농부가 '팅!' 하고 다시 빨라진다, 2장)
+//   kegs   화약 통 개수 (농부가 닿거나 세게 날아온 몬스터가 부딪히면 쾅, 둘레 통도 연달아)
 //   hp     종류별 체력 덮어쓰기 { chief: 18 }
 //   hpUp   두목 말고 이 웨이브 적 모두 체력 +N (장 뒤쪽 판을 단단하게)
 //   place  손으로 놓기 (있는 항목만 그대로, 없는 항목은 위 개수대로 자동)
-//          e: [[종류, x, y]], ponds: [[x, y, r]], rocks: [[x, y]], crystals: [[x, y]], cage/sheep/cow: [[x, y, hp?]],
+//          e: [[종류, x, y]], ponds: [[x, y, r]], rocks: [[x, y]], crystals: [[x, y]], kegs: [[x, y]], cage/sheep/cow: [[x, y, hp?]],
 //          crops: [[종류, x, y, 단계 0~5]]   ※ 농부는 (72, 225)에서 출발, 곧게 위로 쏘면 x=72 줄을 지난다
 //
 // 새 기믹은 처음 나오는 판에서 '첫 발에 저절로 겪게' 놓는다 (마리오 1-1처럼):
@@ -102,13 +103,20 @@ const CH1 = [
       { e: { slime: 2, gbomber: 2, goblin: 3 }, form: 'ring', rocks: 1, hpUp: 1 },
     ] },
 
-  { name: '버텨라', goal: 'survive', turns: 12, kills: 12, spawnEvery: 2, spawn: { goblin: 2, slime: 1, runner: 1 },
-    waves: [{ e: { goblin: 4, slime: 2 }, form: 'row', cows: 1, rocks: 1, hpUp: 1 }] },
+  // 화약 통이 처음 나오는 판: 곧게 쏘면 몬스터 무리 한가운데 통을 지나며 쾅 (조준선에 폭발 고리가 먼저 보인다).
+  // 양옆 통은 나중에 내려오는 몬스터를 기다린다
+  { name: '버텨라', goal: 'survive', turns: 12, kills: 16, spawnEvery: 2, spawn: { goblin: 2, slime: 1, runner: 1 },
+    waves: [{ place: {
+      e: [['goblin', 52, 94], ['goblin', 92, 94], ['goblin', 60, 74], ['goblin', 84, 74], ['slime', 26, 72], ['slime', 118, 72]],
+      kegs: [[72, 104], [24, 132], [120, 128]],
+      cow: [[106, 170]],
+      crops: [['carrot', 30, 186, 5], ['pumpkin', 118, 196, 2], ['sunflower', 60, 150, 1]],
+    }, hpUp: 1 }] },
 
   { name: '두목의 복수', goal: 'boss', par: 17,
     waves: [
       { e: { goblin: 5, slime: 2 }, form: 'row', sheep: 1 },
-      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, rocks: 1, hp: { chief: 17 } },
+      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, kegs: 2, hp: { chief: 17 } },   // 폭발은 방패를 안 가린다
     ] },
 ];
 
@@ -123,7 +131,7 @@ const CH2 = [
 
   { name: '뼈다귀 갱도', goal: 'clear', par: 14,
     waves: [
-      { e: { mole: 2, skeleton: 3 }, form: 'row', crops: 5, rocks: 1, hp: { skeleton: 3 } },
+      { e: { mole: 2, skeleton: 4 }, form: 'row', crops: 5, kegs: 1, hp: { skeleton: 3 } },   // 통이 생겨 짧아진 만큼 해골 +1
       { e: { mole: 2, skeleton: 2, bomber: 2 }, form: 'scatter', crops: 5, ponds: 1 },
     ] },
 
@@ -147,7 +155,7 @@ const CH2 = [
     waves: [{ e: { moleBoss: 1, skeleton: 3 }, form: 'boss', crystals: 2, crops: 5, hp: { skeleton: 3 } }] },
 
   { name: '무너지는 갱도', goal: 'survive', turns: 10, kills: 8, spawnEvery: 2, spawn: { skeleton: 2, mole: 1 },
-    waves: [{ e: { skeleton: 4, mole: 1 }, form: 'row', rocks: 2, crops: 5 }] },
+    waves: [{ e: { skeleton: 4, mole: 1 }, form: 'row', rocks: 1, kegs: 2, crops: 5 }] },
 
   { name: '진흙 구출', goal: 'rescue', par: 10, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 10 }], spawn: { mole: 1, skeleton: 2 },
     waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, crops: 5 }] },
@@ -159,7 +167,7 @@ const CH2 = [
     waves: [
       { e: { skeleton: 5 }, form: 'column', crystals: 1, rocks: 1 },
       { e: { bomber: 2, skeleton: 3 }, form: 'cluster', crystals: 2 },
-      { e: { skeleton: 3, mole: 2 }, form: 'scatter', ground: 'mud', crystals: 2, hpUp: 1 },
+      { e: { skeleton: 4, mole: 2 }, form: 'scatter', ground: 'mud', crystals: 1, kegs: 2, hpUp: 1 },
     ] },
 
   { name: '버텨라 갱도', goal: 'survive', turns: 12, kills: 8, spawnEvery: 2, spawn: { skeleton: 2, bomber: 1, mole: 1 },

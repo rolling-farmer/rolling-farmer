@@ -131,6 +131,29 @@
 #hud .floater.shotbonus.t2 { font-size: calc(var(--u) * 8); color: #feae34; }
 #hud .floater.shotbonus.t3 { font-size: calc(var(--u) * 10); color: #f77622; }
 
+/* 판 시작: '준비' 가 통 내려앉아 기다리다가 '시작!' 이 크게 쾅 → 커지며 사라진다 */
+#goCall {
+  top: 44%; left: 50%; opacity: 0; transform: translate(-50%, -50%); white-space: nowrap; line-height: 1;
+  font-size: calc(var(--u) * 16); font-weight: 900; color: #fff3dc; letter-spacing: 0.04em;
+  text-shadow: calc(var(--u) * 1) 0 0 #181425, calc(var(--u) * -1) 0 0 #181425, 0 calc(var(--u) * 1) 0 #181425, 0 calc(var(--u) * -1) 0 #181425,
+               0 calc(var(--u) * 2.2) 0 #181425;
+}
+#goCall.ready { animation: goReady 0.62s cubic-bezier(0.3, 1.5, 0.5, 1) forwards; }
+#goCall.start { font-size: calc(var(--u) * 21); color: #fee761; animation: goStart 0.75s ease-out forwards; }
+@keyframes goReady {
+  0%   { opacity: 0; transform: translate(-50%, -110%) scale(1.5); }
+  30%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  85%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+}
+@keyframes goStart {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(2.6) rotate(-6deg); }
+  16%  { opacity: 1; transform: translate(-50%, -50%) scale(0.92) rotate(2deg); }
+  26%  { transform: translate(-50%, -50%) scale(1.06) rotate(0); }
+  60%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+}
+
 /* 클리어 도장: 크게 떨어져 쾅 찍히고 그대로 남는다 (결과 판넬이 뜰 때까지) */
 #stamp {
   top: 34%; left: 50%; opacity: 0; transform: translate(-50%, -50%);
