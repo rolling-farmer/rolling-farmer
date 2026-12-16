@@ -23,9 +23,9 @@
 | wave `e` | `{ 종류: 마릿수 }` |
 | wave `form` | `row` `cluster` `vee` `scatter` `column` `ring` `boss` |
 | wave `ground` | `normal` `slick`(빙판) `mud`(진흙) |
-| wave 개수 | `ponds` `rocks` `crystals` `crops` `sheep` `cows` `cages` |
+| wave 개수 | `ponds` `rocks` `crystals` `kegs`(화약 통) `hays`(짚단 벽 줄, 동굴은 나무 상자 — 닭장이 있으면 그 앞) `slopes`(비탈 칸) `tunnels`(두더지 굴 짝) `crops` `sheep` `cows` `cages` |
 | wave `hp` | 종류별 체력 덮어쓰기 `{ moleBoss: 14 }` |
-| wave `place` | 손 배치. `e: [[종류, x, y]]`, `ponds: [[x, y, r]]`, `rocks/crystals: [[x, y]]`, `cage/sheep/cow: [[x, y, hp?]]`, `crops: [[작물, x, y, 단계0~5]]` — 적은 항목은 그대로, 안 적은 항목은 개수대로 자동 |
+| wave `place` | 손 배치. `e: [[종류, x, y]]`, `ponds: [[x, y, r]]`, `rocks/crystals/kegs: [[x, y]]`, `hay: [[x, y, 체력?]]`, `slopes: [[x, y, 너비, 높이, 'l'|'r'|'u'|'d']]`, `tunnels: [[x1, y1, x2, y2]]`, `cage/sheep/cow: [[x, y, hp?]]`, `crops: [[작물, x, y, 단계0~5]]` — 적은 항목은 그대로, 안 적은 항목은 개수대로 자동 |
 
 경기장 안쪽: x 11~133, y 29~257. 적이 y 214(`STEAL_Y`)를 넘으면 호박을 뺏긴다. 곧게 위로 쏘면 x=72 줄을 지난다.
 작물: `G.CROPS` (`carrot` `cabbage` `wheat` `sunflower` `pumpkin` …), 단계 5 = 다 자람(밟으면 능력).
