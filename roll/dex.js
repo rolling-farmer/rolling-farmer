@@ -82,7 +82,7 @@ G.Dex = (function () {
   }
 
   // ---------------------------------------------------------------- 위 그림 (고른 몬스터 크게)
-  const CV_W = 144, CV_H = 128, FOOT_Y = 94;
+  const CV_W = 144, CV_H = 146, FOOT_Y = 94;
   const cv = $('dexCanvas'), ctx = cv.getContext('2d');
   let fo = { ox: 0, oy: 0 }, bgs = {};
   G.Frame.on(() => { fo = G.Frame.fit(cv, CV_W, CV_H, { sides: 'lrt' }); bgs = {}; });
@@ -171,6 +171,9 @@ G.Dex = (function () {
     const def = G.ENEMY_DEFS[it.t], rec = Save.dex(it.t);
     $('dexName').className = 'ribbon' + (rec ? '' : ' lose');
     $('dexName').innerHTML = `<span>${rec ? def.name : '???'}</span>`;
+    // 이름 아래 쪽지: 잡은 몬스터는 한두 줄 소개와 잡은 수, 못 만난 몬스터는 한 줄만
+    $('dexNote').className = rec ? '' : 'unk';
+    $('dexDesc').textContent = rec ? def.desc || '' : '아직 못 만났어요';
     $('dexSub').textContent = !rec ? '' : rec.n ? `잡은 수 ${rec.n.toLocaleString()}` : '잡은 적 있음';
     const html = [];
     for (const ch of G.CHAPTERS) {

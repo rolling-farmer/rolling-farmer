@@ -215,33 +215,34 @@ G.farmItem = (spot, id) => G.FARM[spot].items.find(o => o.id === id) || null;
 G.lookItem = (part, id) => G.LOOK_PARTS[part].items.find(o => o.id === id) || G.LOOK_PARTS[part].items[0];
 
 // tip 은 개발 메모 — 게임 안에서는 설명하지 않고 처음 볼 때 머리 위에 "!" 만 띄운다
+// desc 는 몬스터 도감 카드 글 (잡은 뒤에만 보인다. 짧고 귀엽게, 두 줄 안)
 G.ENEMY_DEFS = {
   goblin:   { sheet: 'goblin',   hp: 2, mass: 0.8, r: 6, steps: 1, tint: null,
-              name: '고블린', tip: '2대' },
+              name: '고블린', desc: '밤마다 밭을 기웃거리는 서리꾼. 잘 익은 호박만 보면 침을 꼴깍 삼켜요.', tip: '2대' },
   runner:   { sheet: 'goblin',   hp: 1, mass: 0.6, r: 6, steps: 2, tint: 'blue',
-              name: '파란 고블린', tip: '한 턴에 두 칸씩 내려와요' },
+              name: '파란 고블린', desc: '고블린 중에 제일 날쌔요. 한 번에 두 칸씩 쪼르르 내려와요.', tip: '한 턴에 두 칸씩 내려와요' },
   skeleton: { sheet: 'skeleton', hp: 4, mass: 1.7, r: 6, steps: 1, tint: null,
-              name: '해골', tip: '무겁고 튼튼해요 (4대)' },
+              name: '해골', desc: '동굴에서 오래오래 버틴 뼈다귀. 무겁고 단단해서 잘 밀리지 않아요.', tip: '무겁고 튼튼해요 (4대)' },
   bomber:   { sheet: 'skeleton', hp: 2, mass: 1.2, r: 6, steps: 1, tint: 'gold', explode: true,
-              name: '폭탄 해골', tip: '죽으면 폭발해서 주변 적에게 2 데미지' },
+              name: '폭탄 해골', desc: '화약 냄새가 폴폴 나는 해골. 쓰러질 때 옆 친구들까지 날려 버려요.', tip: '죽으면 폭발해서 주변 적에게 2 데미지' },
   chief:    { sheet: 'goblin',   hp: 16, mass: 3.2, r: 11, steps: 1, tint: 'red', boss: true, scale: 2, noDrown: true, shield: true, minion: 'goblin',
-              name: '고블린 두목', tip: '앞은 방패! 위로 돌아가서 뒤통수를 노려요' },
+              name: '고블린 두목', desc: '나무 방패를 든 고블린들의 대장. 앞은 꽉 막혔지만 뒤통수는 무방비예요.', tip: '앞은 방패! 위로 돌아가서 뒤통수를 노려요' },
   gbomber:  { sheet: 'goblin',   hp: 2, mass: 1.0, r: 6, steps: 1, tint: 'orange', explode: true, carryBomb: true,
-              name: '폭탄 고블린', tip: '죽으면 폭발해서 주변 적에게 2 데미지 (1장용, 2장은 폭탄 해골)' },
+              name: '폭탄 고블린', desc: '머리에 폭탄을 이고 다니는 겁 없는 녀석. 쓰러지면 둘레까지 펑!', tip: '죽으면 폭발해서 주변 적에게 2 데미지 (1장용, 2장은 폭탄 해골)' },
   // art = monster-art.js 의 직접 찍은 그림 (sheet 대신)
   // 1장 슬라임. split: 2 데미지 이상(세게·불·폭발) 맞으면 작은 슬라임 둘로 갈라져 양옆으로 튄다.
   // bouncy: 약하게 맞으면 농부를 통 튕겨 낸다 (무거워서 잘 안 밀림)
   slime:    { art: 'slime', hp: 2, mass: 2, r: 6, steps: 1, split: true, bouncy: true,
-              name: '슬라임', tip: '세게 치면 둘로 갈라져요. 약하게 치면 통 튕겨 나와요' },
+              name: '슬라임', desc: '말랑말랑 젤리 몸. 살살 치면 퉁 튕겨 내고, 세게 치면 둘로 뿅 갈라져요.', tip: '세게 치면 둘로 갈라져요. 약하게 치면 통 튕겨 나와요' },
   slimeS:   { art: 'slimeS', hp: 1, mass: 0.5, r: 4, steps: 1,
-              name: '작은 슬라임', tip: '1대, 가벼워서 멀리 날아가요' },
+              name: '작은 슬라임', desc: '갈라져 나온 꼬마 슬라임. 가벼워서 툭 치면 저 멀리 날아가요.', tip: '1대, 가벼워서 멀리 날아가요' },
   // 2장 동굴
   // burrow: 땅속 턴(흙더미, 굴러도 지나감)과 땅 위 턴(구멍에 박혀 안 밀림)을 번갈아. 땅속에서 다른 작물 옆으로 파고 간다
   mole:     { art: 'mole', hp: 2, mass: 1000, r: 6, steps: 0, burrow: true, noDrown: true,
-              name: '두더지 광부', tip: '나와 있을 때만 맞아요. 숨으면 다음 턴에 다른 작물 옆에서 튀어나와요' },
+              name: '두더지 광부', desc: '안전모를 쓴 굴 파기 장인. 숨었다가 작물 옆에서 불쑥 고개를 내밀어요.', tip: '나와 있을 때만 맞아요. 숨으면 다음 턴에 다른 작물 옆에서 튀어나와요' },
   // 2장 두목: 큰 두더지. 두더지처럼 숨었다 나왔다 하고(한 번에 한 칸씩만), 튀어나올 때 땅이 울리고 부하 두더지를 부른다
   moleBoss: { art: 'mole', hp: 14, mass: 1000, r: 10, steps: 0, burrow: true, noDrown: true, boss: true, scale: 2, minion: 'mole',
-              name: '두더지 대장', tip: '나와 있을 때만 맞아요' },
+              name: '두더지 대장', desc: '두더지 광부들의 대장. 땅을 쿵 울리며 튀어나와 부하들을 불러 모아요.', tip: '나와 있을 때만 맞아요' },
 };
 
 // 밭 위의 동물·물건

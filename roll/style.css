@@ -882,11 +882,11 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
 #fade { position: fixed; inset: 0; z-index: 90; background: #120c1a; opacity: 0; pointer-events: none; }
 
 /* ---------- 몬스터 도감 ---------- */
-/* 위: 고른 몬스터 크게(#dexCanvas 144×128, 그 장 바닥) + 이름 리본, 아래: 나무 판넬에 장마다 카드 */
+/* 위: 고른 몬스터 크게(#dexCanvas 144×146, 그 장 바닥) + 이름 리본 + 소개 쪽지, 아래: 나무 판넬에 장마다 카드 */
 #dex { padding: 0; gap: 0; justify-content: flex-start; background: #2a1d12; }
 #stage:has(#dex:not(.hidden)) #btnMute { display: none; }
 #dex > * { position: absolute; }
-#dexCanvas { left: 0; top: 0; width: calc(var(--u) * 144); height: calc(var(--u) * 128); image-rendering: pixelated; image-rendering: crisp-edges; }
+#dexCanvas { left: 0; top: 0; width: calc(var(--u) * 144); height: calc(var(--u) * 146); image-rendering: pixelated; image-rendering: crisp-edges; }
 #dex .ctop {
   z-index: 1; top: calc(var(--u) * (3 - var(--ey))); left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex)));
   display: flex; align-items: center; gap: calc(var(--u) * 2); font-size: calc(var(--u) * 4.4);
@@ -895,12 +895,21 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
 #dex .ctop .pill img { vertical-align: 0; }
 #dexCount b { color: #ffd23a; }
 #dexName { left: 50%; top: calc(var(--u) * 100); transform: translateX(-50%); min-width: calc(var(--u) * 60); height: calc(var(--u) * 15); font-size: calc(var(--u) * 7.4); }
-#dexSub {
-  left: 0; right: 0; top: calc(var(--u) * 116); text-align: center; font-size: calc(var(--u) * 3.8); font-weight: 900; color: #fff;
-  text-shadow: calc(var(--u) * 0.6) 0 0 #2a1d12, calc(var(--u) * -0.6) 0 0 #2a1d12, 0 calc(var(--u) * 0.6) 0 #2a1d12, 0 calc(var(--u) * -0.6) 0 #2a1d12;
+/* 소개 쪽지: 종이 칸에 두 줄 소개 + 오른쪽 아래 잡은 수. 리본 밑에 살짝 깔린다 */
+#dexNote {
+  left: calc(var(--u) * 8); right: calc(var(--u) * 8); top: calc(var(--u) * 113); z-index: 0;
+  display: flex; flex-direction: column; gap: calc(var(--u) * 0.6);
+  padding: calc(var(--u) * 3) calc(var(--u) * 2) calc(var(--u) * 0.6);
+  border: calc(var(--u) * 3) solid transparent; border-image: var(--ui-paper) 3 fill / calc(var(--u) * 3) / 0 stretch; image-rendering: pixelated;
+  filter: drop-shadow(0 calc(var(--u) * 1.2) 0 rgba(10, 6, 16, 0.55));
 }
+#dexName { z-index: 1; }
+#dexDesc { margin: 0; font-size: calc(var(--u) * 4); font-weight: 700; line-height: 1.4; color: #3e2731; text-align: center; word-break: keep-all; text-wrap: balance; }
+#dexSub { align-self: flex-end; font-size: calc(var(--u) * 3.1); font-weight: 900; color: #8a5a32; }
+#dexSub:empty { display: none; }
+#dexNote.unk #dexDesc { color: #8a5a32; }
 #dex .cpanel {
-  left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex))); top: calc(var(--u) * 128); bottom: calc(var(--u) * (3 - var(--ey))); width: auto;
+  left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex))); top: calc(var(--u) * 146); bottom: calc(var(--u) * (3 - var(--ey))); width: auto;
   gap: calc(var(--u) * 2); padding: calc(var(--u) * 1); animation: cpanelIn 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 #dex .cgrid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 28), 1fr)); }
