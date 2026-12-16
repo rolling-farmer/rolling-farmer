@@ -356,6 +356,7 @@
     run.ponds = w.ponds;
     run.crops = w.crops;
     run.ground = w.ground;
+    run.slopes = w.slopes || [];
     run.animals = w.animals.map(makeAnimal);
     run.chickens = [];
     run.projectiles = [];
@@ -672,6 +673,19 @@
     if (b.x + b.r > C.R) { b.x = C.R - b.r; if (b.vx > 0) { const i = b.vx; b.vx = -i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
     if (b.y - b.r < C.T) { b.y = C.T + b.r; if (b.vy < 0) { const i = -b.vy; b.vy = i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
     if (b.y + b.r > bottom) { b.y = bottom - b.r; if (b.vy > 0) { const i = b.vy; b.vy = -i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
+  }
+
+  // 비탈: 칸 안에서 구르는 것을 화살표 쪽으로 민다 (거의 멈춘 건 안 민다)
+  const slopeK = sp => Math.max(0, Math.min(1, (sp - C.SLOPE_MIN) / 60));
+  const slopeAt = (x, y) => run.slopes.find(z => x > z.x && x < z.x + z.w && y > z.y && y < z.y + z.h);
+  function slopePush(b, h) {
+    const sp = speedOf(b), k = slopeK(sp);
+    if (!k || (b.kind === 'farmer' && run.phase !== 'roll')) return;
+    const z = slopeAt(b.x, b.y);
+    if (!z) return;
+    b.vx += z.dx * C.SLOPE_A * k * h; b.vy += z.dy * C.SLOPE_A * k * h;
+    const cap = C.MAX_SPEED * 1.15, ns = speedOf(b);
+    if (ns > cap) { b.vx *= cap / ns; b.vy *= cap / ns; }
   }
 
   // e: 쿠션이 되는 벽(울타리·바위·수정)이면 그 반발 계수, 양·닭장은 없음
@@ -1475,6 +1489,7 @@
       integrate(f, h);
       for (const e of es) integrate(e, h);
       for (const c of cs) integrate(c, h);
+      if (run.slopes.length) for (const b of [f, ...es, ...cs]) slopePush(b, h);
       for (const e of es) {
         if (f.skill === 'pierce') pierceHit(f, e);
         else collide(f, e, e.def.bouncy ? 1.25 : C.E_ENEMY, (imp, mx, my) => onFarmerHit(e, imp, mx, my));   // 슬라임은 통 튕겨 낸다
@@ -2716,6 +2731,11 @@
       const dt = st / sp; t += dt;
       const m = gf * (t > C.LATE_ROLL ? 1 + (t - C.LATE_ROLL) * 2 : 1);
       sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * m * dt);
+      const sz = run.slopes.length && slopeK(sp) ? slopeAt(x, y) : null;
+      if (sz) {   // 비탈: 화살표 쪽으로 휜다
+        const a = C.SLOPE_A * slopeK(sp) * dt, vx = ux * sp + sz.dx * a, vy = uy * sp + sz.dy * a;
+        sp = Math.min(cap, Math.hypot(vx, vy)); ux = vx / (Math.hypot(vx, vy) || 1); uy = vy / (Math.hypot(vx, vy) || 1);
+      }
       x += ux * st; y += uy * st; dist += st;
       if (x - r < C.L) { x = C.L + r; sp = bounce(-ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
       if (x + r > C.R) { x = C.R - r; sp = bounce(ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
@@ -2946,6 +2966,42 @@
     }
   }
 
+  // 비탈: 칸을 살짝 물들이고, 화살표(꺾쇠)가 그쪽으로 천천히 흘러간다. 동굴은 돌빛
+  function drawSlopes() {
+    if (!run.slopes || !run.slopes.length) return;
+    const cave = run.theme === 'cave';
+    for (const z of run.slopes) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(z.x, z.y, z.w, z.h); ctx.clip();
+      ctx.fillStyle = cave ? 'rgba(20,16,36,0.22)' : 'rgba(38,92,66,0.2)';
+      ctx.fillRect(z.x, z.y, z.w, z.h);
+      const horiz = z.dx !== 0, gap = 10, row = 9, sh = Math.floor((time * 14) % gap);
+      const along = horiz ? z.w : z.h, across = horiz ? z.h : z.w;
+      for (let j = 0; j * row < across + row; j++) {
+        const off = (j % 2) * 5;
+        for (let i = -1; i * gap < along + gap; i++) {
+          const a = i * gap + off + sh * (horiz ? z.dx : z.dy), b = j * row + 4;
+          const cx = horiz ? z.x + a : z.x + b, cy = horiz ? z.y + b : z.y + a;
+          chevron(cx, cy, z.dx, z.dy, cave);
+        }
+      }
+      ctx.restore();
+      // 테두리: 짧은 점선 (칸이 어디까지인지)
+      ctx.fillStyle = cave ? 'rgba(139,155,180,0.45)' : 'rgba(190,240,140,0.4)';
+      for (let i = 0; i < z.w; i += 4) { ctx.fillRect(z.x + i, z.y, 2, 1); ctx.fillRect(z.x + i, z.y + z.h - 1, 2, 1); }
+      for (let i = 0; i < z.h; i += 4) { ctx.fillRect(z.x, z.y + i, 1, 2); ctx.fillRect(z.x + z.w - 1, z.y + i, 1, 2); }
+    }
+  }
+  // 꺾쇠 하나 (5×5): 오른쪽 '>' 를 쪽에 맞춰 돌린다. 1px 그늘 + 밝은 선
+  function chevron(cx, cy, dx, dy, cave) {
+    const pts = [[-2, -2], [-1, -1], [0, 0], [-1, 1], [-2, 2]];
+    const map = ([a, b]) => dx ? [a * dx, b] : [b, a * dy];
+    ctx.fillStyle = cave ? 'rgba(24,20,37,0.5)' : 'rgba(38,92,66,0.55)';
+    for (const p of pts) { const [px, py] = map(p); ctx.fillRect(Math.round(cx + px), Math.round(cy + py) + 1, 1, 1); }
+    ctx.fillStyle = cave ? 'rgba(192,203,220,0.75)' : 'rgba(216,255,160,0.75)';
+    for (const p of pts) { const [px, py] = map(p); ctx.fillRect(Math.round(cx + px), Math.round(cy + py), 1, 1); }
+  }
+
   // 비 온 뒤 밭: 빗줄기를 직접 그린다 (에셋의 Rain 은 너무 옅어서 바닥 상태가 안 읽힘)
   function drawRain() {
     if (run.ground !== 'slick') return;
@@ -2972,6 +3028,7 @@
       if (waveLayer) ctx.drawImage(waveLayer, -waveLayer.ox, -waveLayer.oy);
       drawTorches();
       drawGroundOverlay();
+      drawSlopes();
       drawLives();
       drawCrops();
       drawPullRings();

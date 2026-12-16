@@ -16,6 +16,7 @@
 //   ponds, rocks, crystals, crops, sheep, cows, cages  지형·동물 개수 (crops 생략 시 3~5개)
 //          crystals = 수정 범퍼 (부딪힌 농부가 '팅!' 하고 다시 빨라진다, 2장)
 //   kegs   화약 통 개수 (농부가 닿거나 세게 날아온 몬스터가 부딪히면 쾅, 둘레 통도 연달아)
+//   slopes 비탈 칸 개수 (화살표 쪽으로 구르는 길이 휜다). 손 배치는 slopes: [[x, y, 너비, 높이, 'l'|'r'|'u'|'d']]
 //   hp     종류별 체력 덮어쓰기 { chief: 18 }
 //   hpUp   두목 말고 이 웨이브 적 모두 체력 +N (장 뒤쪽 판을 단단하게)
 //   place  손으로 놓기 (있는 항목만 그대로, 없는 항목은 위 개수대로 자동)
@@ -70,7 +71,13 @@ const CH1 = [
   { name: '날쌘 녀석들', goal: 'clear', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }],
     waves: [
       { e: { goblin: 4, runner: 2 }, form: 'vee', sheep: 1 },
-      { e: { goblin: 4, runner: 2 }, form: 'row', sheep: 1, rocks: 1 },
+      // 비탈이 처음 나오는 웨이브: 곧게 쏘면 가운데 비탈에서 오른쪽으로 휘어 오른쪽 무리를 친다 (조준선도 휘어 보인다)
+      { place: {
+        e: [['runner', 102, 86], ['goblin', 118, 70], ['goblin', 94, 62], ['runner', 38, 72], ['goblin', 26, 92], ['goblin', 50, 52]],
+        slopes: [[30, 112, 84, 36, 'r']],
+        sheep: [[30, 168]], rocks: [[116, 160]],
+        crops: [['carrot', 22, 198, 5], ['sunflower', 120, 192, 3], ['cabbage', 74, 172, 1]],
+      } },
     ] },
 
   { name: '두목 등장', goal: 'boss', par: 14,
@@ -115,7 +122,7 @@ const CH1 = [
 
   { name: '두목의 복수', goal: 'boss', par: 17,
     waves: [
-      { e: { goblin: 5, slime: 2 }, form: 'row', sheep: 1 },
+      { e: { goblin: 5, slime: 2 }, form: 'row', sheep: 1, slopes: 1 },
       { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, kegs: 2, hp: { chief: 17 } },   // 폭발은 방패를 안 가린다
     ] },
 ];
@@ -171,11 +178,11 @@ const CH2 = [
     ] },
 
   { name: '버텨라 갱도', goal: 'survive', turns: 12, kills: 8, spawnEvery: 2, spawn: { skeleton: 2, bomber: 1, mole: 1 },
-    waves: [{ e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 2, crops: 5, hpUp: 1 }] },
+    waves: [{ e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 2, slopes: 1, crops: 5, hpUp: 1 }] },
 
   { name: '대장의 복수', goal: 'boss', par: 20,
     waves: [
-      { e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 1, crops: 5 },
+      { e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 1, slopes: 1, crops: 5 },
       { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, rocks: 1, crops: 5, hp: { moleBoss: 14 } },
     ] },
 ];

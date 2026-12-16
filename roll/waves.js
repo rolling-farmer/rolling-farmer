@@ -124,7 +124,7 @@ G.WaveGen = function (seed) {
     return {
       types, form, ground,
       ponds: wave >= 2 && rng.chance(Math.min(0.75, 0.35 + wave * 0.05)) ? 1 : 0,
-      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))), crystals: 0, kegs: 0,
+      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))), crystals: 0, kegs: 0, slopes: 0,
       crops: rng.int(5, 8),
       sheep: wave >= 3 && rng.chance(0.4) ? 1 : 0,
       cows: wave >= 5 && rng.chance(0.3) ? 1 : 0,
@@ -143,7 +143,7 @@ G.WaveGen = function (seed) {
     for (let i = rest.length - 1; i > 0; i--) { const j = rng.int(0, i); [rest[i], rest[j]] = [rest[j], rest[i]]; }
     return {
       types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
-      ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
+      ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, slopes: w.slopes || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
       sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: w.hpUp || 0,   // hpUp: 두목 말고 모두 +N
       place: w.place || null,
     };
@@ -212,6 +212,13 @@ G.WaveGen = function (seed) {
       const p = place(rng, placed, 6, C.PL + 14, C.PR - 14, 70, 150, 6);
       if (p) rocks.push(Object.assign(p, { keg: true }));
     }
+    // 비탈: [x, y, 너비, 높이, 쪽(l r u d)] 네모 칸. 자동이면 판 가운데쯤 가로 띠, 왼쪽이나 오른쪽으로
+    const slopes = (pl.slopes || []).map(([x, y, w, h, dir]) => ({ x, y, w, h, dir }));
+    for (let i = 0; i < (pl.slopes ? 0 : sp.slopes); i++) {
+      const w = rng.int(52, 72), h = rng.int(30, 38);
+      slopes.push({ x: Math.round(rng.range(C.PL + 6, C.PR - 6 - w)), y: Math.round(rng.range(104, 150)), w, h, dir: rng.chance(0.5) ? 'l' : 'r' });
+    }
+    for (const z of slopes) { z.dx = z.dir === 'l' ? -1 : z.dir === 'r' ? 1 : 0; z.dy = z.dir === 'u' ? -1 : z.dir === 'd' ? 1 : 0; }
     const cropTypes = G.cropPool();
     for (let i = 0; i < (pl.crops ? 0 : sp.crops); i++) {
       // 연못 웨이브: 첫 작물은 다 익은 빨간 무를 아래쪽(농부 가까이)에 — 먼저 밟아 두면 몬스터를 연못가로 끌어모아 풍덩
@@ -222,7 +229,7 @@ G.WaveGen = function (seed) {
       crops.push({ x: p.x, y: p.y, type: pondRadish ? 'radish' : rng.pick(cropTypes), stage: i === 0 ? 5 : rng.int(0, 4) });
     }
 
-    return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals };
+    return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals, slopes };
   }
 
   return { make };
