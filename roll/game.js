@@ -338,6 +338,7 @@
     ui.boss.classList.add('hidden');
     ui.floaters.innerHTML = '';   // 지난 판에서 결과 화면에 가려 멈춰 있던 글자들
     ui.stamp.classList.remove('go');
+    ui.goCall.className = ''; ui.goCall.textContent = '';   // 지난 판의 '시작!' (HUD 가 다시 보일 때 애니메이션이 처음부터 다시 돈다)
     buildDock();
     nextWave();
     // 장 음악: 지도에서 들어오면 메인 곡을 줄이고 잠깐 쉬었다가 시작한다. 다음 판·다시 하기로 같은 곡이면 그대로 이어서.
@@ -428,6 +429,8 @@
     goCall('시작!', 'start'); S.go(); shake(2.5);
     run.phase = 'aim'; onTurnStart(); updateHud(true);
   }
+  // 다 뜨고 나면 글자·클래스를 지운다 — 남겨 두면 HUD 가 숨었다 다시 보일 때(결과 화면 → 다음 판) 애니메이션이 또 돈다
+  ui.goCall.addEventListener('animationend', () => { ui.goCall.className = ''; ui.goCall.textContent = ''; });
   function goCall(text, cls) {
     const el = ui.goCall;
     el.textContent = text; el.className = '';
