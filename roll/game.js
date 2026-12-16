@@ -567,12 +567,12 @@
     f.big = pw === 'big';
     f.r = f.big ? C.BIG_R : C.FARMER_R; f.m = f.big ? C.BIG_M : 1;
     f.carryDone = !(pw === 'zap' || pw === 'boom' || pw === 'pull');
-    f.bounces = 0;
+    f.bounces = 0; f.cushion = 0;
     f.pierced = new Set();
     f.quakeDone = f.skill !== 'quake';
     run.fullShown = false;
     run.phase = 'roll';
-    run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set(); run.slams = 0;
+    run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set(); run.slams = 0; run.shotCushions = 0; run.shotDrowns = 0;
     run.shots++; run.shotsThisWave++;
     f.popT = 0.3; f.bumpT = 0;
     for (const e of run.enemies) if (e.alertT > 0.4) e.alertT = 0.4;
@@ -644,13 +644,14 @@
     }
     b.x += b.vx * h; b.y += b.vy * h;
     const bottom = b.kind === 'farmer' ? C.B : C.STEAL_Y;   // 적·동물은 굴려도 방어선을 넘지 않는다 (적은 걸어서만 넘음)
-    if (b.x - b.r < C.L) { b.x = C.L + b.r; if (b.vx < 0) { const i = -b.vx; b.vx = i * C.E_WALL; wallHit(b, i); } }
-    if (b.x + b.r > C.R) { b.x = C.R - b.r; if (b.vx > 0) { const i = b.vx; b.vx = -i * C.E_WALL; wallHit(b, i); } }
-    if (b.y - b.r < C.T) { b.y = C.T + b.r; if (b.vy < 0) { const i = -b.vy; b.vy = i * C.E_WALL; wallHit(b, i); } }
-    if (b.y + b.r > bottom) { b.y = bottom - b.r; if (b.vy > 0) { const i = b.vy; b.vy = -i * C.E_WALL; wallHit(b, i); } }
+    if (b.x - b.r < C.L) { b.x = C.L + b.r; if (b.vx < 0) { const i = -b.vx; b.vx = i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
+    if (b.x + b.r > C.R) { b.x = C.R - b.r; if (b.vx > 0) { const i = b.vx; b.vx = -i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
+    if (b.y - b.r < C.T) { b.y = C.T + b.r; if (b.vy < 0) { const i = -b.vy; b.vy = i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
+    if (b.y + b.r > bottom) { b.y = bottom - b.r; if (b.vy > 0) { const i = b.vy; b.vy = -i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
   }
 
-  function wallHit(b, impact) {
+  // e: 쿠션이 되는 벽(울타리·바위·수정)이면 그 반발 계수, 양·닭장은 없음
+  function wallHit(b, impact, e) {
     if (b.kind === 'enemy') {
       // 벽꿍: 세게 날아가 울타리·바위·농부에 부딪힌 적은 1 데미지
       if (!b.dead && impact >= C.WALL_SLAM_SPEED && b.hitCD <= 0) {
@@ -670,6 +671,7 @@
     }
     // 농부
     if (impact > 40 && b === run.farmer && run.phase === 'roll') onFarmerBounce(b);
+    if (e && b === run.farmer && run.phase === 'roll' && impact >= C.CUSHION_MIN) cushion(b, impact, e);
     if (speedOf(b) > 70 && run.wallSndT <= 0) {
       run.wallSndT = 0.08;
       addVfx('Smoke and Dust/Landing Dust', b.x, b.y + 2, { front: false, alpha: 0.8 });
@@ -680,6 +682,24 @@
   function onFarmerBounce(f) {
     f.bounces++;
     if (f.popT <= 0) f.bumpT = 0.2;
+  }
+
+  // 쿠션: 벽에 세게 튕기면 힘을 잃지 않고 오히려 빨라지고, 다음에 맞는 몬스터에게 튕긴 수만큼 + 데미지.
+  // 튕길 때는 빛·소리·농부 둘레 빛 고리만, '쿠션!' 외침은 쿠션으로 맞힐 때 (튕길 때마다 글자가 뜨면 시끄럽다)
+  // 튕기기 전 빠르기 = 튕긴 뒤 빠르기에서 벽 쪽 성분만 되돌려 구한다
+  const CUSH_COL = ['#ffffff', '#fee761', '#feae34', '#f77622'];
+  const CUSH_WORD = ['', '쿠션!', '투 쿠션!', '쓰리 쿠션!'];
+  function cushion(f, impact, e) {
+    const sp = speedOf(f), pre = Math.sqrt(Math.max(0, sp * sp - (impact * e) ** 2 + impact * impact));
+    const want = Math.min(C.MAX_SPEED * 1.15, pre * C.CUSHION_E);
+    if (sp > 1 && want > sp) { f.vx *= want / sp; f.vy *= want / sp; }
+    f.cushion = Math.min(C.CUSHION_MAX, (f.cushion || 0) + 1);
+    const n = f.cushion, col = CUSH_COL[n];
+    ring(f.x, f.y - 2, col, 9 + n * 2);
+    spark(f.x, f.y - 2, col, 5 + n * 3, 55 + n * 10);
+    addVfx('Hit Sparks/Hit Spark', f.x, f.y - 3);
+    hitstop(0.025 + n * 0.01); shake(1 + n * 0.6);
+    S.cushion(n);
   }
 
   function collide(a, b, e, onHit) {
@@ -699,7 +719,7 @@
   }
 
   // 움직이지 않는 것(바위·양·닭장)에 부딪힘. e = 반발 계수 (양은 1보다 커서 더 빨라진다)
-  function collideStatic(b, s, e, onHit) {
+  function collideStatic(b, s, e, onHit, cush) {
     const dx = b.x - s.x, dy = b.y - s.y, d = Math.hypot(dx, dy), min = b.r + s.r;
     if (d >= min || d === 0) return;
     const nx = dx / d, ny = dy / d;
@@ -709,7 +729,7 @@
       b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny;
       const cap = C.MAX_SPEED * 1.15, sp = speedOf(b);
       if (sp > cap) { b.vx *= cap / sp; b.vy *= cap / sp; }
-      wallHit(b, -vn);
+      wallHit(b, -vn, cush ? e : 0);
       if (onHit) onHit(-vn, b);
     }
   }
@@ -727,6 +747,8 @@
     if (e.dead) return;
     let { dmg, heavy, crit } = farmerHitDamage(f, impact);
     let cls = crit ? 'boom' : dmg > 1 ? 'gold' : '';
+    const cush = f.cushion || 0;
+    f.cushion = 0;
     if (e.def.shield) {
       // 두목의 방패: 앞(아래)에서 받으면 1, 옆은 2배, 뒤(위)는 3배
       const ny = (f.y - e.y) / (Math.hypot(f.x - e.x, f.y - e.y) || 1);
@@ -741,6 +763,14 @@
       dmg *= back ? 3 : 2;
       floater(back ? '뒤통수!' : '옆구리!', e.x, e.y - 34, 'boom');
       heavy = true; cls = 'boom';
+    }
+    if (cush) {   // 쿠션 강타: 튕긴 수만큼 더 아프게, 게이지도 한 번 더
+      dmg += cush; heavy = true; cls = 'cush';
+      floater(CUSH_WORD[cush], e.x, e.y - 31 - (e.def.boss ? 12 : 0), `gold cush c${cush}`);
+      run.shotCushions++;
+      addVfx('Hit Sparks/Critical Star', mx, my - 8);
+      ring(mx, my - 3, CUSH_COL[cush], 12);
+      if (run.phase === 'roll') chargeGauge();
     }
     addVfx(f.fire ? 'Hit Sparks/Fire Hit' : heavy || crit ? 'Hit Sparks/Heavy Hit' : 'Hit Sparks/Hit Spark', mx, my - 3);
     if (crit) addVfx('Hit Sparks/Critical Star', mx, my - 8);
@@ -1065,6 +1095,7 @@
   function drown(e) {
     e.dead = true; e.drowned = true; e.deathT = 0; e.vx = e.vy = 0;
     run.kills++; run.drowned++;
+    if (run.phase === 'roll') run.shotDrowns = (run.shotDrowns || 0) + 1;
     noteCatch(e);
     countShotHit(e);
     run.shotCombo++;
@@ -1418,8 +1449,8 @@
       // 움직이지 않는 것들: 바위, 양(범퍼), 닭장
       for (const m of [f, ...es, ...cs]) {
         for (const r of run.rocks) {
-          if (r.crystal) collideStatic(m, r, 1, imp => onCrystalHit(r, m, imp));
-          else collideStatic(m, r, C.E_WALL);
+          if (r.crystal) collideStatic(m, r, 1, imp => onCrystalHit(r, m, imp), true);
+          else collideStatic(m, r, C.E_WALL, null, true);
         }
         for (const a of sh) collideStatic(m, a, C.E_SHEEP, imp => onSheepHit(a, m, imp));
         for (const a of cg) collideStatic(m, a, C.E_WALL, imp => onCageHit(a, m, imp));
@@ -1475,6 +1506,8 @@
     }
     if (f.fire && sp > 40 && run.trailT <= 0) { run.trailT = 0.04; addVfx('Fire/Fire Puff', f.x, f.y - 2, { front: false, alpha: 0.85 }); }
     if (f.skill === 'pierce' && sp > 40 && run.trailT <= 0) { run.trailT = 0.05; addVfx('Magic/Wind Gust', f.x, f.y - 2, { front: false, alpha: 0.6, fps: 30 }); }
+    // 쿠션: 달아오른 만큼 금빛 불똥이 꼬리로 남는다
+    if (f.cushion > 0 && sp > 30 && Math.random() < dt * (14 + f.cushion * 10)) spark(f.x, f.y - 2, CUSH_COL[f.cushion], 1, 20);
     // 왕 양배추: 구르는 동안 잎 부스러기가 튄다
     if (f.big && sp > 50 && Math.random() < dt * 30) spark(f.x, f.y + f.r - 2, Math.random() < 0.5 ? '#63c74d' : '#3e8948', 1, 25);
     if (sp > 120 && run.dustT <= 0) {
@@ -1492,17 +1525,13 @@
     // 쥔 호박·해바라기·무가 아무것도 못 맞혔으면 멈춘 자리에서 터진다 (그냥 버려지지 않게)
     if (f.carry && !f.carryDone) { f.carryDone = true; cropBurst(G.CROPS[f.carry].power, f.x, f.y, null); run.stillT = 0; return; }
     for (const b of [run.farmer, ...run.enemies, ...run.animals]) b.vx = b.vy = 0;
-    f.fire = false; f.big = false; f.r = C.FARMER_R; f.m = 1; f.carry = null;
+    f.fire = false; f.big = false; f.r = C.FARMER_R; f.m = 1; f.carry = null; f.cushion = 0;
     for (const pl of run.pulls) pl.t = C.PULL_T;   // 무 그림은 조금 더 남았다가 들어간다
     f.skill = null;
     run.projectiles = [];
     run.bestShot = Math.max(run.bestShot, run.shotCombo);
-    if (run.shotCombo >= 6) {
-      const bonus = run.shotCombo * 20;
-      run.score += bonus;
-      floater(`${run.shotCombo} HIT 보너스 +${bonus}`, f.x, f.y - 16, 'gold');
-      S.milestone();
-    }
+    if (run.shotCombo >= 6) run.score += run.shotCombo * 20;
+    shotReward(f);
     setTimeout(() => ui.shot.classList.remove('show'), 700);
 
     if (goalDone()) return;
@@ -1517,6 +1546,20 @@
     // 몬스터 차례: 골탕(불·찌릿·미끌)이 걸린 녀석이 있으면 먼저 그게 듣는 걸 보여 준다
     if (alive().some(hasStatus)) { startTick(); return; }
     startAdvance();
+  }
+
+  // 잘 쏜 한 발: 한 번에 여러 마리(3 HIT 부터), 쿠션으로 맞히기, 풍덩 → 멈춘 자리에서 보너스 코인이 쏟아져 아래 코인 칸으로
+  function shotReward(f) {
+    const n = run.shotCombo;
+    const coins = Math.max(0, n - 2) * G.COINS.shotHit + ((run.shotCushions || 0) + (run.shotDrowns || 0)) * G.COINS.shotTrick;
+    if (coins <= 0) return;
+    const tier = n >= 8 ? 3 : n >= 5 ? 2 : 1;
+    floater(`${['', '좋아!', '나이스!', '대박!'][tier]} +${coins}`, f.x, f.y - 18, `shotbonus t${tier}`);
+    dropCoins(f.x, f.y - 6, coins);
+    ring(f.x, f.y - 6, '#fee761', 10 + tier * 4);
+    spark(f.x, f.y - 8, '#fee761', 6 + tier * 4, 60 + tier * 12);
+    if (tier >= 2) addVfx('Pickups and UI/Item Glow', f.x, f.y - 8);
+    if (tier === 3) { S.fever(); shake(3); } else S.milestone();
   }
 
   // 목표 달성? (이뤘으면 다음 단계로 넘기고 true)
@@ -2428,6 +2471,12 @@
       pixelRingLine(f.x, f.y, C.BIG_R, '#63c74d');
       ctx.globalAlpha = 1;
     }
+    // 쿠션: 튕긴 수만큼 농부 둘레가 금빛 → 주황으로 달아오른다 (다음에 맞히면 꺼짐)
+    if (f.cushion > 0 && run.phase === 'roll') {
+      ctx.globalAlpha = 0.55 + 0.45 * (Math.floor(time * 16) % 2);
+      pixelRingLine(f.x, f.y - 1, f.r + 2 + f.cushion, CUSH_COL[f.cushion]);
+      ctx.globalAlpha = 1;
+    }
     if (f.fire) {
       const v = A.vfx('Fire/Fire Puff');
       ctx.globalAlpha = 0.7;
@@ -2599,27 +2648,36 @@
     let t = 0, dist = 0, target = null, splash = null;
     const passed = [];
     const es = solid();
-    const bumpers = [...run.rocks.map(o => ({ o, e: o.crystal ? 1 : C.E_WALL })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
+    const bumpers = [...run.rocks.map(o => ({ o, e: o.crystal ? 1 : C.E_WALL, cush: true })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
                      ...cages().map(o => ({ o, e: C.E_WALL })), ...cows().map(o => ({ o, e: 0.7 }))];
     const blink = Math.floor(time * 8) % 2;
     const dotColor = held ? (pw === 'burn' ? (blink ? '#f77622' : '#feae34') : held.color) : f.armed ? '#ffb23d' : '#ffffff';
+    // 쿠션: 벽·바위·수정에 세게 튕기면 빨라지고, 그 뒤 점은 금빛(튕긴 수만큼 주황으로)
+    let cush = 0;
+    const bounce = imp => {
+      if (imp < C.CUSHION_MIN) return false;
+      cush = Math.min(C.CUSHION_MAX, cush + 1);
+      return true;
+    };
     for (let n = 0; n < 600 && sp > C.STOP_SPEED; n++) {
       const dt = st / sp; t += dt;
       const m = gf * (t > C.LATE_ROLL ? 1 + (t - C.LATE_ROLL) * 2 : 1);
       sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * m * dt);
       x += ux * st; y += uy * st; dist += st;
-      if (x - r < C.L) { x = C.L + r; ux = -ux; sp *= C.E_WALL; }
-      if (x + r > C.R) { x = C.R - r; ux = -ux; sp *= C.E_WALL; }
-      if (y - r < C.T) { y = C.T + r; uy = -uy; sp *= C.E_WALL; }
-      if (y + r > C.B) { y = C.B - r; uy = -uy; sp *= C.E_WALL; }
-      for (const { o, e } of bumpers) {
+      if (x - r < C.L) { x = C.L + r; sp = bounce(-ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
+      if (x + r > C.R) { x = C.R - r; sp = bounce(ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
+      if (y - r < C.T) { y = C.T + r; sp = bounce(-uy * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; uy = -uy; }
+      if (y + r > C.B) { y = C.B - r; sp = bounce(uy * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; uy = -uy; }
+      for (const { o, e, cush: cu } of bumpers) {
         const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy);
         if (d >= r + o.r || d === 0) continue;
         const nx = dx / d, ny = dy / d, un = ux * nx + uy * ny;
         x = o.x + nx * (r + o.r); y = o.y + ny * (r + o.r);
         if (un >= 0) continue;
         const wx = ux - (1 + e) * un * nx, wy = uy - (1 + e) * un * ny, wl = Math.hypot(wx, wy) || 1;
+        const pre = sp;
         ux = wx / wl; uy = wy / wl; sp = Math.min(cap, sp * wl);
+        if (cu && bounce(-un * pre)) sp = Math.min(cap, Math.max(sp, pre * C.CUSHION_E));
         if (o.crystal) sp = Math.max(sp, C.MAX_SPEED * 0.9);
       }
       if (pierce) { for (const e of es) if (!passed.includes(e) && Math.hypot(e.x - x, e.y - y) < r + e.r) passed.push(e); }
@@ -2629,9 +2687,15 @@
       if (dist % 7 < st) {
         ctx.globalAlpha = Math.max(0.25, Math.min(1, sp / 70));
         ctx.fillStyle = 'rgba(30,20,10,0.55)';
-        ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 2);
-        ctx.fillStyle = dotColor;
-        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+        if (cush) {   // 쿠션 뒤: 한 칸 큰 금빛 점
+          ctx.fillRect(Math.round(x) - 2, Math.round(y) - 1, 4, 4);
+          ctx.fillStyle = CUSH_COL[cush];
+          ctx.fillRect(Math.round(x) - 1, Math.round(y) - 2, 3, 3);
+        } else {
+          ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 2);
+          ctx.fillStyle = dotColor;
+          ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+        }
       }
     }
     ctx.globalAlpha = 1;
@@ -2644,6 +2708,7 @@
     }
     const first = target || passed[0] || null;
     const fx = first ? first.x : x, fy = first ? first.y : y;
+    if (cush && target) markCorners(target, CUSH_COL[cush]);   // 쿠션으로 맞힐 몬스터
     // 작물 미리보기
     if (pw === 'boom') {
       ctx.globalAlpha = 0.55 + 0.45 * blink;
