@@ -174,7 +174,7 @@ G.Dex = (function () {
     // 이름 아래 쪽지: 잡은 몬스터는 한두 줄 소개와 처치 수, 못 만난 몬스터는 한 줄만
     $('dexNote').className = rec ? '' : 'unk';
     $('dexDesc').textContent = rec ? (def.desc || '').replace(/\. /g, '.\n') : '아직 기록이 없다.';   // 문장마다 한 줄
-    $('dexSub').textContent = !rec ? '' : rec.n ? `처치 수 ${rec.n.toLocaleString()}` : '처치한 적 있음';
+    $('dexSub').textContent = rec ? `처치 수 ${rec.n.toLocaleString()}` : '';
     const html = [];
     for (const ch of G.CHAPTERS) {
       const mons = all.filter(o => o.ch === ch.n);
@@ -187,7 +187,7 @@ G.Dex = (function () {
         html.push(`<button class="ccard mcard${o.t === pick ? ' on' : ''}${r ? '' : ' unk'}${fresh ? ' fresh' : ''}${d.boss ? ' boss' : ''}" data-t="${o.t}">` +
           `<span class="mface"><img src="${th.src}" alt="" style="width:calc(var(--u) * ${w.toFixed(2)});height:calc(var(--u) * ${h})"></span>` +
           `<span class="nm">${r ? d.name : '???'}</span>` +
-          (r && r.n ? `<span class="cnt">×${r.n.toLocaleString()}</span>` : '') +
+          (r ? `<span class="cnt">×${r.n.toLocaleString()}</span>` : '') +
           (fresh ? `<span class="cost">${coinImg()}+${d.boss ? G.COINS.dexBoss : G.COINS.dex}</span>` : '') +
           `</button>`);
       }

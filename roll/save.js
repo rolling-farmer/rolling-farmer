@@ -23,8 +23,8 @@ G.Save = (function () {
     o.skill = G.SKILLS[o.skill] ? o.skill : 'again';   // 예전 필살기(불꽃 질주·번개 튕김)는 작물로 합쳐졌다
     o.farm = Object.assign({}, G.DEFAULT_FARM, o.farm || {});
     delete o.party;   // 예전 파티 저장
-    // 몬스터 도감 { 종류: { n: 잡은 수, got: 첫 잡기 코인을 받았나 } }.
-    // 도감이 생기기 전에 깬 판의 몬스터는 잡은 걸로 넣어 둔다 (잡은 수는 모름 = 0, 코인은 도감에서 받기)
+    // 몬스터 도감 { 종류: { n: 처치 수, got: 첫 잡기 코인을 받았나 } }.
+    // 도감이 생기기 전에 깬 판의 몬스터는 잡은 걸로 넣어 둔다 (처치 수는 0 부터 다시 센다, 코인은 도감에서 받기)
     if (!o.dex) {
       o.dex = {};
       G.STAGES.forEach((st, i) => { if (o.stars[i] > 0) for (const t of stageMonsters(st)) o.dex[t] = o.dex[t] || { n: 0, got: false }; });
