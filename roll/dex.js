@@ -171,10 +171,10 @@ G.Dex = (function () {
     const def = G.ENEMY_DEFS[it.t], rec = Save.dex(it.t);
     $('dexName').className = 'ribbon' + (rec ? '' : ' lose');
     $('dexName').innerHTML = `<span>${rec ? def.name : '???'}</span>`;
-    // 이름 아래 쪽지: 잡은 몬스터는 한두 줄 소개와 잡은 수, 못 만난 몬스터는 한 줄만
+    // 이름 아래 쪽지: 잡은 몬스터는 한두 줄 소개와 처치 수, 못 만난 몬스터는 한 줄만
     $('dexNote').className = rec ? '' : 'unk';
     $('dexDesc').textContent = rec ? (def.desc || '').replace(/\. /g, '.\n') : '아직 기록이 없다.';   // 문장마다 한 줄
-    $('dexSub').textContent = !rec ? '' : rec.n ? `잡은 수 ${rec.n.toLocaleString()}` : '잡은 적 있음';
+    $('dexSub').textContent = !rec ? '' : rec.n ? `처치 수 ${rec.n.toLocaleString()}` : '처치한 적 있음';
     const html = [];
     for (const ch of G.CHAPTERS) {
       const mons = all.filter(o => o.ch === ch.n);

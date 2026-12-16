@@ -895,7 +895,7 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
 #dex .ctop .pill img { vertical-align: 0; }
 #dexCount b { color: #ffd23a; }
 #dexName { left: 50%; top: calc(var(--u) * 100); transform: translateX(-50%); min-width: calc(var(--u) * 60); height: calc(var(--u) * 15); font-size: calc(var(--u) * 7.4); }
-/* 소개 쪽지: 종이 칸에 두 줄 소개 + 오른쪽 아래 잡은 수. 리본 밑에 살짝 깔린다 */
+/* 소개 쪽지: 종이 칸에 두 줄 소개 + 가운데 아래 처치 수. 리본 밑에 살짝 깔린다 */
 #dexNote {
   left: calc(var(--u) * 8); right: calc(var(--u) * 8); top: calc(var(--u) * 113); z-index: 0;
   display: flex; flex-direction: column; gap: calc(var(--u) * 0.6);
@@ -905,7 +905,7 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
 }
 #dexName { z-index: 1; }
 #dexDesc { margin: 0; font-size: calc(var(--u) * 4); font-weight: 700; line-height: 1.4; color: #3e2731; text-align: center; word-break: keep-all; white-space: pre-line; }
-#dexSub { align-self: flex-end; font-size: calc(var(--u) * 3.1); font-weight: 900; color: #8a5a32; }
+#dexSub { align-self: center; font-size: calc(var(--u) * 3.1); font-weight: 900; color: #8a5a32; }
 #dexSub:empty { display: none; }
 #dexNote.unk #dexDesc { color: #8a5a32; }
 #dex .cpanel {
