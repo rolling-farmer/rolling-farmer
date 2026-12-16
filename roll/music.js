@@ -18,7 +18,7 @@ G.Music = (function () {
     cave:  { src: 'music/cave.mp3',  vol: 0.4,  loopStart: 18.108798, loopEnd: 78.229909 },   // 2장 동굴 판 (없으면 farm) — Field Scramble (127.8 BPM, 32마디)
     boss:  { src: 'music/boss.mp3',  vol: 0.55, loopStart: 3.561202, loopEnd: 57.449093 },    // 두목이 나오면 (없으면 그 장 음악 그대로) — Goblin Chief Romp (142.5 BPM, 32마디)
     map2:  { src: 'music/map2.mp3', vol: 0.62, loopStart: 19.724807, loopEnd: 65.193900 },   // 2장 지도 (동굴 판 곡과 같은 악기로 느긋하게) — Lantern Tunnels (105.6 BPM, 20마디)
-    myfarm: { src: 'music/myfarm.mp3', vol: 0.56, loopStart: 7.788299, loopEnd: 50.150998 },   // 내 농장 (동물들이 있는 꾸미기 화면) — Barnyard Home (90.7 BPM, 16마디)
+    myfarm: { src: 'music/myfarm.mp3', vol: 0.56, loopStart: 3.156689, loopEnd: 50.811995 },   // 내 농장 (동물들이 있는 꾸미기 화면) — Barnyard Home (90.7 BPM, 18마디: 베이스가 빠졌다 돌아오는 자리 = 곡 첫머리)
   };
   const FALLBACK = { cave: 'farm', myfarm: 'title', map2: 'title' };
   const KEEP = 'title';   // 늘 들고 있는 곡 (지도 ↔ 판 오갈 때 다시 디코드하지 않게)
