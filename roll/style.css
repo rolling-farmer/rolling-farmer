@@ -904,7 +904,7 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
   filter: drop-shadow(0 calc(var(--u) * 1.2) 0 rgba(10, 6, 16, 0.55));
 }
 #dexName { z-index: 1; }
-#dexDesc { margin: 0; font-size: calc(var(--u) * 4); font-weight: 700; line-height: 1.4; color: #3e2731; text-align: center; word-break: keep-all; text-wrap: balance; }
+#dexDesc { margin: 0; font-size: calc(var(--u) * 4); font-weight: 700; line-height: 1.4; color: #3e2731; text-align: center; word-break: keep-all; white-space: pre-line; }
 #dexSub { align-self: flex-end; font-size: calc(var(--u) * 3.1); font-weight: 900; color: #8a5a32; }
 #dexSub:empty { display: none; }
 #dexNote.unk #dexDesc { color: #8a5a32; }

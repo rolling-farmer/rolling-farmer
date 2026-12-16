@@ -173,7 +173,7 @@ G.Dex = (function () {
     $('dexName').innerHTML = `<span>${rec ? def.name : '???'}</span>`;
     // 이름 아래 쪽지: 잡은 몬스터는 한두 줄 소개와 잡은 수, 못 만난 몬스터는 한 줄만
     $('dexNote').className = rec ? '' : 'unk';
-    $('dexDesc').textContent = rec ? def.desc || '' : '아직 못 만났어요';
+    $('dexDesc').textContent = rec ? (def.desc || '').replace(/\. /g, '.\n') : '아직 기록이 없다.';   // 문장마다 한 줄
     $('dexSub').textContent = !rec ? '' : rec.n ? `잡은 수 ${rec.n.toLocaleString()}` : '잡은 적 있음';
     const html = [];
     for (const ch of G.CHAPTERS) {
