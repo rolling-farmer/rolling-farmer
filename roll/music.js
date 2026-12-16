@@ -13,7 +13,7 @@ window.G = window.G || {};
 
 G.Music = (function () {
   const TRACKS = {
-    title: { src: 'music/title.mp3', vol: 0.5,  loopStart: 13.178390, loopEnd: 93.948594 },   // 로비·1장 지도 — Hop Hop Field (107 BPM, 36마디)
+    title: { src: 'music/title.mp3', vol: 0.5,  loopStart: 27.198005, loopEnd: 92.260000 },   // 로비·1장 지도 — Hop Hop Field (107 BPM, 29마디: 41마디째 → 12마디째, 같은 악절이 되풀이되는 자리)
     farm:  { src: 'music/farm.mp3',  vol: 0.48, loopStart: 2.309206, loopEnd: 51.345193 },    // 1장 텃밭 판 — Hop Skip Harvest (117.5 BPM, 24마디)
     cave:  { src: 'music/cave.mp3',  vol: 0.4,  loopStart: 18.108798, loopEnd: 78.229909 },   // 2장 동굴 판 (없으면 farm) — Field Scramble (127.8 BPM, 32마디)
     boss:  { src: 'music/boss.mp3',  vol: 0.55, loopStart: 3.561202, loopEnd: 57.449093 },    // 두목이 나오면 (없으면 그 장 음악 그대로) — Goblin Chief Romp (142.5 BPM, 32마디)
