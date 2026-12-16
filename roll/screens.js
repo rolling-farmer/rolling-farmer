@@ -33,8 +33,8 @@ G.Fade = (function () {
   const $ = id => document.getElementById(id);
   const fade = fn => G.Fade.to(fn);
   const A = G.Assets, Save = G.Save, S = G.Sound, SK = G.SKILLS, PARTS = G.LOOK_PARTS;
-  const el = { menu: $('menu'), closet: $('closet'), stages: $('stages'), result: $('result') };
-  let current = null;   // menu | closet | stages | result
+  const el = { menu: $('menu'), closet: $('closet'), stages: $('stages'), result: $('result'), dex: $('dex') };
+  let current = null;   // menu | closet | stages | result | dex
   let last = null;      // 마지막 결과
   let closet = null;    // { mode: 'create' | 'edit', look: 입어 보는 모습, saved: 저장된 모습, tab, trying: 입어 보는 안 가진 부위 }
 
@@ -222,6 +222,7 @@ G.Fade = (function () {
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     if (current === 'closet') { if (closet.tab === 'farm') drawFarmView(dt); else lookPreview.draw(dt); }
+    if (current === 'dex') G.Dex.draw(dt);
     requestAnimationFrame(loop);
   })(lastFrame);
 
@@ -246,6 +247,24 @@ G.Fade = (function () {
     $('lobbyCoins').innerHTML = `<img src="${A.coinIcon()}" alt="">${Save.coins().toLocaleString()}`;
     $('farmIcon').outerHTML = G.UIArt.iconImg('house').replace('<img', '<img id="farmIcon"');
     $('farmNew').classList.toggle('hidden', !farmNew());
+    $('dexIcon').src = G.Dex.thumb('goblin', true).src;
+    $('dexNew').classList.toggle('hidden', !Save.dexNew());
+  }
+
+  // ---------------------------------------------------------------- 몬스터 도감 (그림·카드는 dex.js)
+  let dexFrom = 'menu';   // 뒤로 가면 돌아갈 곳 (로비 · 결과 판넬)
+  function openDex(type) {
+    S.init();
+    dexFrom = current === 'result' ? 'result' : 'menu';
+    show('dex');
+    G.Dex.open(type);
+  }
+  function dexBack() {
+    if (dexFrom === 'result' && last) {
+      el.result.classList.add('again');   // 별·줄이 다시 하나씩 나오지 않게 (CSS)
+      show('result');
+      $('resUnlock').querySelectorAll('.dexnote').forEach(b => b.remove());   // 다녀왔으면 알림 카드는 접는다
+    } else title();
   }
 
   const splashOn = () => document.getElementById('stage').classList.contains('splash');
@@ -747,6 +766,7 @@ G.Fade = (function () {
   // ---------------------------------------------------------------- 결과
   function result(r) {
     last = r;
+    el.result.classList.remove('again');
     show('result');
     const s = G.STAGES[r.stage];
     el.result.classList.toggle('lose', !r.win);
@@ -767,10 +787,19 @@ G.Fade = (function () {
     if (r.skills && r.skills.length) Save.setSkill(r.skills[r.skills.length - 1]);
     const cards = (r.skills || []).map(k =>
       `<div class="unlock"><img class="fx" src="${A.vfxIcon(SK[k].icon)}" alt=""><div><b>새 필살기!</b><br>${SK[k].name}</div></div>`);
+    // 처음 잡은 몬스터: 도감 카드 (누르면 도감으로)
+    const nm = r.newMons || [];
+    if (nm.length) {
+      const d = G.ENEMY_DEFS[nm[0]];
+      cards.push(`<button id="btnResDex" class="unlock dexnote"><img src="${G.Dex.thumb(nm[0], true).src}" alt="">` +
+        `<div><b>도감 등록!</b><br>${d.name}${nm.length > 1 ? ` 외 ${nm.length - 1}` : ''}</div></button>`);
+    }
     if (canBuySomething()) cards.push(`<button id="btnResCloset" class="unlock shopnote"><img src="${A.portrait(Save.look())}" alt=""><div><b>살 수 있는 꾸미기가 있어요</b></div></button>`);
     $('resUnlock').innerHTML = cards.join('');
     const rc = $('btnResCloset');
     if (rc) rc.addEventListener('click', () => fade(openShop));
+    const rd = $('btnResDex');
+    if (rd) rd.addEventListener('click', () => fade(() => openDex(nm[0])));
 
     const hasNext = r.win && r.stage + 1 < G.STAGES.length;
     $('btnNext').classList.toggle('hidden', !hasNext);
@@ -817,6 +846,7 @@ G.Fade = (function () {
       if (ok || k === 'Escape') { closeChest(false); return true; }
     }
     if (current === 'stages' && k === 'Escape') { fade(title); return true; }
+    if (current === 'dex' && k === 'Escape') { fade(dexBack); return true; }
     if (current === 'result') {
       if (ok) { fade(last.win && last.stage + 1 < G.STAGES.length ? next : retry); return true; }
       if (k === 'Escape') { fade(stages); return true; }
@@ -828,6 +858,8 @@ G.Fade = (function () {
   $('btnChestOk').addEventListener('click', () => closeChest(false));
   $('btnChestWear').addEventListener('click', () => closeChest(true));
   $('btnFarm').addEventListener('click', () => fade(openFarm));
+  $('btnDex').addEventListener('click', () => fade(() => openDex()));
+  $('btnDexBack').addEventListener('click', () => fade(dexBack));
   $('btnSettings').addEventListener('click', openSettings);
   $('btnSettingsOk').addEventListener('click', closeSettings);
   $('lobbyCoins').addEventListener('click', () => fade(openShop));
@@ -837,5 +869,5 @@ G.Fade = (function () {
   $('btnResRetry').addEventListener('click', () => fade(retry));
   $('btnResList').addEventListener('click', () => fade(() => stages()));
 
-  G.Screens = { hideAll, title, stages, openCloset, result, onKey };
+  G.Screens = { hideAll, title, stages, openCloset, openDex, result, onKey };
 })();

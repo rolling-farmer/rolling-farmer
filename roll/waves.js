@@ -206,9 +206,9 @@ G.WaveGen = function (seed) {
       const p = place(rng, placed, 6, C.PL + 14, C.PR - 14, 80, 195, 10);
       if (p) rocks.push(Object.assign(p, { crystal: true }));
     }
-    const cropTypes = G.cropPool(ponds.length > 0);
+    const cropTypes = G.cropPool();
     for (let i = 0; i < (pl.crops ? 0 : sp.crops); i++) {
-      // 연못 웨이브: 첫 작물은 다 익은 빨간 무를 아래쪽(농부 가까이)에 — 먼저 밟고 연못을 뛰어넘게
+      // 연못 웨이브: 첫 작물은 다 익은 빨간 무를 아래쪽(농부 가까이)에 — 먼저 밟아 두면 몬스터를 연못가로 끌어모아 풍덩
       const pondRadish = i === 0 && ponds.length > 0;
       const p = place(rng, placed, 7, C.PL + 10, C.PR - 10, pondRadish ? 180 : 60, 205, 4) || (pondRadish && place(rng, placed, 7, C.PL + 10, C.PR - 10, 60, 205, 4));
       if (!p) continue;

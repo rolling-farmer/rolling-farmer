@@ -49,8 +49,7 @@ export function unlockAll(stars = 3) {
 // ---------------------------------------------------------------- 봇
 // 노릴 곳: 두목이 나와 있으면 짝수 발에 두목, 아니면 가장 아래(가까운) 적.
 // 구출 판은 닭장을 번갈아, 땅속 두더지만 남으면 두더지가 튀어나올 자리.
-// 연못이 있는데 바구니에 빨간 무가 없으면 다 익은 빨간 무부터 (사람도 그렇게 한다).
-// 곧게 가다 연못에 빠지는 곳(조준선의 빨간 ×)은 피해서 다음 적을 노린다 (바구니에 빨간 무가 있으면 쥐고 건넌다).
+// 곧게 가다 연못에 빠지는 곳(조준선의 빨간 ×)은 피해서 다음 적을 노린다.
 export function crossesPond(r, t) {
   const f = r.farmer, d = Math.hypot(t.x - f.x, t.y - f.y) || 1;
   for (let s = 0; s < d; s += 2) {
@@ -59,14 +58,8 @@ export function crossesPond(r, t) {
   }
   return false;
 }
-const hasRadish = r => r.basket.some(it => it.type === 'radish');
 export function aimTarget(r, shots) {
-  const safe = t => !G.game.botJump || hasRadish(r) || !crossesPond(r, t);
-  if (r.ponds.length && !hasRadish(r) && r.basket.length < G.CFG.BASKET && G.game.botJump) {
-    const rd = r.crops.filter(c => c.type === 'radish' && c.stage >= 5 && safe(c))
-      .sort((a, b) => Math.hypot(a.x - r.farmer.x, a.y - r.farmer.y) - Math.hypot(b.x - r.farmer.x, b.y - r.farmer.y))[0];
-    if (rd) return rd;
-  }
+  const safe = t => !crossesPond(r, t);
   const es = r.enemies.filter(e => !e.dead && !e.under).sort((a, b) => b.y - a.y);
   let t = es.find(safe) || es[0];
   if (r.boss && !r.boss.dead && !r.boss.under && (shots % 2 === 0 || !t)) t = r.boss;
@@ -88,13 +81,11 @@ export function aimTarget(r, shots) {
 }
 
 // 한 판을 끝까지 둔다. power 0~1 (당긴 힘). 필살기는 게이지가 차면 바로 쓴다.
-// 바구니 작물도 바로 쓴다: 연못을 건너는 길이면 빨간 무, 아니면 빨간 무가 아닌 첫 작물. jump=false 면 빨간 무를 안 챙김.
-export function pickCrop(r, t) {
-  const i = G.game.botJump && crossesPond(r, t) ? r.basket.findIndex(it => it.type === 'radish') : -1;
-  return i >= 0 ? i : r.basket.findIndex(it => it.type !== 'radish');
+// 바구니 작물도 바로 쓴다 (먼저 담긴 것부터).
+export function pickCrop(r) {
+  return r.basket.findIndex(it => it.in);
 }
-export function play(i, power = 1, maxShots = 45, jump = true, crops = true) {
-  G.game.botJump = jump;
+export function play(i, power = 1, maxShots = 45, crops = true) {
   G.game.startStage(i);
   G.game.step(1 / 60, 60);
   let shots = 0;
@@ -132,8 +123,7 @@ export function playAll(powers = [1, 0.8, 0.6], stages) {
 }
 
 // 첫 발 하나: 쏘고 멈출 때까지 돌린 뒤 run 을 돌려준다 (손 배치 판이 '첫 발에 저절로 겪게' 되는지 볼 때)
-export function firstShot(i, dx = 0, dy = -1, power = 1, jump = true) {
-  G.game.botJump = jump;
+export function firstShot(i, dx = 0, dy = -1, power = 1) {
   G.game.startStage(i);
   G.game.step(1 / 60, 60);
   const r = G.game.run;

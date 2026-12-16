@@ -1,5 +1,5 @@
 // 굴러라 농부 — 저장 (localStorage 'roll.save' 하나)
-// 스테이지별 최고 별, 코인, 산 꾸미기, 내 농부 모습, 고른 필살기, 튜토리얼 완료 여부.
+// 스테이지별 최고 별, 코인, 산 꾸미기, 내 농부 모습, 고른 필살기, 튜토리얼 완료 여부, 몬스터 도감.
 // 열린 필살기는 별 기록에서 계산한다.
 window.G = window.G || {};
 
@@ -23,7 +23,30 @@ G.Save = (function () {
     o.skill = G.SKILLS[o.skill] ? o.skill : 'again';   // 예전 필살기(불꽃 질주·번개 튕김)는 작물로 합쳐졌다
     o.farm = Object.assign({}, G.DEFAULT_FARM, o.farm || {});
     delete o.party;   // 예전 파티 저장
+    // 몬스터 도감 { 종류: { n: 잡은 수, got: 첫 잡기 코인을 받았나 } }.
+    // 도감이 생기기 전에 깬 판의 몬스터는 잡은 걸로 넣어 둔다 (잡은 수는 모름 = 0, 코인은 도감에서 받기)
+    if (!o.dex) {
+      o.dex = {};
+      G.STAGES.forEach((st, i) => { if (o.stars[i] > 0) for (const t of stageMonsters(st)) o.dex[t] = o.dex[t] || { n: 0, got: false }; });
+    }
     return o;
+  }
+  // 그 판에 나오는 몬스터 종류 (웨이브·손 배치·버티기 지원군·두목이 부르는 부하·갈라지는 작은 슬라임)
+  function stageMonsters(st) {
+    const out = new Set();
+    const add = t => {
+      const def = G.ENEMY_DEFS[t];
+      if (!def || out.has(t)) return;
+      out.add(t);
+      if (def.minion) add(def.minion);
+      if (def.split) add('slimeS');
+    };
+    for (const w of st.waves) {
+      for (const t of Object.keys(w.e || {})) add(t);
+      for (const it of (w.place && w.place.e) || []) add(it[0]);
+    }
+    for (const t of Object.keys(st.spawn || {})) add(t);
+    return [...out];
   }
   function read() {
     try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; }
@@ -116,6 +139,29 @@ G.Save = (function () {
     // 장 상자 기록 등 (rewards.js). 고친 뒤 flush()
     bag(k) { return d[k] || (d[k] = {}); },
     flush: write,
+
+    // 몬스터 도감
+    stageMonsters,
+    dex: t => d.dex[t] || null,
+    dexNew: () => Object.values(d.dex).some(o => !o.got),
+    // 잡았다: 처음이면 true (도감에 새 카드)
+    catchMon(t) {
+      const first = !d.dex[t];
+      const o = d.dex[t] || (d.dex[t] = { n: 0, got: false });
+      o.n++;
+      write();
+      return first;
+    },
+    // 새 카드의 코인 받기 → 받은 코인 (이미 받았으면 0)
+    claimDex(t) {
+      const o = d.dex[t];
+      if (!o || o.got) return 0;
+      o.got = true;
+      const n = G.ENEMY_DEFS[t].boss ? G.COINS.dexBoss : G.COINS.dex;
+      d.coins += n;
+      write();
+      return n;
+    },
 
     tut: k => !!d.tut[k],
     setTut(k) { d.tut[k] = true; write(); },

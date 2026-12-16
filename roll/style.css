@@ -21,7 +21,7 @@
 .overlay { box-shadow: 0 0 0 100vmax rgba(22, 32, 16, 0.78); }
 #menu, #stages { box-shadow: none; }
 #result, #pause, #settings, #chestPop { box-shadow: 0 0 0 100vmax rgba(14, 10, 26, 0.72); }
-#closet { box-shadow: 0 0 0 100vmax #2a1d12; }
+#closet, #dex { box-shadow: 0 0 0 100vmax #2a1d12; }
 #hud > #flash { position: fixed; }
 /* 경기장이 화면 끝까지 넓어지면(game.js growField: --fx, --fy 논리 px) 위 HUD·아래 패널도 화면 끝으로.
    떠오르는 숫자(#floaters)는 경기장 자리 그대로라서 원래 틀로 되돌린다 */
@@ -243,18 +243,12 @@
   animation: cropHeld 0.5s ease-in-out infinite alternate;
 }
 #dockBasket .bslot.got img { animation: cropGot 0.5s cubic-bezier(0.3, 1.4, 0.5, 1); }
-#dockBasket .bslot.call img { animation: cropCall 0.5s ease-in-out infinite; }
 #dockBasket .bslot.nope { animation: nope 0.3s; }
 @keyframes cropBob { 0%, 60%, 100% { transform: translateX(-50%); } 75% { transform: translateX(-50%) translateY(calc(var(--u) * -2.5)); } }
 @keyframes cropHeld { from { transform: translateX(-50%) translateY(calc(var(--u) * -1)); } to { transform: translateX(-50%) translateY(calc(var(--u) * -3)); } }
 @keyframes cropGot {
   0% { transform: translateX(-50%) scale(1.5); filter: brightness(2.2); }
   100% { transform: translateX(-50%) scale(1); filter: brightness(1); }
-}
-@keyframes cropCall {
-  0%, 100% { transform: translateX(-50%) rotate(0); }
-  25% { transform: translateX(-50%) translateY(calc(var(--u) * -4)) rotate(-8deg); }
-  75% { transform: translateX(-50%) translateY(calc(var(--u) * -4)) rotate(8deg); }
 }
 #dockCoins {
   flex: none; min-width: calc(var(--u) * 18); display: flex; align-items: center; gap: calc(var(--u) * 1);
@@ -685,10 +679,10 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   gap: calc(var(--u) * 2); padding: calc(var(--u) * 1); animation: cpanelIn 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 @keyframes cpanelIn { from { transform: translateY(calc(var(--u) * 24)); opacity: 0; } to { transform: none; opacity: 1; } }
-#closet button.ctab, #closet button.ccard, #closet button.cchip {
+#closet button.ctab, #closet button.ccard, #closet button.cchip, #dex button.ccard {
   all: unset; box-sizing: border-box; position: relative; cursor: pointer; image-rendering: pixelated; -webkit-tap-highlight-color: transparent;
 }
-#closet img { image-rendering: pixelated; }
+#closet img, #dex img { image-rendering: pixelated; }
 
 /* 탭: 그림 + 이름, 고른 탭은 노란 종이로 1.5u 올라온다 */
 .ctabs { flex: none; display: flex; gap: calc(var(--u) * 1.5); }
@@ -716,13 +710,13 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 28), 1fr)); gap: calc(var(--u) * 2.5) calc(var(--u) * 2); padding-top: calc(var(--u) * 1); }
 .cgrid.n5 { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 22), 1fr)); gap: calc(var(--u) * 2.5) calc(var(--u) * 1.5); }
 .cgrid.n3 { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 36), 1fr)); }
-#closet button.ccard {
+#closet button.ccard, #dex button.ccard {
   min-width: 0; height: calc(var(--u) * 27); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 0.5);
   border: calc(var(--u) * 3) solid transparent; border-image: var(--ui-paper) 3 fill / calc(var(--u) * 3) / 0 stretch;
   font-size: calc(var(--u) * 3.3); font-weight: 900; color: #4a2410; line-height: 1;
 }
-#closet button.ccard.on { border-image-source: var(--ui-card-on); }
-#closet button.ccard:active { transform: translateY(calc(var(--u) * 0.6)); }
+#closet button.ccard.on, #dex button.ccard.on { border-image-source: var(--ui-card-on); }
+#closet button.ccard:active, #dex button.ccard:active { transform: translateY(calc(var(--u) * 0.6)); }
 .ccard .nm { white-space: nowrap; }
 .ccard .pt { width: calc(var(--u) * 18); height: calc(var(--u) * 18); }
 .ccard .fxbg {
@@ -886,3 +880,45 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
 
 /* 화면 넘김: 어둡게 덮었다가 걷힌다 (G.Fade) */
 #fade { position: fixed; inset: 0; z-index: 90; background: #120c1a; opacity: 0; pointer-events: none; }
+
+/* ---------- 몬스터 도감 ---------- */
+/* 위: 고른 몬스터 크게(#dexCanvas 144×128, 그 장 바닥) + 이름 리본, 아래: 나무 판넬에 장마다 카드 */
+#dex { padding: 0; gap: 0; justify-content: flex-start; background: #2a1d12; }
+#stage:has(#dex:not(.hidden)) #btnMute { display: none; }
+#dex > * { position: absolute; }
+#dexCanvas { left: 0; top: 0; width: calc(var(--u) * 144); height: calc(var(--u) * 128); image-rendering: pixelated; image-rendering: crisp-edges; }
+#dex .ctop {
+  z-index: 1; top: calc(var(--u) * (3 - var(--ey))); left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex)));
+  display: flex; align-items: center; gap: calc(var(--u) * 2); font-size: calc(var(--u) * 4.4);
+}
+#dex .ctop .back { font-size: 1em; padding: 0.15em 0.6em; margin-right: auto; }
+#dex .ctop .pill img { vertical-align: 0; }
+#dexCount b { color: #ffd23a; }
+#dexName { left: 50%; top: calc(var(--u) * 100); transform: translateX(-50%); min-width: calc(var(--u) * 60); height: calc(var(--u) * 15); font-size: calc(var(--u) * 7.4); }
+#dexSub {
+  left: 0; right: 0; top: calc(var(--u) * 116); text-align: center; font-size: calc(var(--u) * 3.8); font-weight: 900; color: #fff;
+  text-shadow: calc(var(--u) * 0.6) 0 0 #2a1d12, calc(var(--u) * -0.6) 0 0 #2a1d12, 0 calc(var(--u) * 0.6) 0 #2a1d12, 0 calc(var(--u) * -0.6) 0 #2a1d12;
+}
+#dex .cpanel {
+  left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex))); top: calc(var(--u) * 128); bottom: calc(var(--u) * (3 - var(--ey))); width: auto;
+  gap: calc(var(--u) * 2); padding: calc(var(--u) * 1); animation: cpanelIn 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+#dex .cgrid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 28), 1fr)); }
+#dex button.ccard.mcard { height: calc(var(--u) * 30); justify-content: flex-end; padding-bottom: calc(var(--u) * 0.5); }
+.mcard .mface { display: flex; align-items: flex-end; justify-content: center; height: calc(var(--u) * 17); }
+.mcard .nm { font-size: calc(var(--u) * 3.2); }
+.mcard .cnt { font-size: calc(var(--u) * 2.9); color: #8a5a32; }
+.mcard.unk .nm { color: #8a5a32; }
+.mcard.boss .mface { height: calc(var(--u) * 17); }
+/* 새로 잡은 카드: 오른쪽 위 코인 표가 통통, 누르면 위로 날아간다 */
+.mcard.fresh .cost { animation: dexCoin 0.9s ease-in-out infinite; }
+.mcard.fresh .cost.fly { animation: dexFly 0.38s ease-in both; }
+@keyframes dexCoin { 0%, 60%, 100% { transform: translateY(0); } 75% { transform: translateY(calc(var(--u) * -2)); } }
+@keyframes dexFly { to { transform: translateY(calc(var(--u) * -14)) scale(1.3); opacity: 0; } }
+/* 로비 버튼 그림: 고블린 얼굴 */
+.lmenu #dexIcon { width: auto; height: calc(var(--u) * 9); }
+/* 결과 판넬: 새로 잡은 몬스터 */
+.unlock.dexnote { background: #fff8e6; }
+.unlock.dexnote img { width: auto; height: calc(var(--u) * 16); background: #7fae4c; padding: calc(var(--u) * 1) calc(var(--u) * 2); box-sizing: content-box; }
+/* 도감에 다녀와 결과 판넬로 돌아오면: 나오는 움직임 없이 끝난 모습 그대로 */
+#result.again, #result.again *, #result.again *::before, #result.again *::after { animation-duration: 0s !important; animation-delay: 0s !important; }

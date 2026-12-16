@@ -47,6 +47,7 @@
     <div class="lmenu">
       <button id="btnStages" class="start"><i class="play"></i><span>게임 시작</span></button>
       <button id="btnFarm" class="sq"><i id="farmIcon"></i><span>내 농장</span><b id="farmNew" class="new hidden">NEW</b></button>
+      <button id="btnDex" class="sq"><img id="dexIcon" alt=""><span>몬스터 도감</span><b id="dexNew" class="new hidden">NEW</b></button>
     </div>
     <div id="tapStart" class="tapgo">화면을 눌러 시작</div>
   </div>
@@ -86,6 +87,21 @@
       <div id="lookTabs" class="ctabs"></div>
       <div id="lookBody" class="cbody"></div>
       <div id="lookBtns" class="pbtns hidden"></div>
+    </div>
+  </div>
+
+  <!-- 몬스터 도감: 위는 고른 몬스터 크게(누르면 움찔), 아래는 장마다 카드 (못 만난 건 그림자, 새로 잡은 건 코인 받기) -->
+  <div id="dex" class="overlay hidden">
+    <canvas id="dexCanvas" width="144" height="128"></canvas>
+    <div class="ctop">
+      <button id="btnDexBack" class="ghost back" aria-label="뒤로">←</button>
+      <span id="dexCount" class="pill"></span>
+      <span id="dexCoins" class="pill"></span>
+    </div>
+    <div id="dexName" class="ribbon"><span></span></div>
+    <div id="dexSub"></div>
+    <div class="panel wood cpanel">
+      <div id="dexBody" class="cbody"></div>
     </div>
   </div>
 
@@ -171,6 +187,7 @@
 <script src="scene.js"></script>
 <script src="lobby.js"></script>
 <script src="stagemap.js"></script>
+<script src="dex.js"></script>
 <script src="screens.js"></script>
 </body>
 </html>

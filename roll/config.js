@@ -45,9 +45,6 @@ G.CFG = {
   POND_FRICTION_MULT: 6,  // 적만 (농부는 빠르면 풍덩 — 호박 하나, 느리면 가장자리에서 휘청)
   POND_SINK_IN: 3,       // 연못 가장자리에서 이만큼 안쪽으로 들어가면 빠진다
   TEETER_SPEED: 70,      // 이보다 느리게 연못에 닿으면 빠지지 않고 가장자리에서 휘청 멈춘다 (남은 거리 20px 남짓)
-  // 폴짝: 빨간 무를 쥐고 굴리면 그 발에는 연못 바로 앞에서 저절로 뛰어넘는다
-  JUMP_T: 0.42,          // 공중에 있는 시간
-  JUMP_H: 18,            // 가장 높이 뜨는 높이 (그림만). 13 이면 떴는지 잘 안 보였다
   E_WALL: 0.85,
   E_ENEMY: 0.92,         // 농부↔적 반발
   E_ENEMY_ENEMY: 0.8,
@@ -74,8 +71,11 @@ G.CFG = {
   ZAP_TARGETS: 3,        // 찌릿: 처음 맞은 몬스터 + 가까운 둘
   BOOM_R: 30,            // 쾅: 처음 부딪힌 자리 둘레
   BOOM_DMG: 2,
-  SLIP_TURNS: 2,         // 미끌: 이번 발 + 다음 발까지
-  SLIP_FRICTION: 0.35,   // 미끌한 몬스터가 미끄러질 때 마찰 배율 (작을수록 멀리)
+  PULL_R: 44,            // 끌어모으기(빨간 무): 처음 부딪힌 자리 둘레 이만큼 안의 몬스터를
+  PULL_T: 0.55,          //   이 시간 동안 무 쪽으로 끌어당긴다
+  PULL_SPEED: 110,       //   끌려가는 가장 빠른 속도 (무거운 몬스터는 덜 끌린다)
+  BIG_R: 11,             // 왕 양배추(양배추): 이번 발은 농부가 큰 양배추 공 — 몸 반지름 6 → 이만큼
+  BIG_M: 2.4,            //   무게 1 → 이만큼 (몬스터를 세게 밀어내고 잘 안 멈춘다)
   TICK_TIME: 0.6,        // 몬스터 차례 앞에 골탕(불·찌릿)이 듣는 걸 보여 주는 시간
 
   // 적 진군
@@ -109,6 +109,8 @@ G.COINS = {
   cage: 10,         // 닭장 구출
   clear: 30,        // 스테이지 클리어 (다시 깨도 받음)
   newStar: 20,      // 처음 받는 별 하나마다
+  dex: 15,          // 몬스터 도감: 처음 잡은 몬스터 카드를 눌러 받는 코인
+  dexBoss: 50,      //   두목
 };
 
 // 꾸미기. price 0 = 처음부터 가진 것. chest: n = n장 별 상자에서만 나오는 것 (상점에서 못 삼, rewards.js)
@@ -254,19 +256,20 @@ G.ANIMALS = {
 //   burn  이번 발에 부딪힌 몬스터에 불 — 몬스터 차례마다 1 데미지 (BURN_TURNS)
 //   zap   처음 부딪힌 몬스터 + 가까운 둘에 번개 1 데미지, 다음 몬스터 차례에 못 움직임
 //   boom  처음 부딪힌 자리에서 펑 (아무것도 안 맞으면 멈춘 자리)
-//   slip  이번 발에 부딪힌 몬스터가 미끌미끌 — 맞으면 훨씬 멀리 미끄러진다 (SLIP_TURNS)
-//   hop   이번 발에는 연못 바로 앞에서 저절로 폴짝 (몬스터 골탕은 아니고 농부 길잡이 — 연못 판 전용)
+//   big   이번 발은 농부가 큰 양배추 공 안에서 구른다 — 몸이 커서 여러 마리를 맞히고 세게 밀어낸다 (BIG_R, BIG_M)
+//   pull  처음 부딪힌 자리에 큰 무가 쑥 솟아 둘레 몬스터를 한데 끌어모은다 (PULL_R) — 다음 발에 한꺼번에, 연못가면 풍덩
+// (2026-12-16: 양배추 '미끌'은 알아보기 어렵고, 빨간 무 '폴짝'은 연못 판 전용이라 둘 다 바꿨다)
 // label 은 머리 위 골탕 이름(짧게), icon = 머리 위·조준선 표시 그림 (game.js STATUS_ART)
 // (밀 탄막은 호박 쾅과 겹쳐서 뺐다)
 G.CROPS = {
   carrot:    { name: '당근',    power: 'burn', label: '불붙이기', color: '#f77622' },
   sunflower: { name: '해바라기', power: 'zap',  label: '찌릿',    color: '#fee761' },
   pumpkin:   { name: '호박',    power: 'boom', label: '쾅',      color: '#ff6a2a' },
-  cabbage:   { name: '양배추',   power: 'slip', label: '미끌',    color: '#63c74d' },
-  radish:    { name: '빨간 무',  power: 'hop',  label: '폴짝',    color: '#e43b44', pond: true },   // 연못이 있을 때만 저절로 심긴다
+  cabbage:   { name: '양배추',   power: 'big',  label: '왕 양배추', color: '#63c74d' },
+  radish:    { name: '빨간 무',  power: 'pull', label: '끌어모으기', color: '#e43b44' },
 };
-// 저절로 심는 작물 (연못이 없으면 점프 무는 빼고)
-G.cropPool = hasPond => Object.keys(G.CROPS).filter(k => hasPond || !G.CROPS[k].pond);
+// 저절로 심는 작물
+G.cropPool = () => Object.keys(G.CROPS);
 
 // 웨이브마다 바뀌는 지면 (색과 이펙트로 미리 보여준다)
 G.GROUNDS = {
