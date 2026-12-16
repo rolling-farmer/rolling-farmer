@@ -16,6 +16,7 @@
 //   ponds, rocks, crystals, crops, sheep, cows, cages  지형·동물 개수 (crops 생략 시 3~5개)
 //          crystals = 수정 범퍼 (부딪힌 농부가 '팅!' 하고 다시 빨라진다, 2장)
 //   kegs   화약 통 개수 (농부가 닿거나 세게 날아온 몬스터가 부딪히면 쾅, 둘레 통도 연달아)
+//   hays   짚단 벽 줄 수 (셋이 가로로, 동굴은 나무 상자). 손 배치는 hay: [[x, y, 체력?]] — 체력 1 은 한 대면 부서진다
 //   slopes 비탈 칸 개수 (화살표 쪽으로 구르는 길이 휜다). 손 배치는 slopes: [[x, y, 너비, 높이, 'l'|'r'|'u'|'d']]
 //   hp     종류별 체력 덮어쓰기 { chief: 18 }
 //   hpUp   두목 말고 이 웨이브 적 모두 체력 +N (장 뒤쪽 판을 단단하게)
@@ -96,8 +97,15 @@ const CH1 = [
   { name: '비 오는 날', goal: 'survive', turns: 10, kills: 11, spawnEvery: 2, spawn: { goblin: 2, runner: 2 },
     waves: [{ e: { goblin: 4 }, form: 'row', ground: 'slick', sheep: 1 }] },
 
-  { name: '진흙탕 구출', goal: 'rescue', par: 10, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 10 }], spawn: { goblin: 3, runner: 1 },
-    waves: [{ e: { goblin: 5, runner: 1 }, form: 'scatter', ground: 'mud', cages: 3, sheep: 1 }] },
+  { name: '진흙탕 구출', goal: 'rescue', par: 13, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 13 }], spawn: { goblin: 3, runner: 1 },
+    // 짚단이 처음 나오는 판: 닭장마다 짚단이 막고 있다. 곧게 쏘면 가운데 헌 짚단을 부수고 뚫고 지나가 뒤 닭장을 친다
+    waves: [{ ground: 'mud', place: {
+      e: [['goblin', 40, 52], ['goblin', 104, 48], ['goblin', 60, 34], ['goblin', 88, 30], ['runner', 120, 36]],
+      cage: [[72, 96, 2], [26, 78], [118, 74]],
+      hay: [[60, 120], [72, 120, 1], [84, 120], [26, 98], [40, 92], [104, 90], [118, 94]],
+      sheep: [[110, 160]],
+      crops: [['carrot', 28, 190, 5], ['cabbage', 118, 196, 3], ['sunflower', 50, 160, 2]],
+    } }] },
 
   { name: '펑!', goal: 'clear', par: 10, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 10 }],
     waves: [
@@ -142,8 +150,8 @@ const CH2 = [
       { e: { mole: 2, skeleton: 2, bomber: 2 }, form: 'scatter', crops: 5, ponds: 1 },
     ] },
 
-  { name: '갱도 구출', goal: 'rescue', par: 7, spawn: { mole: 1, skeleton: 2 },
-    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', cages: 2, crops: 5 }] },
+  { name: '갱도 구출', goal: 'rescue', par: 9, spawn: { mole: 1, skeleton: 2 },
+    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', cages: 2, hays: 1, crops: 5 }] },
 
   { name: '수정 동굴', goal: 'clear', par: 6,
     waves: [{ place: {
@@ -165,7 +173,7 @@ const CH2 = [
     waves: [{ e: { skeleton: 4, mole: 1 }, form: 'row', rocks: 1, kegs: 2, crops: 5 }] },
 
   { name: '진흙 구출', goal: 'rescue', par: 10, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 10 }], spawn: { mole: 1, skeleton: 2 },
-    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, crops: 5 }] },
+    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, hays: 1, crops: 5 }] },
 
   { name: '수정 미로', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
     waves: [{ e: { skeleton: 3, bomber: 1, mole: 2 }, form: 'ring', crystals: 4, crops: 5 }] },

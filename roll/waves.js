@@ -124,7 +124,7 @@ G.WaveGen = function (seed) {
     return {
       types, form, ground,
       ponds: wave >= 2 && rng.chance(Math.min(0.75, 0.35 + wave * 0.05)) ? 1 : 0,
-      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))), crystals: 0, kegs: 0, slopes: 0,
+      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))), crystals: 0, kegs: 0, slopes: 0, hays: 0,
       crops: rng.int(5, 8),
       sheep: wave >= 3 && rng.chance(0.4) ? 1 : 0,
       cows: wave >= 5 && rng.chance(0.3) ? 1 : 0,
@@ -143,7 +143,7 @@ G.WaveGen = function (seed) {
     for (let i = rest.length - 1; i > 0; i--) { const j = rng.int(0, i); [rest[i], rest[j]] = [rest[j], rest[i]]; }
     return {
       types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
-      ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, slopes: w.slopes || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
+      ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, slopes: w.slopes || 0, hays: w.hays || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
       sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: w.hpUp || 0,   // hpUp: 두목 말고 모두 +N
       place: w.place || null,
     };
@@ -173,6 +173,7 @@ G.WaveGen = function (seed) {
     const rocks = fixed(pl.rocks, 6);
     for (const o of fixed(pl.crystals, 6)) rocks.push(Object.assign(o, { crystal: true }));   // 수정: 튕기면 다시 빨라지는 범퍼
     for (const o of fixed(pl.kegs, 6)) rocks.push(Object.assign(o, { keg: true }));          // 화약 통: 닿으면 쾅
+    for (const [x, y, hp] of pl.hay || []) { placed.push({ x, y, r: 6 }); rocks.push({ x, y, r: 6, hay: true, hp: hp || C.HAY_HP }); }   // 짚단: 맞으면 부서지는 벽
     const animals = [];
     for (const type of ['cage', 'sheep', 'cow'])
       for (const [x, y, hp] of pl[type] || []) {
@@ -211,6 +212,18 @@ G.WaveGen = function (seed) {
     for (let i = 0; i < (pl.kegs ? 0 : sp.kegs); i++) {
       const p = place(rng, placed, 6, C.PL + 14, C.PR - 14, 70, 150, 6);
       if (p) rocks.push(Object.assign(p, { keg: true }));
+    }
+    // 짚단 벽: 셋이 가로로 붙은 줄 (가운데는 한 대면 부서지는 헌 짚단). 닭장이 있으면 닭장 바로 앞(아래)을 막는다
+    const cageList = animals.filter(a => a.type === 'cage');
+    for (let i = 0; i < (pl.hay ? 0 : sp.hays); i++) {
+      const cg = cageList[i % (cageList.length || 1)];
+      let p = null;
+      if (cg) {
+        const x = Math.max(C.PL + 20, Math.min(C.PR - 20, cg.x)), y = cg.y + 19;
+        if ([-12, 0, 12].every(dx => placed.every(o => o === cg || Math.hypot(o.x - x - dx, o.y - y) >= o.r + 8))) { p = { x, y }; placed.push({ x, y, r: 18 }); }
+      }
+      p = p || place(rng, placed, 18, C.PL + 22, C.PR - 22, 96, 150, 4);
+      if (p) for (const k of [-1, 0, 1]) rocks.push({ x: p.x + k * 12, y: p.y, r: 6, hay: true, hp: k ? C.HAY_HP : 1 });
     }
     // 비탈: [x, y, 너비, 높이, 쪽(l r u d)] 네모 칸. 자동이면 판 가운데쯤 가로 띠, 왼쪽이나 오른쪽으로
     const slopes = (pl.slopes || []).map(([x, y, w, h, dir]) => ({ x, y, w, h, dir }));

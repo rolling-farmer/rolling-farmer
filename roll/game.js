@@ -215,7 +215,7 @@
       x.fillRect(Math.round(p.x + p.r * 0.2), Math.round(p.y + p.r * 0.3), 3, 1);
     }
     const tile = tileFn(x);
-    for (const r of run.rocks) if (!r.crystal && !r.keg) tile(31, 4, Math.round(r.x - 8), Math.round(r.y - 9));
+    for (const r of run.rocks) if (!r.crystal && !r.keg && !r.hay) tile(31, 4, Math.round(r.x - 8), Math.round(r.y - 9));
     return c;
   }
 
@@ -1109,7 +1109,32 @@
     spark(k.x, k.y - 5, '#b86f50', 8, 80); spark(k.x, k.y - 5, '#733e39', 6, 60);   // 통 조각
     explode(k.x, k.y - 2, C.KEG_R, C.KEG_DMG);
   }
+  // 짚단: 세게 맞으면 한 칸 부서지고 지푸라기가 날린다. 다 부서지면 사라진다 (그 자리로 지나갈 수 있다)
+  function hitHay(k, b, imp) {
+    if (imp < C.HAY_HIT || (k.hitCD || 0) > 0) return;
+    if (b.kind === 'animal' && imp < C.COW_HIT_SPEED) return;
+    k.hitCD = 0.15; k.hitT = 0.25; k.hp--;
+    if (k.hp <= 0) { breakHay(k, imp); return; }
+    strawBurst(k, 5);
+    S.dig(1); shake(1);
+  }
+  function breakHay(k, imp) {
+    if (k.gone) return;
+    k.gone = true;
+    run.rocks = run.rocks.filter(o => o !== k);
+    strawBurst(k, 14);
+    addVfx('Smoke and Dust/Smoke Puff', k.x, k.y - 3, { alpha: 0.8 });
+    if (imp) hitstop(0.04);
+    shake(2); S.dig(2); S.hit(1);
+    if (run.phase === 'roll') chargeGauge();
+  }
+  function strawBurst(k, n) {
+    const cave = run.theme === 'cave';
+    spark(k.x, k.y - 4, cave ? '#b86f50' : '#fee761', n, 70);
+    spark(k.x, k.y - 4, cave ? '#733e39' : '#feae34', Math.ceil(n / 2), 55);
+  }
   function updateKegs(dt) {
+    for (const k of run.rocks) if (k.hay) { k.hitCD = Math.max(0, (k.hitCD || 0) - dt); k.hitT = Math.max(0, (k.hitT || 0) - dt); }
     for (const k of run.rocks.slice()) if (k.keg && k.lit && !k.gone && (k.fuse -= dt) <= 0) kegBoom(k);
   }
 
@@ -1124,6 +1149,7 @@
     }
     for (const c of cages()) if (Math.hypot(c.x - x, c.y - y) < rad + c.r) damageCage(c, dmg);
     for (const k of run.rocks) if (k.keg && !k.lit && Math.hypot(k.x - x, k.y - y) < rad + k.r) lightKeg(k, C.KEG_CHAIN);   // 둘레 통도 연달아
+    for (const k of run.rocks.slice()) if (k.hay && Math.hypot(k.x - x, k.y - y) < rad + k.r) { k.hp -= dmg; if (k.hp <= 0) breakHay(k, 0); else k.hitT = 0.25; }
     for (const c of cows()) {
       const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy);
       if (d < rad + c.r && d > 0) { c.vx += dx / d * push / c.m; c.vy += dy / d * push / c.m; }
@@ -1510,6 +1536,12 @@
           if (r.keg) {   // 농부는 통을 뚫고 지나가며 터뜨리고, 몬스터·소는 튕기다가 세게 부딪히면 터뜨린다
             if (m === f) { if (run.phase === 'roll' && Math.hypot(f.x - r.x, f.y - r.y) < f.r + r.r) lightKeg(r, 0); }
             else collideStatic(m, r, C.E_WALL, imp => { if (imp >= C.KEG_HIT) lightKeg(r, 0.04); });
+            continue;
+          }
+          if (r.hay) {   // 짚단: 마지막 한 칸을 농부가 세게 치면 부수며 뚫고 지나간다
+            const dx = m.x - r.x, dy = m.y - r.y, d = Math.hypot(dx, dy);
+            if (m === f && r.hp <= 1 && d < m.r + r.r && d > 0 && -(m.vx * dx + m.vy * dy) / d >= C.HAY_HIT) { breakHay(r, -(m.vx * dx + m.vy * dy) / d); continue; }
+            collideStatic(m, r, C.E_WALL, imp => hitHay(r, m, imp), true);
             continue;
           }
           if (r.crystal) collideStatic(m, r, 1, imp => onCrystalHit(r, m, imp), true);
@@ -2716,6 +2748,7 @@
     const passed = [];
     const es = solid();
     const kegs = run.rocks.filter(o => o.keg), kegHits = [];
+    const broke = [];
     const bumpers = [...run.rocks.filter(o => !o.keg).map(o => ({ o, e: o.crystal ? 1 : C.E_WALL, cush: true })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
                      ...cages().map(o => ({ o, e: C.E_WALL })), ...cows().map(o => ({ o, e: 0.7 }))];
     const blink = Math.floor(time * 8) % 2;
@@ -2745,6 +2778,7 @@
         const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy);
         if (d >= r + o.r || d === 0) continue;
         const nx = dx / d, ny = dy / d, un = ux * nx + uy * ny;
+        if (o.hay && (broke.includes(o) || (o.hp <= 1 && -un * sp >= C.HAY_HIT))) { if (!broke.includes(o)) broke.push(o); continue; }   // 부수고 지나감
         x = o.x + nx * (r + o.r); y = o.y + ny * (r + o.r);
         if (un >= 0) continue;
         const wx = ux - (1 + e) * un * nx, wy = uy - (1 + e) * un * ny, wl = Math.hypot(wx, wy) || 1;
@@ -2876,6 +2910,50 @@
     ctx.fillStyle = t === 0 ? '#ffffff' : t === 1 ? '#fee761' : '#f77622';
     ctx.fillRect(x, top, 1, 1);
     if (lit || t === 0) { ctx.fillStyle = '#fee761'; ctx.fillRect(x + 1, top - 1, 1, 1); }
+  }
+
+  // 짚단(텃밭) / 나무 상자(동굴): 맞을 때마다 덜컹, 한 칸 남으면 헐어 보인다
+  const HAY_ROWS = [
+    '.kkkkkkkkkkkk.',
+    'kEYYYYYYYYYYEk',
+    'kYyYYBYYyYBYyk',
+    'kyYyYBYyYyBYyk',
+    'kYyYYByYYyBYYk',
+    'kyYYyBYyYYByYk',
+    'kYyYYByYyYBYyk',
+    'koyoyBoyoyBoyk',
+    'kooooBooooBook',
+    '.kkkkkkkkkkkk.',
+  ];
+  const CRATE_ROWS = [
+    'kkkkkkkkkkkk',
+    'kRRRRRRRRRRk',
+    'kRBrrrrrrBrk',
+    'kRrBrrrrBrrk',
+    'kRrrBrrBrrrk',
+    'kRrrrBBrrrrk',
+    'kRrrrBBrrrrk',
+    'kRrrBrrBrrrk',
+    'kRrBrrrrBrrk',
+    'kRBrrrrrrBrk',
+    'kBBBBBBBBBBk',
+    'kkkkkkkkkkkk',
+  ];
+  const hayArt = {};
+  function drawHay(k) {
+    const cave = run.theme === 'cave', key = (cave ? 'c' : 'h') + (k.hp <= 1 ? 1 : 2);
+    if (!hayArt[key]) {
+      let rows = cave ? CRATE_ROWS : HAY_ROWS;
+      // 헌 것: 한 단계 어둡게 + 귀퉁이가 떨어져 나감
+      if (key.endsWith('1')) rows = rows.map((s, j) => (cave ? s.replace(/R/g, 'r').replace(/r/g, j % 3 ? 'r' : 'B') : s.replace(/y/g, 'o').replace(/Y/g, 'y'))
+        .split('').map((c, i) => (j < 3 && i > s.length - 4 && c !== '.' ? (j === 2 && i === s.length - 3 ? 'k' : '.') : c)).join(''));
+      hayArt[key] = G.pixelArtCanvas(rows);
+    }
+    const im = hayArt[key], jit = k.hitT > 0 ? Math.round(Math.sin(time * 60) * 1) : 0;
+    const x = Math.round(k.x) + jit, y = Math.round(k.y);
+    ctx.fillStyle = 'rgba(24,20,37,0.28)';
+    ctx.beginPath(); ctx.ellipse(x, y + 4, 6.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(im, x - Math.floor(im.width / 2), y + 5 - im.height);
   }
 
   // 조준선이 닿는 몬스터 둘레 네 귀퉁이
@@ -3041,6 +3119,7 @@
         ...(run.buddy ? [{ y: run.buddy.y, draw: () => { G.Scene.drawAnimal(ctx, run.buddy); G.Scene.drawHearts(ctx, run.buddy.hearts); } }] : []),
         ...run.animals.map(a => ({ y: a.y, draw: () => drawAnimal(a) })),
         ...run.rocks.filter(k => k.keg).map(k => ({ y: k.y, draw: () => drawKeg(k) })),
+        ...run.rocks.filter(k => k.hay).map(k => ({ y: k.y, draw: () => drawHay(k) })),
       ];
       list.sort((a, b) => a.y - b.y).forEach(o => o.draw());
       drawChickens();
