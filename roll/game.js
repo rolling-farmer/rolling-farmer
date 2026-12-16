@@ -94,14 +94,20 @@
 
   // ---------------------------------------------------------------- 경기장 넓히기
   // 화면이 144×296 보다 넓거나 길면 남는 띠(G.Frame)만큼 울타리를 밖으로 민다 — 그림 크기는 그대로, 경기장만 넓어진다.
-  // 옆은 8px 단위(울타리 타일 16px 이 양쪽에 고르게), 너무 넓은 화면(데스크톱)은 GROW 까지만 넓히고 그 밖은 풀밭.
-  // 판을 시작할 때 정해서 그 판 동안은 그대로. 위 HUD·아래 패널도 같은 만큼 화면 끝으로 (--fx, --fy)
-  const BASE = { L: C.L, R: C.R, T: C.T, B: C.B, PANEL_Y: C.PANEL_Y };
-  const GROW_X = 24, GROW_Y = 40;
+  // 옆은 8px 단위(울타리 타일 16px 이 양쪽에 고르게 — 화면 끝에서 3px 까지는 잘려도 기둥은 보인다),
+  // 데스크톱처럼 아주 넓은 화면은 GROW 까지만 넓히고 그 밖은 풀밭. 판을 시작할 때 정해서 그 판 동안은 그대로.
+  // 위 HUD·아래 패널도 같은 만큼 화면 끝으로 (--fx, --fy)
+  // 넓어진 만큼 구르기 세기도 키운다: 세기 = 원래 × (경기장 넓이 비율)^0.4 — 구르는 거리는 세기에 거의 비례하고
+  // 넓이는 길이의 제곱이라 √ 근처. 봇(24판, 힘 1·0.8·0.6)으로 0.3·0.4·0.5 를 재 보니 0.4 가 원래 경기장과 가장 비슷했다
+  // (원래 이김 22·18·18 별 51·40·35 / 390×662 21·19·16 49·41·34 / 360×900 22·19·19 51·43·37 / 태블릿 22·21·17 50·48·36)
+  const BASE = { L: C.L, R: C.R, T: C.T, B: C.B, PANEL_Y: C.PANEL_Y, MAX_SPEED: C.MAX_SPEED };
+  const GROW_X = 48, GROW_Y = 64;
   function growField() {
-    const ex = Math.min(GROW_X, Math.floor(Frame.bx / 8) * 8), ey = Math.min(GROW_Y, Frame.by);
+    const ex = Math.min(GROW_X, Math.floor((Frame.bx + 3) / 8) * 8), ey = Math.min(GROW_Y, Frame.by);
     C.L = BASE.L - ex; C.R = BASE.R + ex; C.T = BASE.T - ey; C.B = BASE.B + ey; C.PANEL_Y = BASE.PANEL_Y + ey;
-    stage.style.setProperty('--fx', ex); stage.style.setProperty('--fy', ey);
+    const area = (C.R - C.L) * (C.B - C.T), base = (BASE.R - BASE.L) * (BASE.B - BASE.T);
+    C.MAX_SPEED = Math.round(BASE.MAX_SPEED * Math.pow(area / base, 0.4));
+    stage.style.setProperty('--fx', Math.min(ex, Frame.bx)); stage.style.setProperty('--fy', ey);
   }
 
   // theme: farm(1장 텃밭) | cave(2장 동굴 — 돌바닥, 울타리 대신 바위 벽, 벽에 횃불)
