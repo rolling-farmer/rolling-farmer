@@ -110,6 +110,9 @@
     stage.style.setProperty('--fx', Math.min(ex, Frame.bx)); stage.style.setProperty('--fy', ey);
   }
 
+  // 로비·지도·내 농장의 모서리 단추(설정·뒤로·소리)와 별·코인 표시도 화면 끝으로 — 경기장과 같은 한도까지 (--ex, --ey 논리 px)
+  Frame.on((bx, by) => { stage.style.setProperty('--ex', Math.min(GROW_X, bx)); stage.style.setProperty('--ey', Math.min(GROW_Y, by)); });
+
   // theme: farm(1장 텃밭) | cave(2장 동굴 — 돌바닥, 울타리 대신 바위 벽, 벽에 횃불)
   // 화면 밖 띠까지 한 장으로 그린다. 캔버스의 (ox, oy) 가 논리 (0, 0) — 그릴 때 (-ox, -oy) 에 놓는다
   const PAD = 8;   // 화면이 흔들려도 가장자리가 비지 않게

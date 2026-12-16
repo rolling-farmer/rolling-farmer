@@ -25,7 +25,7 @@
 #hud > #flash { position: fixed; }
 /* 경기장이 화면 끝까지 넓어지면(game.js growField: --fx, --fy 논리 px) 위 HUD·아래 패널도 화면 끝으로.
    떠오르는 숫자(#floaters)는 경기장 자리 그대로라서 원래 틀로 되돌린다 */
-#stage { --fx: 0; --fy: 0; }
+#stage { --fx: 0; --fy: 0; --ex: 0; --ey: 0; }
 #hud { inset: calc(var(--u) * var(--fy) * -1) calc(var(--u) * var(--fx) * -1); }
 #hud > #floaters { inset: calc(var(--u) * var(--fy)) calc(var(--u) * var(--fx)); }
 #stage {
@@ -279,7 +279,7 @@
 button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 /* 소리 켬/끔 (왼쪽 아래): 글자 없이 스피커 그림만 (16×11 그림을 1u 로). 누르는 자리는 22u×17u */
 #btnMute {
-  top: auto; bottom: calc(var(--u) * 1.5); left: calc(var(--u) * 2.5);
+  top: auto; bottom: calc(var(--u) * (1.5 - var(--ey))); left: calc(var(--u) * (2.5 - var(--ex)));   /* 화면 왼쪽 아래 끝 (--ex, --ey: game.js) */
   width: calc(var(--u) * 22); height: calc(var(--u) * 17); padding: 0; border: 0; border-radius: 0; box-shadow: none; opacity: 1;
   font-size: 0; color: transparent;
   background: var(--ui-snd-on) center / calc(var(--u) * 16) calc(var(--u) * 11) no-repeat; image-rendering: pixelated;
@@ -299,7 +299,7 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 #stageNodes { inset: 0; pointer-events: none; }
 
 .mtop {
-  top: calc(var(--u) * 3); left: calc(var(--u) * 3); right: calc(var(--u) * 3);
+  top: calc(var(--u) * (3 - var(--ey))); left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex)));   /* 화면 위 끝 */
   display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2);
   font-size: max(10px, calc(var(--u) * 4.4));
 }
@@ -559,7 +559,7 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 #menu > :not(#lobby) { position: absolute; z-index: 1; }
 
 .ltop {
-  top: calc(var(--u) * 3); left: calc(var(--u) * 3); right: calc(var(--u) * 3);
+  top: calc(var(--u) * (3 - var(--ey))); left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex)));   /* 화면 위 끝 */
   display: flex; align-items: center; gap: calc(var(--u) * 1.5);
   font-size: max(10px, calc(var(--u) * 4.4));
 }
@@ -675,13 +675,13 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 #closet > * { position: absolute; }
 #lookCanvas, #farmCanvas { left: 0; top: 0; width: calc(var(--u) * 144); height: calc(var(--u) * 152); image-rendering: pixelated; image-rendering: crisp-edges; }
 #closet .ctop {
-  z-index: 1; top: calc(var(--u) * 3); left: calc(var(--u) * 3); right: calc(var(--u) * 3);
+  z-index: 1; top: calc(var(--u) * (3 - var(--ey))); left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex)));   /* 화면 위 끝 */
   display: flex; align-items: center; justify-content: space-between; font-size: calc(var(--u) * 4.4);
 }
 #closet .ctop .back { font-size: 1em; padding: 0.15em 0.6em; }
 #closet .ctop .pill img { vertical-align: 0; }
 #closet .cpanel {
-  left: calc(var(--u) * 3); right: calc(var(--u) * 3); top: calc(var(--u) * 130); bottom: calc(var(--u) * 3); width: auto;
+  left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex))); top: calc(var(--u) * 130); bottom: calc(var(--u) * (3 - var(--ey))); width: auto;   /* 화면 아래·양옆 끝까지 */
   gap: calc(var(--u) * 2); padding: calc(var(--u) * 1); animation: cpanelIn 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 @keyframes cpanelIn { from { transform: translateY(calc(var(--u) * 24)); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -712,9 +712,10 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 .csec::after { content: ''; flex: 1; height: calc(var(--u) * 0.8); background: #c28569; }
 
 /* 카드: 종이 칸 9-slice. 고른 것은 노랑, 입는 중이면 초록 체크, 못 가진 건 가격표(코인·상자) */
-.cgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 2.5) calc(var(--u) * 2); padding-top: calc(var(--u) * 1); }
-.cgrid.n5 { grid-template-columns: repeat(5, 1fr); gap: calc(var(--u) * 2.5) calc(var(--u) * 1.5); }
-.cgrid.n3 { grid-template-columns: repeat(3, 1fr); }
+/* 칸 수는 판넬 폭에 맞춰(원래 폭이면 4·5·3칸, 넓은 화면이면 더) — 카드가 옆으로 늘어나지 않게 */
+.cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 28), 1fr)); gap: calc(var(--u) * 2.5) calc(var(--u) * 2); padding-top: calc(var(--u) * 1); }
+.cgrid.n5 { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 22), 1fr)); gap: calc(var(--u) * 2.5) calc(var(--u) * 1.5); }
+.cgrid.n3 { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 36), 1fr)); }
 #closet button.ccard {
   min-width: 0; height: calc(var(--u) * 27); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 0.5);
   border: calc(var(--u) * 3) solid transparent; border-image: var(--ui-paper) 3 fill / calc(var(--u) * 3) / 0 stretch;
@@ -796,7 +797,7 @@ button.unlock { font-size: 1em; font-weight: 400; border: none; cursor: pointer;
 /* ---------- 장 별 상자: 지도 머리 아래 줄 (rewards.js · screens.js) ---------- */
 .ribbon.blue { border-image-source: var(--ui-ribbon-blue); text-shadow: 0 calc(var(--u) * 0.9) 0 #0b2a4a, calc(var(--u) * 0.6) 0 0 #0b2a4a, calc(var(--u) * -0.6) 0 0 #0b2a4a, 0 calc(var(--u) * -0.6) 0 #0b2a4a; }
 #chestBar {
-  position: absolute; z-index: 3; left: calc(var(--u) * 58); right: calc(var(--u) * 3); top: calc(var(--u) * 18);
+  position: absolute; z-index: 3; left: calc(var(--u) * 58); right: calc(var(--u) * (3 - var(--ex))); top: calc(var(--u) * (18 - var(--ey)));   /* 위 별 표시 아래, 화면 오른쪽 끝까지 */
   height: calc(var(--u) * 20); pointer-events: none;
 }
 #chestBar .ctrack, #chestBtns { position: absolute; left: calc(var(--u) * 3); right: calc(var(--u) * 9); }
