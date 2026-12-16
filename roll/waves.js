@@ -124,7 +124,7 @@ G.WaveGen = function (seed) {
     return {
       types, form, ground,
       ponds: wave >= 2 && rng.chance(Math.min(0.75, 0.35 + wave * 0.05)) ? 1 : 0,
-      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))), crystals: 0, kegs: 0, slopes: 0, hays: 0,
+      rocks: rng.int(0, Math.min(4, 1 + Math.floor(wave / 2))), crystals: 0, kegs: 0, slopes: 0, hays: 0, tunnels: 0,
       crops: rng.int(5, 8),
       sheep: wave >= 3 && rng.chance(0.4) ? 1 : 0,
       cows: wave >= 5 && rng.chance(0.3) ? 1 : 0,
@@ -143,7 +143,7 @@ G.WaveGen = function (seed) {
     for (let i = rest.length - 1; i > 0; i--) { const j = rng.int(0, i); [rest[i], rest[j]] = [rest[j], rest[i]]; }
     return {
       types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
-      ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, slopes: w.slopes || 0, hays: w.hays || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
+      ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, slopes: w.slopes || 0, hays: w.hays || 0, tunnels: w.tunnels || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
       sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: w.hpUp || 0,   // hpUp: 두목 말고 모두 +N
       place: w.place || null,
     };
@@ -225,6 +225,15 @@ G.WaveGen = function (seed) {
       p = p || place(rng, placed, 18, C.PL + 22, C.PR - 22, 96, 150, 4);
       if (p) for (const k of [-1, 0, 1]) rocks.push({ x: p.x + k * 12, y: p.y, r: 6, hay: true, hp: k ? C.HAY_HP : 1 });
     }
+    // 두더지 굴 통로: [x1, y1, x2, y2] 구멍 짝. 자동이면 한쪽은 아래(농부 가까이), 짝은 위쪽(몬스터 뒤)
+    const tunnels = (pl.tunnels || []).map(([x1, y1, x2, y2]) => {
+      placed.push({ x: x1, y: y1, r: 8 }, { x: x2, y: y2, r: 8 });
+      return { a: { x: x1, y: y1 }, b: { x: x2, y: y2 } };
+    });
+    for (let i = 0; i < (pl.tunnels ? 0 : sp.tunnels); i++) {
+      const a = place(rng, placed, 8, C.PL + 14, C.PR - 14, 150, 185, 8), b = place(rng, placed, 8, C.PL + 14, C.PR - 14, 30, 62, 8);
+      if (a && b) tunnels.push({ a: { x: Math.round(a.x), y: Math.round(a.y) }, b: { x: Math.round(b.x), y: Math.round(b.y) } });
+    }
     // 비탈: [x, y, 너비, 높이, 쪽(l r u d)] 네모 칸. 자동이면 판 가운데쯤 가로 띠, 왼쪽이나 오른쪽으로
     const slopes = (pl.slopes || []).map(([x, y, w, h, dir]) => ({ x, y, w, h, dir }));
     for (let i = 0; i < (pl.slopes ? 0 : sp.slopes); i++) {
@@ -242,7 +251,7 @@ G.WaveGen = function (seed) {
       crops.push({ x: p.x, y: p.y, type: pondRadish ? 'radish' : rng.pick(cropTypes), stage: i === 0 ? 5 : rng.int(0, 4) });
     }
 
-    return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals, slopes };
+    return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals, slopes, tunnels };
   }
 
   return { make };

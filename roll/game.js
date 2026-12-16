@@ -357,6 +357,7 @@
     run.crops = w.crops;
     run.ground = w.ground;
     run.slopes = w.slopes || [];
+    run.tunnels = w.tunnels || [];
     run.animals = w.animals.map(makeAnimal);
     run.chickens = [];
     run.projectiles = [];
@@ -592,7 +593,7 @@
     f.big = pw === 'big';
     f.r = f.big ? C.BIG_R : C.FARMER_R; f.m = f.big ? C.BIG_M : 1;
     f.carryDone = !(pw === 'zap' || pw === 'boom' || pw === 'pull');
-    f.bounces = 0; f.cushion = 0;
+    f.bounces = 0; f.cushion = 0; f.tunN = 0; f.tunOut = null;
     f.pierced = new Set();
     f.quakeDone = f.skill !== 'quake';
     run.fullShown = false;
@@ -673,6 +674,32 @@
     if (b.x + b.r > C.R) { b.x = C.R - b.r; if (b.vx > 0) { const i = b.vx; b.vx = -i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
     if (b.y - b.r < C.T) { b.y = C.T + b.r; if (b.vy < 0) { const i = -b.vy; b.vy = i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
     if (b.y + b.r > bottom) { b.y = bottom - b.r; if (b.vy > 0) { const i = b.vy; b.vy = -i * C.E_WALL; wallHit(b, i, C.E_WALL); } }
+  }
+
+  // 두더지 굴 통로: 구멍에 들어가면 잠깐 땅속(화면 밖에 치워 둬서 아무것도 안 부딪힌다) → 짝 구멍에서 같은 쪽으로 튀어나온다.
+  // 방금 나온 구멍은 한 번 벗어날 때까지 다시 안 들어간다
+  function tunnelEnter(f) {
+    if (run.phase !== 'roll' || f.tunN >= C.TUNNEL_MAX || speedOf(f) < C.TUNNEL_MIN) return;
+    if (f.tunOut) { if (Math.hypot(f.x - f.tunOut.x, f.y - f.tunOut.y) < C.HOLE_R + 6) return; f.tunOut = null; }
+    for (const t of run.tunnels) for (const [a, b] of [[t.a, t.b], [t.b, t.a]]) {
+      if (Math.hypot(f.x - a.x, f.y - a.y) >= C.HOLE_R) continue;
+      f.tun = { to: b, t: C.TUNNEL_T, vx: f.vx, vy: f.vy };
+      f.tunN++; f.vx = f.vy = 0; f.x = -999; f.y = -999;
+      a.pulse = 0.35; b.pulse = 0.5;
+      addVfx('Smoke and Dust/Dirt Kick', a.x, a.y + 2, { alpha: 0.9 });
+      S.dig(1);
+      return;
+    }
+  }
+  function tunnelExit(f) {
+    const tn = f.tun, b = tn.to;
+    f.tun = null; f.tunOut = b;
+    f.x = b.x; f.y = b.y; f.vx = tn.vx * C.TUNNEL_KEEP; f.vy = tn.vy * C.TUNNEL_KEEP;
+    f.popT = 0.3; b.pulse = 0.35;
+    addVfx('Smoke and Dust/Dirt Kick', b.x, b.y + 2, { alpha: 0.95 });
+    addVfx('Smoke and Dust/Smoke Puff', b.x, b.y - 2, { alpha: 0.7 });
+    spark(b.x, b.y - 2, '#b86f50', 6, 50);
+    S.pop(); shake(1);
   }
 
   // 비탈: 칸 안에서 구르는 것을 화살표 쪽으로 민다 (거의 멈춘 건 안 민다)
@@ -1512,7 +1539,8 @@
     for (let s = 0; s < SUB; s++) {
       const es = solid(), cs = cows(), sh = sheeps(), cg = cages();
       pullStep(h);
-      integrate(f, h);
+      if (!f.tun) integrate(f, h);
+      if (run.tunnels.length && !f.tun) tunnelEnter(f);
       for (const e of es) integrate(e, h);
       for (const c of cs) integrate(c, h);
       if (run.slopes.length) for (const b of [f, ...es, ...cs]) slopePush(b, h);
@@ -1617,6 +1645,7 @@
   // ---------------------------------------------------------------- 턴 흐름
   function endShot() {
     const f = run.farmer;
+    if (f.tun) tunnelExit(f);   // 굴 안에서 시간이 다 되면 짝 구멍으로 꺼내 놓는다
     if (!f.quakeDone) { f.quakeDone = true; quake(f); run.stillT = 0; return; }   // 충격파로 날아간 적이 멈출 때까지 더 본다
     // 쥔 호박·해바라기·무가 아무것도 못 맞혔으면 멈춘 자리에서 터진다 (그냥 버려지지 않게)
     if (f.carry && !f.carryDone) { f.carryDone = true; cropBurst(G.CROPS[f.carry].power, f.x, f.y, null); run.stillT = 0; return; }
@@ -1854,7 +1883,8 @@
     if (run.crops.length < 8 && run.rng.chance(0.45)) {
       for (let t = 0; t < 20; t++) {
         const x = run.rng.range(C.PL + 10, C.PR - 10), y = run.rng.range(60, 205);
-        const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), run.farmer, ...run.animals]
+        const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), run.farmer, ...run.animals,
+                    ...run.tunnels.flatMap(t => [t.a, t.b]).map(o => ({ x: o.x, y: o.y, r: 8 }))]
           .every(o => Math.hypot(o.x - x, o.y - y) > (o.r || 6) + 10);
         if (ok) { run.crops.push({ x, y, type: run.rng.pick(G.cropPool()), stage: 0 }); break; }
       }
@@ -1993,11 +2023,12 @@
         physics(dt);
         const f = run.farmer;
         if (run.phase !== 'roll') break;   // 연못에 빠짐
-        if (!f.quakeDone && run.rollT > 0.15 && speedOf(f) < 45) { f.quakeDone = true; quake(f); }
+        if (f.tun && (f.tun.t -= dt) <= 0) tunnelExit(f);
+        if (!f.quakeDone && !f.tun && run.rollT > 0.15 && speedOf(f) < 45) { f.quakeDone = true; quake(f); }
         for (const pl of run.pulls) pl.t += dt;
         const moving = speedOf(f) > C.STOP_SPEED || alive().some(e => speedOf(e) > C.STOP_SPEED) ||
           cows().some(c => speedOf(c) > C.STOP_SPEED) || run.projectiles.length > 0 || run.pulls.some(pl => pl.t < C.PULL_T) ||
-          run.rocks.some(k => k.lit);
+          run.rocks.some(k => k.lit) || !!f.tun;
         run.stillT = moving ? 0 : run.stillT + dt;
         if (run.stillT > 0.2 || run.rollT > C.MAX_ROLL_TIME || (run.finisher && run.slowT <= 0)) endShot();
         break;
@@ -2748,6 +2779,8 @@
     const passed = [];
     const es = solid();
     const kegs = run.rocks.filter(o => o.keg), kegHits = [];
+    let tunN = 0, tunOut = null;
+    const holes = [];
     const broke = [];
     const bumpers = [...run.rocks.filter(o => !o.keg).map(o => ({ o, e: o.crystal ? 1 : C.E_WALL, cush: true })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
                      ...cages().map(o => ({ o, e: C.E_WALL })), ...cows().map(o => ({ o, e: 0.7 }))];
@@ -2770,6 +2803,11 @@
         sp = Math.min(cap, Math.hypot(vx, vy)); ux = vx / (Math.hypot(vx, vy) || 1); uy = vy / (Math.hypot(vx, vy) || 1);
       }
       x += ux * st; y += uy * st; dist += st;
+      if (run.tunnels.length && tunN < C.TUNNEL_MAX && sp >= C.TUNNEL_MIN) {   // 굴: 짝 구멍으로 건너뛴다
+        if (tunOut && Math.hypot(x - tunOut.x, y - tunOut.y) >= C.HOLE_R + 6) tunOut = null;
+        if (!tunOut) for (const tn of run.tunnels) for (const [a, b] of [[tn.a, tn.b], [tn.b, tn.a]])
+          if (!tunOut && Math.hypot(x - a.x, y - a.y) < C.HOLE_R) { x = b.x; y = b.y; tunOut = b; tunN++; sp *= C.TUNNEL_KEEP; holes.push(a, b); }
+      }
       if (x - r < C.L) { x = C.L + r; sp = bounce(-ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
       if (x + r > C.R) { x = C.R - r; sp = bounce(ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
       if (y - r < C.T) { y = C.T + r; sp = bounce(-uy * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; uy = -uy; }
@@ -2818,6 +2856,7 @@
     const fx = first ? first.x : x, fy = first ? first.y : y;
     if (cush && target) markCorners(target, CUSH_COL[cush]);   // 쿠션으로 맞힐 몬스터
     if (kegHits.length) previewKegs(kegHits, kegs, es, blink);
+    for (const h of holes) { ctx.globalAlpha = 0.5 + 0.5 * blink; pixelRingLine(h.x, h.y, 9, '#fee761'); ctx.globalAlpha = 1; }   // 드나들 구멍
     // 작물 미리보기
     if (pw === 'boom') {
       ctx.globalAlpha = 0.55 + 0.45 * blink;
@@ -3070,6 +3109,27 @@
       for (let i = 0; i < z.h; i += 4) { ctx.fillRect(z.x, z.y + i, 1, 2); ctx.fillRect(z.x + z.w - 1, z.y + i, 1, 2); }
     }
   }
+  // 두더지 굴 구멍: 흙 둔덕 + 까만 구멍, 짝마다 같은 색 조약돌 둘. 드나들 때 둔덕이 들썩
+  const TUNNEL_COL = ['#fee761', '#2ce8f5', '#f6757a'];
+  function drawTunnels() {
+    if (!run.tunnels || !run.tunnels.length) return;
+    run.tunnels.forEach((t, i) => {
+      for (const h of [t.a, t.b]) {
+        h.pulse = Math.max(0, (h.pulse || 0) - 1 / 60);
+        const x = Math.round(h.x), y = Math.round(h.y), up = h.pulse > 0 ? 1 : 0;
+        pixelCircle(ctx, x, y + 1, 8, 'rgba(24,20,37,0.25)');
+        pixelCircle(ctx, x, y - up, 7, '#733e39');
+        pixelCircle(ctx, x, y - up, 6, '#b86f50');
+        pixelCircle(ctx, x, y + 1 - up, 4, '#181425');
+        ctx.fillStyle = '#3e2731'; ctx.fillRect(x - 3, y - 3 - up, 6, 1);
+        ctx.fillStyle = '#e4a672'; ctx.fillRect(x - 4, y - 6 - up, 3, 1); ctx.fillRect(x + 2, y + 5 - up, 2, 1);
+        ctx.fillStyle = '#181425'; ctx.fillRect(x + 4, y - 4 - up, 3, 3); ctx.fillRect(x - 7, y + 2 - up, 3, 3);
+        ctx.fillStyle = TUNNEL_COL[i % TUNNEL_COL.length];
+        ctx.fillRect(x + 5, y - 3 - up, 1, 1); ctx.fillRect(x - 6, y + 3 - up, 1, 1);
+      }
+    });
+  }
+
   // 꺾쇠 하나 (5×5): 오른쪽 '>' 를 쪽에 맞춰 돌린다. 1px 그늘 + 밝은 선
   function chevron(cx, cy, dx, dy, cave) {
     const pts = [[-2, -2], [-1, -1], [0, 0], [-1, 1], [-2, 2]];
@@ -3107,6 +3167,7 @@
       drawTorches();
       drawGroundOverlay();
       drawSlopes();
+      drawTunnels();
       drawLives();
       drawCrops();
       drawPullRings();

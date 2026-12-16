@@ -83,7 +83,10 @@ G.CFG = {
   SLOPE_A: 820, SLOPE_MIN: 40,
   // 짚단(동굴은 나무 상자): 바위처럼 막는 벽인데 세게(HAY_HIT 이상) 맞으면 한 칸씩 부서진다 (체력 HAY_HP).
   // 농부가 마지막 한 칸을 세게 치면 부수며 그대로 뚫고 지나간다. 쿠션도 된다. 폭발에도 부서진다
-  HAY_HP: 2, HAY_HIT: 45,            // 쾅: 처음 부딪힌 자리 둘레
+  HAY_HP: 2, HAY_HIT: 45,
+  // 두더지 굴 통로: 짝지은 구멍 둘. 농부가 TUNNEL_MIN 넘게 빠르게 구멍(HOLE_R 안)에 들어가면 TUNNEL_T 초 뒤
+  // 짝 구멍에서 같은 쪽으로 튀어나온다 (빠르기 × TUNNEL_KEEP). 한 발에 TUNNEL_MAX 번까지
+  HOLE_R: 6, TUNNEL_MIN: 30, TUNNEL_T: 0.22, TUNNEL_KEEP: 0.95, TUNNEL_MAX: 4,            // 쾅: 처음 부딪힌 자리 둘레
   BOOM_DMG: 2,
   PULL_R: 44,            // 끌어모으기(빨간 무): 처음 부딪힌 자리 둘레 이만큼 안의 몬스터를
   PULL_T: 0.55,          //   이 시간 동안 무 쪽으로 끌어당긴다

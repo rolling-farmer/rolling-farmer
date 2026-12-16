@@ -17,6 +17,7 @@
 //          crystals = 수정 범퍼 (부딪힌 농부가 '팅!' 하고 다시 빨라진다, 2장)
 //   kegs   화약 통 개수 (농부가 닿거나 세게 날아온 몬스터가 부딪히면 쾅, 둘레 통도 연달아)
 //   hays   짚단 벽 줄 수 (셋이 가로로, 동굴은 나무 상자). 손 배치는 hay: [[x, y, 체력?]] — 체력 1 은 한 대면 부서진다
+//   tunnels 두더지 굴 통로 짝 수 (한쪽 구멍에 굴러 들어가면 짝 구멍에서 같은 쪽으로 튀어나온다). 손 배치는 tunnels: [[x1, y1, x2, y2]]
 //   slopes 비탈 칸 개수 (화살표 쪽으로 구르는 길이 휜다). 손 배치는 slopes: [[x, y, 너비, 높이, 'l'|'r'|'u'|'d']]
 //   hp     종류별 체력 덮어쓰기 { chief: 18 }
 //   hpUp   두목 말고 이 웨이브 적 모두 체력 +N (장 뒤쪽 판을 단단하게)
@@ -163,7 +164,7 @@ const CH2 = [
   { name: '펑펑 갱도', goal: 'clear', par: 10,
     waves: [
       { e: { bomber: 1, skeleton: 5 }, form: 'cluster', crystals: 2, crops: 4, hp: { skeleton: 3 } },
-      { e: { bomber: 2, mole: 1, skeleton: 2 }, form: 'scatter', crystals: 1, ponds: 1, crops: 5 },
+      { e: { bomber: 2, mole: 1, skeleton: 2 }, form: 'scatter', crystals: 1, ponds: 1, tunnels: 1, crops: 5 },
     ] },
 
   { name: '두더지 대장', goal: 'boss', par: 17,
@@ -180,7 +181,14 @@ const CH2 = [
 
   { name: '뼈무덤', goal: 'clear', par: 21,
     waves: [
-      { e: { skeleton: 5 }, form: 'column', crystals: 1, rocks: 1 },
+      // 두더지 굴 통로가 처음 나오는 웨이브: 곧게 쏘면 아래 구멍으로 들어가 해골 줄 뒤(위) 구멍에서 튀어나오고,
+      // 위 울타리에 튕겨(쿠션) 해골을 뒤에서 친다. 조준선도 구멍을 건너뛰어 보여 준다
+      { place: {
+        e: [['skeleton', 32, 74], ['skeleton', 52, 76], ['skeleton', 72, 78], ['skeleton', 92, 76], ['skeleton', 112, 74]],
+        tunnels: [[72, 158, 102, 36]],
+        crystals: [[24, 130]], rocks: [[120, 138]],
+        crops: [['carrot', 30, 190, 5], ['pumpkin', 116, 184, 2], ['sunflower', 100, 116, 1]],
+      } },
       { e: { bomber: 2, skeleton: 3 }, form: 'cluster', crystals: 2 },
       { e: { skeleton: 4, mole: 2 }, form: 'scatter', ground: 'mud', crystals: 1, kegs: 2, hpUp: 1 },
     ] },
@@ -191,7 +199,7 @@ const CH2 = [
   { name: '대장의 복수', goal: 'boss', par: 20,
     waves: [
       { e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 1, slopes: 1, crops: 5 },
-      { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, rocks: 1, crops: 5, hp: { moleBoss: 14 } },
+      { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, tunnels: 1, crops: 5, hp: { moleBoss: 14 } },
     ] },
 ];
 
