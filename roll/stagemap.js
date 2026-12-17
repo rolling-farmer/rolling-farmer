@@ -5,7 +5,7 @@
 //            횃불이 비추는 데만 밝다. 광차 레일·광석·수정·해골 뼈·두더지 흙더미(가끔 두더지가 고개를 내민다),
 //            맨 위 벽의 갱도 입구로 길이 들어간다. 아직 없는 판 앞은 나무 울타리로 막고, 그 뒤 횃불은 꺼져 있다.
 // 칸(버튼)은 screens.js가 HTML로 얹고, 여기서는 풍경과 내 농부만 그린다.
-// 내 농부는 마지막에 한 칸(처음엔 지금 할 칸) 바로 앞 길 위에 서 있고, 새 칸이 열린 뒤 지도로 오면 그 칸까지 굴러간다.
+// 내 농부는 마지막에 한 칸(처음엔 지금 할 칸) 위에 올라서 있고, 새 칸이 열린 뒤 지도로 오면 그 칸까지 굴러간다.
 // 칸을 누르면 그 칸까지 길을 따라 굴러간 뒤 판이 시작된다 (goTo).
 // 내 농부는 칸 단추보다 위 캔버스(#stageTop)에 그려서 칸에 가리지 않는다. 다음 할 칸 앞에 서 있으면 머리 위에 화살표,
 // 지도를 열면 폴짝 뛰며 한마디(말풍선 #mapSay, 가만히 있으면 가끔 또). 농부를 눌러도 그 칸이 시작된다.
@@ -14,7 +14,9 @@
   const A = G.Assets, S = G.Scene;
   const W = 144, H = 296, LAND_Y = 64;
   const FIRST = 2;     // ROUTE 안에서 첫 칸의 순번
-  const BEHIND = 19;   // 농부는 칸보다 이만큼 앞(길 위, 앞 칸과의 사이쯤)에 선다
+  // 농부는 칸 위에 올라선다 (2026-12-17 사용자: 길 한복판에 서 있어 어느 칸인지 안 보였다).
+  // 길은 칸 한가운데를 지나서, 칸에 닿으면 LIFT 만큼 폴짝 올라 발이 칸 윗테두리에 걸친다 (숫자는 안 가린다)
+  const LIFT = 13;
 
   // ---------------------------------------------------------------- 장별 지도
   const MAPS = {
@@ -83,7 +85,7 @@
   const rand = (a, b) => a + Math.random() * (b - a);
 
   let clouds = [], birds = [], birdT = 2, animals = [], trees = [], hearts = [], vfx = [], crops = [], duck = null, moles = [], bats = [];
-  const farmer = { s: 0, x: 0, y: 0, facing: 1, anim: 'idle', at: 0, node: -1, ch: 0, travel: null, cheer: 0, puff: 0, arrive: null, arriveT: 0 };
+  const farmer = { s: 0, x: 0, y: 0, facing: 1, anim: 'idle', at: 0, node: -1, ch: 0, travel: null, cheer: 0, puff: 0, arrive: null, arriveT: 0, lift: 1 };
   const route = () => built[ch].route;
   let shade = S.makeCanvas(W, H);   // 동굴 어둠 (빛 자리만 뚫는다) — 화면 밖 띠까지
 
@@ -337,7 +339,7 @@
     const u = topCv.getBoundingClientRect().width / topCv.width || 1, wU = sayEl.offsetWidth / u, bx = G.Frame.bx;
     const cx = Math.max(-bx + wU / 2 + 2, Math.min(W + bx - wU / 2 - 2, f.x));
     sayEl.style.left = `calc(var(--u) * ${cx})`;
-    sayEl.style.top = `calc(var(--u) * ${Math.round(f.y - 15)})`;
+    sayEl.style.top = `calc(var(--u) * ${Math.round(f.y - 15 + liftY())})`;
     sayEl.style.setProperty('--tail', (f.x - cx).toFixed(1));
     void sayEl.offsetWidth;
     sayEl.className = 'on';
@@ -364,11 +366,13 @@
   // ---------------------------------------------------------------- 내 농부
   const FPS = { idle: 8, roll: 16, jump: 12 };
   const setAnim = a => { if (farmer.anim !== a) { farmer.anim = a; farmer.at = 0; } };
-  const standS = i => Math.max(0, route().knotS[FIRST + i] - BEHIND);
+  const standS = i => route().knotS[FIRST + i];
+  // 칸 위로 올라선 만큼 (0 길 위 ~ 1 칸 위). 그리기·말풍선·화살표·누르기가 다 이만큼 위로
+  const liftY = () => -Math.round(LIFT * (1 - (1 - farmer.lift) ** 2));
 
   function place(i) {
     const f = farmer, p = S.along(route(), standS(i));
-    Object.assign(f, { s: p.s, x: p.x, y: p.y, node: i, ch, travel: null, cheer: 0, arrive: null });
+    Object.assign(f, { s: p.s, x: p.x, y: p.y, node: i, ch, travel: null, cheer: 0, arrive: null, lift: 1 });
     f.facing = map.nodes[i][0] >= p.x ? 1 : -1;
     setAnim('idle');
   }
@@ -397,6 +401,9 @@
     const f = farmer;
     f.at += dt;
     updateSay(dt);
+    // 굴러가는 동안은 길 위, 칸에 서 있으면 칸 위 (내려올 땐 빨리, 올라설 땐 폴짝)
+    const onNode = f.node >= 0 && !(f.travel && !(f.travel.delay > 0));
+    f.lift = onNode ? Math.min(1, f.lift + dt * 7) : Math.max(0, f.lift - dt * 12);
     if (f.arrive) {
       f.arriveT -= dt;
       if (f.arriveT <= 0) { const fn = f.arrive; f.arrive = null; fn(); }
@@ -420,7 +427,7 @@
         f.node = tr.node; f.travel = null; f.cheer = 0.75;
         f.facing = map.nodes[f.node][0] >= f.x ? 1 : -1;
         setAnim('jump');
-        addVfx('Pickups and UI/Star Burst', f.x, f.y - 12, { top: true });
+        addVfx('Pickups and UI/Star Burst', f.x, f.y - 12 - LIFT, { top: true });
         if (tr.done) { f.arrive = tr.done; f.arriveT = 0.18; }   // 닿아서 폴짝 뛰는 게 보이고 나서 판으로
         else if (arriveMood) { speak(arriveMood); arriveMood = null; }   // 판을 깨고 다음 칸까지 굴러왔을 때 한마디
       }
@@ -558,7 +565,9 @@
     const f = farmer, sh = sheets[f.anim], fps = FPS[f.anim] || 8;
     let fr = Math.floor(f.at * fps);
     fr = f.anim === 'jump' ? Math.min(fr, sh.n - 1) : fr % sh.n;
-    S.drawChar(x, sh.img, fr, f.x, f.y + 6, f.facing < 0);
+    const dy = liftY();
+    S.shadow(x, f.x, f.y + 5 + dy, 10);
+    S.drawChar(x, sh.img, fr, f.x, f.y + 6 + dy, f.facing < 0);
   }
 
   // layer: back 땅 위(지도) · front 물건 위(지도) · top 칸 단추 위(내 농부 쪽 반짝)
@@ -581,7 +590,7 @@
     drawVfx(tctx, 'top');
     if (showArrow()) {
       const im = A.img['icon.indicator'], bob = Math.round((1 - Math.cos(t * Math.PI / 0.55)) * 1.25);
-      tctx.drawImage(im, Math.round(farmer.x - im.width / 2), Math.round(farmer.y - 22 - bob));
+      tctx.drawImage(im, Math.round(farmer.x - im.width / 2), Math.round(farmer.y - 22 + liftY() - bob));
     }
   }
 
@@ -599,7 +608,7 @@
     x.translate(bx, by);
     x.globalCompositeOperation = 'destination-out';
     for (const [tx, ty] of litTorches()) S.light(x, tx, ty - 14, 25 + Math.round(Math.sin(t * 9 + tx) * 1.2));
-    S.light(x, farmer.x, farmer.y - 2, 17);
+    S.light(x, farmer.x, farmer.y - 2 + liftY(), 17);
     S.light(x, 30, H + 4, 46);   // 굴 입구로 들어오는 바깥 빛
     if (by > 20) S.light(x, 30, H + by, 46);   // 화면 밖 띠: 입구 길 아래 끝
     for (const [cx, cy] of map.crystals) S.light(x, cx, cy - 4, 9);
@@ -640,7 +649,6 @@
       ...crops.map(c => ({ y: c.y, d: () => drawCrop(c) })),
       ...animals.map(a => ({ y: a.y, d: () => S.drawAnimal(ctx, a) })),
       ...moles.map(m => ({ y: m.y, d: () => drawMole(m) })),
-      { y: farmer.y + 4, d: () => S.shadow(ctx, farmer.x, farmer.y + 5, 10) },
     ];
     things.sort((a, b) => a.y - b.y).forEach(o => o.d());
     drawVfx(ctx, 'front');
@@ -660,13 +668,22 @@
     const px = (e.clientX - r.left) / r.width * canvas.width - G.Frame.bx, py = (e.clientY - r.top) / r.height * canvas.height - G.Frame.by;
     // 내 농부를 누르면 서 있는 칸을 누른 것과 같다
     const f = farmer;
-    if (G.StageMap.onFarmer && f.node >= 0 && !f.travel && Math.abs(px - f.x) < 7 && py > f.y - 18 && py < f.y + 6) { G.StageMap.onFarmer(ch, f.node); return; }
+    const fy = f.y + liftY();
+    if (G.StageMap.onFarmer && f.node >= 0 && !f.travel && Math.abs(px - f.x) < 7 && py > fy - 18 && py < fy + 6) { G.StageMap.onFarmer(ch, f.node); return; }
     if (S.poke(animals, hearts, px, py)) return;
     for (const m of moles) {
       if (Math.hypot(m.x - px, m.y - 6 - py) < 10) {
-        m.wait = 0; m.ph = 1.4;
+        // 두더지는 몬스터라 하트 대신(사용자): 나와 있으면 콩 맞고 쏙 숨어 한참 안 나오고, 숨어 있으면 깜짝 고개를 내민다
+        G.Sound.init();
+        if (m.up > 0.4) {
+          m.wait = rand(4, 7);
+          addVfx('Smoke and Dust/Dust Cloud', m.x, m.y - 6);
+          G.Sound.dig(1);
+        } else {
+          m.wait = 0; m.ph = 0.9;
+          G.Sound.dig(0);
+        }
         addVfx('Smoke and Dust/Dirt Kick', m.x, m.y - 2);
-        hearts.push({ x: m.x, y: m.y - 20, t: 0 });
         return;
       }
     }
@@ -731,7 +748,8 @@
     entry: c => MAPS[c].entry || null,   // 앞 장으로 돌아가는 자리 (아래 길 입구)
     // 테스트용
     peek: () => ({ ch, node: farmer.node, anim: farmer.anim, x: Math.round(farmer.x), y: Math.round(farmer.y), travel: !!farmer.travel,
-      say: sayT > 0 ? lastLine : '', arrow: showArrow() }),
+      say: sayT > 0 ? lastLine : '', arrow: showArrow(), lift: +farmer.lift.toFixed(2),
+      moles: moles.map(m => ({ x: m.x, y: m.y, up: +m.up.toFixed(2), wait: +m.wait.toFixed(1) })), hearts: hearts.length }),
     step: (dt, n) => { for (let i = 0; i < (n || 1); i++) { t += dt; update(dt); } draw(); },
   };
 })();
