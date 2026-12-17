@@ -1101,7 +1101,7 @@
     hitstop(0.08);
   }
 
-  // 몬스터 도감: 잡을 때마다 센다. 처음 잡은 종류면 '도감 등록!' (결과 판넬에 카드, 코인은 도감에서 받기)
+  // 몬스터 도감: 잡을 때마다 센다. 처음 잡은 종류면 '도감 등록!' (결과 판넬에 카드, 도감에선 NEW)
   function noteCatch(e) {
     if (!G.Save.catchMon(e.type)) return;
     run.newMons.push(e.type);
