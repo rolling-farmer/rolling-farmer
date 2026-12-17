@@ -156,7 +156,7 @@ G.WaveGen = function (seed) {
 
     const pl = sp.place || {};
     const enemies = pl.e
-      ? pl.e.map(([type, x, y]) => ({ type, x, y, hpBonus: G.ENEMY_DEFS[type].boss ? 0 : sp.hpBonus, hp: sp.hp ? sp.hp[type] : undefined }))
+      ? pl.e.map(([type, x, y, hp]) => ({ type, x, y, hpBonus: G.ENEMY_DEFS[type].boss ? 0 : sp.hpBonus, hp: hp || (sp.hp ? sp.hp[type] : undefined) }))
       : formationPoints(sp.form, sp.types.length, rng).map(([x, y], i) => {
         const type = sp.types[i];
         return { type, x, y, hpBonus: G.ENEMY_DEFS[type].boss ? 0 : sp.hpBonus, hp: sp.hp ? sp.hp[type] : undefined };

@@ -485,8 +485,14 @@
   // ---------------------------------------------------------------- 차례
   // 차례가 시작될 때: 1-1 첫 발에만 당기는 손 모양을 보여 준다 (글 없음)
   // 농부가 위로 멀리 가 있으면: 아래 당기기 자리에서 당기는 손 (거기서 한 번 쏘면 다시 안 나옴)
+  // 1-1 첫 발: 다음 차례에 방어선을 넘을 몬스터가 있으면 그 반대쪽으로 당기는 손 (쏘면 그 몬스터로 간다)
   function onTurnStart() {
-    if (run.stage && run.stage.tutorial && run.shots === 0) { run.hand = { mode: 'drag' }; return; }
+    if (run.stage && run.stage.tutorial && run.shots === 0) {
+      const f = run.farmer, d = alive().find(e => nextY(e) >= C.STEAL_Y);
+      const dx = d ? f.x - d.x : 0, dy = d ? f.y - d.y : 1, l = Math.hypot(dx, dy) || 1;
+      run.hand = { mode: 'drag', dir: { x: dx / l, y: dy / l }, len: d ? l : 999 };
+      return;
+    }
     if (padFar() && !G.Save.tut('pad')) run.hand = { mode: 'drag', at: { x: C.PAD_X, y: C.PAD_Y } };
   }
   const padFar = () => Math.hypot(run.farmer.x - C.PAD_X, run.farmer.y - C.PAD_Y) > C.PAD_SHOW_DIST;
@@ -2141,7 +2147,7 @@
     }
 
     // 처음으로 다음 차례에 방어선을 넘을 몬스터가 생기면: 방어선 위에 '호박을 지켜라!' 한 번 (그 뒤로는 깜빡임·떨림만)
-    if (run.phase === 'aim' && !G.Save.tut('guard') && dangerLives().size) {
+    if (run.phase === 'aim' && !ui.goCall.className && !G.Save.tut('guard') && dangerLives().size) {
       G.Save.setTut('guard');
       floater('호박을 지켜라!', 72, C.STEAL_Y - 6, 'guard');
       S.newEnemy();
@@ -3122,12 +3128,15 @@
       pixelRing(h.at.x, h.at.y, C.MIN_PULL, 'rgba(255,255,255,0.8)', 'rgba(24,20,37,0.5)');
       for (let d = C.MIN_PULL + 3; d < g.pull - 3; d += 3) { ctx.fillStyle = powerColor(g.pull / 26 * 0.7); ctx.fillRect(Math.round(h.at.x), Math.round(h.at.y + d), 1, 1); }
     }
+    const dir = h.dir || { x: 0, y: 1 }, far = Math.min(10 + g.pull * 3.5, h.len || 999);   // 쏠 쪽 점은 노리는 몬스터까지만
     ctx.strokeStyle = 'rgba(255,230,140,0.9)';
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(Math.round(f.x) + 0.5, Math.round(f.y) + 0.5); ctx.lineTo(Math.round(f.x) + 0.5, Math.round(f.y + g.pull * 0.45) + 0.5); ctx.stroke();
-    for (let d = 8; d < 10 + g.pull * 3.5; d += 7) {
-      ctx.fillStyle = 'rgba(30,20,10,0.5)'; ctx.fillRect(Math.round(f.x) - 1, Math.round(f.y - d) + 1, 2, 2);
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(f.x) - 1, Math.round(f.y - d), 2, 2);
+    ctx.beginPath(); ctx.moveTo(Math.round(f.x) + 0.5, Math.round(f.y) + 0.5);
+    ctx.lineTo(Math.round(f.x + dir.x * g.pull * 0.45) + 0.5, Math.round(f.y + dir.y * g.pull * 0.45) + 0.5); ctx.stroke();
+    for (let d = 8; d < far; d += 7) {
+      const px = Math.round(f.x - dir.x * d), py = Math.round(f.y - dir.y * d);
+      ctx.fillStyle = 'rgba(30,20,10,0.5)'; ctx.fillRect(px - 1, py + 1, 2, 2);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 1, py, 2, 2);
     }
   }
 
@@ -3143,8 +3152,8 @@
     let x, y, closed;
     if (h.mode === 'drag') {
       const g = handDrag();
-      const o = h.at || { x: run.farmer.x + 1, y: run.farmer.y + 1 };
-      x = o.x; y = o.y + g.pull; closed = g.pressed;
+      const o = h.at || { x: run.farmer.x + 1, y: run.farmer.y + 1 }, dir = h.dir || { x: 0, y: 1 };
+      x = o.x + dir.x * g.pull; y = o.y + dir.y * g.pull; closed = g.pressed;
     } else if (h.mode === 'tapFarmer') {
       closed = Math.floor(time * 5) % 2 === 0;
       x = run.farmer.x + 5; y = run.farmer.y + 2 + (closed ? 1 : 0);
