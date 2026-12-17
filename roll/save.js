@@ -29,7 +29,8 @@ G.Save = (function () {
       o.dex = {};
       G.STAGES.forEach((st, i) => { if (o.stars[i] > 0) for (const t of stageMonsters(st)) o.dex[t] = o.dex[t] || { n: 0, got: false }; });
     }
-    // 채소 도감 { 작물: { n: 거둔 수, got: 첫 수확 코인을 받았나 } }. 몬스터 도감과 같이, 도감 전에 깬 판의 작물은 거둔 걸로 (수는 0 부터)
+    // 채소 도감 { 작물: { n: 거둔 수, got: 도감에서 봤나 (안 봤으면 카드에 NEW, 코인은 없다) } }.
+    // 몬스터 도감과 같이, 도감 전에 깬 판의 작물은 거둔 걸로 (수는 0 부터)
     if (!o.crops) {
       o.crops = {};
       G.STAGES.forEach((st, i) => { if (o.stars[i] > 0) for (const t of stageCrops(st)) o.crops[t] = o.crops[t] || { n: 0, got: false }; });
@@ -192,13 +193,12 @@ G.Save = (function () {
       write();
       return first;
     },
-    claimCrop(t) {
+    // 도감에서 크게 봤다 (NEW 끄기)
+    seeCrop(t) {
       const o = d.crops[t];
-      if (!o || o.got) return 0;
+      if (!o || o.got) return;
       o.got = true;
-      d.coins += G.COINS.dexCrop;
       write();
-      return G.COINS.dexCrop;
     },
 
     tut: k => !!d.tut[k],

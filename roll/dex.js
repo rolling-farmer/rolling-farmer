@@ -1,8 +1,9 @@
 // 굴러라 농부 — 도감 (몬스터 · 채소 두 칸)
-// 처음 잡은 몬스터·처음 거둔 작물이 카드로 모인다. 아직 못 만난 건 검은 그림자, 새 카드를 누르면 코인.
+// 처음 잡은 몬스터·처음 거둔 작물이 카드로 모인다. 아직 못 만난 건 검은 그림자.
+// 몬스터는 새 카드를 누르면 코인, 채소는 코인 없이 새 카드에 NEW 만 (사용자: 골드 숫자가 있으면 사는 곳처럼 보인다).
 // 위는 고른 것을 크게: 몬스터는 그 장의 바닥 위(누르면 움찔), 채소는 흙에서 싹부터 다 자랄 때까지 자란다(누르면 다시).
 // 아래는 탭(몬스터 | 채소) + 카드. 화면 틀(열기·닫기)은 screens.js.
-// 기록은 save.js (Save.dex / catchMon / claimDex, Save.crop / harvest / claimCrop), 잡는·거두는 순간은 game.js.
+// 기록은 save.js (Save.dex / catchMon / claimDex, Save.crop / harvest / seeCrop), 잡는·거두는 순간은 game.js.
 window.G = window.G || {};
 
 G.Dex = (function () {
@@ -222,7 +223,13 @@ G.Dex = (function () {
   // ---------------------------------------------------------------- 아래 카드
   const coinImg = () => `<img src="${A.coinIcon()}" alt="">`;
   function render() {
-    $('dexCoins').innerHTML = `${coinImg()}<b>${Save.coins().toLocaleString()}</b>`;
+    // 채소 칸은 코인과 상관없어서 코인 수를 띄우지 않는다. 크게 띄운 작물은 본 것 (NEW 가 꺼진다)
+    $('dexCoins').innerHTML = tab === 'crop' ? '' : `${coinImg()}<b>${Save.coins().toLocaleString()}</b>`;
+    $('dexCoins').style.display = tab === 'crop' ? 'none' : '';
+    if (tab === 'crop') {
+      pickCrop = (cropList().find(o => o.t === pickCrop) || cropList()[0]).t;
+      Save.seeCrop(pickCrop);
+    }
     // 탭: 몬스터 | 채소 (아직 코인을 안 받은 새 카드가 있으면 빨간 점)
     $('dexTabs').innerHTML = [['mon', '몬스터', Save.monNew()], ['crop', '채소', Save.cropNew()]].map(([k, nm, dot]) =>
       `<button class="dtab${tab === k ? ' on' : ''}" data-tab="${k}">${nm}${dot ? '<i class="dot"></i>' : ''}</button>`).join('');
@@ -280,7 +287,7 @@ G.Dex = (function () {
         `<span class="mface"><img src="${th.src}" alt="" style="width:calc(var(--u) * ${th.w});height:calc(var(--u) * ${th.h})"></span>` +
         `<span class="nm">${r ? d.name : '???'}</span>` +
         (r ? `<span class="cnt">×${r.n.toLocaleString()}</span>` : '') +
-        (fresh ? `<span class="cost">${coinImg()}+${G.COINS.dexCrop}</span>` : '') +
+        (fresh ? `<b class="new">NEW</b>` : '') +
         `</button>`);
     }
     html.push('</div>');
@@ -303,9 +310,12 @@ G.Dex = (function () {
     if (tab === 'crop') {
       if (k !== pickCrop) { pickCrop = k; S.click(); } else S.whiff();
       if (Save.crop(k)) regrow();
-    } else if (k !== pick) { pick = k; pokeT = 0.3; S.click(); }
+      render();
+      return;
+    }
+    if (k !== pick) { pick = k; pokeT = 0.3; S.click(); }
     else { pokeT = 0.3; S.whiff(); }
-    const n = tab === 'crop' ? Save.claimCrop(k) : Save.claimDex(k);
+    const n = Save.claimDex(k);
     if (n) {
       S.coin(); setTimeout(() => S.coin(), 120);
       // 코인 표시가 날아오른다
@@ -315,7 +325,7 @@ G.Dex = (function () {
     render();
   }
 
-  // type: 처음 고를 몬스터·작물 (없으면 코인을 아직 안 받은 것 → 잡은·거둔 것 → 첫 카드). 탭은 고른 쪽,
+  // type: 처음 고를 몬스터·작물 (없으면 코인을 아직 안 받은·아직 안 본 것 → 잡은·거둔 것 → 첫 카드). 탭은 고른 쪽,
   // 없으면 새 카드가 있는 쪽 (둘 다 없으면 몬스터)
   function open(type) {
     const fresh = (arr, rec) => (arr.find(o => rec(o.t) && !rec(o.t).got) || arr.find(o => rec(o.t)) || arr[0]).t;
