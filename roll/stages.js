@@ -76,9 +76,10 @@ const CH1 = [
       crops: [['sunflower', 100, 182, 5], ['pumpkin', 30, 150, 2], ['carrot', 44, 196, 3]],
     } }] },
 
-  { name: '날쌘 녀석들', goal: 'clear', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }], cropTypes: ['cabbage', 'carrot', 'sunflower', 'pumpkin', 'radish'],
+  // 2026-12-17 연쇄 잣대: 첫 웨이브를 뭉치고(cluster) 바위 둘 — 박치기·벽꿍 자리가 늘어 연쇄 봇이 찌르기 봇보다 2발 빠르다
+  { name: '날쌘 녀석들', goal: 'clear', par: 12, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 12 }], cropTypes: ['cabbage', 'carrot', 'sunflower', 'pumpkin', 'radish'],
     waves: [
-      { e: { goblin: 4, runner: 2 }, form: 'vee', sheep: 1 },
+      { e: { goblin: 4, runner: 2 }, form: 'cluster', sheep: 1, rocks: 2, hpUp: 1 },
       // 비탈이 처음 나오는 웨이브: 곧게 쏘면 가운데 비탈에서 오른쪽으로 휘어 오른쪽 무리를 친다 (조준선도 휘어 보인다)
       { place: {
         e: [['runner', 102, 86], ['goblin', 118, 70], ['goblin', 94, 62], ['runner', 38, 72], ['goblin', 26, 92], ['goblin', 50, 52]],
@@ -88,10 +89,10 @@ const CH1 = [
       } },
     ] },
 
-  { name: '두목 등장', goal: 'boss', par: 14,
-    waves: [{ e: { chief: 1, goblin: 3 }, form: 'boss', rocks: 2, crops: 4 }] },
+  { name: '두목 등장', goal: 'boss', par: 12,   // 부하 고블린 체력 3 — 찌르면 16발, 부하끼리 박치기시키면 11발
+    waves: [{ e: { chief: 1, goblin: 3 }, form: 'boss', rocks: 2, crops: 4, hpUp: 1 }] },
 
-  { name: '말랑말랑', goal: 'clear', par: 11, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 11 }],
+  { name: '말랑말랑', goal: 'clear', par: 15, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 15 }],
     waves: [
       { place: {
         e: [['slime', 72, 136], ['goblin', 46, 128], ['goblin', 98, 128], ['slime', 36, 82], ['goblin', 96, 78]],
@@ -122,7 +123,7 @@ const CH1 = [
         ponds: [[28, 96, 12]],
         crops: [['cabbage', 110, 176, 5], ['pumpkin', 34, 160, 3], ['radish', 72, 196, 5]],
       }, hp: { gbomber: 1 } },
-      { e: { slime: 2, gbomber: 2, goblin: 3 }, form: 'ring', rocks: 1, hpUp: 1 },
+      { e: { slime: 2, gbomber: 2, goblin: 3 }, form: 'cluster', rocks: 3, hpUp: 2 },   // 뭉치고 바위 셋 — 연쇄면 9발, 찌르면 12발
     ] },
 
   // 화약 통이 처음 나오는 판: 곧게 쏘면 몬스터 무리 한가운데 통을 지나며 쾅 (조준선에 폭발 고리가 먼저 보인다).
@@ -137,8 +138,9 @@ const CH1 = [
 
   { name: '두목의 복수', goal: 'boss', par: 17,
     waves: [
-      { e: { goblin: 5, slime: 2 }, form: 'row', sheep: 1, slopes: 1 },
-      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, kegs: 2, hp: { chief: 17 } },   // 폭발은 방패를 안 가린다
+      // 뭉치고 바위 둘씩 — 찌르기 봇은 다섯 판에 한 번 지고, 연쇄 봇은 다 이긴다
+      { e: { goblin: 5, slime: 2 }, form: 'cluster', sheep: 1, slopes: 1, rocks: 2, hpUp: 1 },
+      { e: { chief: 1, slime: 2 }, form: 'boss', cows: 1, kegs: 2, rocks: 2, hp: { chief: 17 }, hpUp: 1 },   // 폭발은 방패를 안 가린다
     ] },
 ];
 
@@ -151,10 +153,10 @@ const CH2 = [
       crops: [['carrot', 102, 180, 3], ['sunflower', 30, 150, 5], ['cabbage', 112, 70, 1]],
     }, hp: { skeleton: 3 } }] },
 
-  { name: '뼈다귀 갱도', goal: 'clear', par: 14,
+  { name: '뼈다귀 갱도', goal: 'clear', par: 16,
     waves: [
-      { e: { mole: 2, skeleton: 4 }, form: 'row', crops: 5, kegs: 1, hp: { skeleton: 3 } },   // 통이 생겨 짧아진 만큼 해골 +1
-      { e: { mole: 2, skeleton: 2, bomber: 2 }, form: 'scatter', crops: 5, ponds: 1 },
+      { e: { mole: 2, skeleton: 4 }, form: 'row', crops: 5, kegs: 1, hp: { skeleton: 3 }, hpUp: 1 },   // 통이 생겨 짧아진 만큼 해골 +1, 연쇄 잣대로 또 +1
+      { e: { mole: 2, skeleton: 2, bomber: 2 }, form: 'scatter', crops: 5, ponds: 1, hpUp: 1 },
     ] },
 
   { name: '갱도 구출', goal: 'rescue', par: 9, spawn: { mole: 1, skeleton: 2 },
@@ -167,25 +169,25 @@ const CH2 = [
       crops: [['carrot', 112, 176, 1], ['sunflower', 106, 130, 3], ['pumpkin', 30, 160, 5]],
     }, hp: { skeleton: 3 } }] },
 
-  { name: '펑펑 갱도', goal: 'clear', par: 10,
+  { name: '펑펑 갱도', goal: 'clear', par: 13,
     waves: [
-      { e: { bomber: 1, skeleton: 5 }, form: 'cluster', crystals: 2, crops: 4, hp: { skeleton: 3 } },
-      { e: { bomber: 2, mole: 1, skeleton: 2 }, form: 'scatter', crystals: 1, ponds: 1, tunnels: 1, crops: 5 },
+      { e: { bomber: 1, skeleton: 5 }, form: 'cluster', crystals: 2, crops: 4, hp: { skeleton: 3 }, hpUp: 1 },
+      { e: { bomber: 2, mole: 1, skeleton: 2 }, form: 'scatter', crystals: 1, ponds: 1, tunnels: 1, crops: 5, hpUp: 1 },
     ] },
 
-  { name: '두더지 대장', goal: 'boss', par: 17,
-    waves: [{ e: { moleBoss: 1, skeleton: 3 }, form: 'boss', crystals: 2, crops: 5, hp: { skeleton: 3 } }] },
+  { name: '두더지 대장', goal: 'boss', par: 15,   // 해골 체력 4 — 찌르기 봇 65%, 연쇄 봇 90%
+    waves: [{ e: { moleBoss: 1, skeleton: 3 }, form: 'boss', crystals: 2, crops: 5, hp: { skeleton: 3 }, hpUp: 1 }] },
 
   { name: '무너지는 갱도', goal: 'survive', turns: 10, kills: 8, spawnEvery: 2, spawn: { skeleton: 2, mole: 1 },
     waves: [{ e: { skeleton: 4, mole: 1 }, form: 'row', rocks: 1, kegs: 2, crops: 5 }] },
 
-  { name: '진흙 구출', goal: 'rescue', par: 10, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 10 }], spawn: { mole: 1, skeleton: 2 },
-    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, hays: 1, crops: 5 }] },
+  { name: '진흙 구출', goal: 'rescue', par: 11, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 11 }], spawn: { mole: 1, skeleton: 2 },
+    waves: [{ e: { mole: 2, skeleton: 3 }, form: 'scatter', ground: 'mud', cages: 3, crystals: 1, hays: 1, crops: 5, hpUp: 1 }] },   // 찌르기 60% · 연쇄 85%
 
   { name: '수정 미로', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
     waves: [{ e: { skeleton: 3, bomber: 1, mole: 2 }, form: 'ring', crystals: 4, crops: 5 }] },
 
-  { name: '뼈무덤', goal: 'clear', par: 21,
+  { name: '뼈무덤', goal: 'clear', par: 20,
     waves: [
       // 두더지 굴 통로가 처음 나오는 웨이브: 곧게 쏘면 아래 구멍으로 들어가 해골 줄 뒤(위) 구멍에서 튀어나오고,
       // 위 울타리에 튕겨(쿠션) 해골을 뒤에서 친다. 조준선도 구멍을 건너뛰어 보여 준다
@@ -202,7 +204,7 @@ const CH2 = [
   { name: '버텨라 갱도', goal: 'survive', turns: 12, kills: 8, spawnEvery: 2, spawn: { skeleton: 2, bomber: 1, mole: 1 },
     waves: [{ e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 2, slopes: 1, crops: 5, hpUp: 1 }] },
 
-  { name: '대장의 복수', goal: 'boss', par: 20,
+  { name: '대장의 복수', goal: 'boss', par: 22,
     waves: [
       { e: { skeleton: 4, mole: 2 }, form: 'row', crystals: 1, slopes: 1, crops: 5 },
       { e: { moleBoss: 1, bomber: 2 }, form: 'boss', crystals: 2, tunnels: 1, crops: 5, hp: { moleBoss: 14 } },

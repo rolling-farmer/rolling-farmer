@@ -3049,6 +3049,7 @@
     }
     if (target) markCorners(target, '#ffe066');
     run.pushPreview = target && !pierce && (!pw || pw === 'burn' || pw === 'big') ? previewPush(target, x, y, ux, uy, sp, r, f, cush, blink) : null;
+    return target;
   }
 
   // 연쇄 미리보기: 첫 몬스터가 맞고 어디로·얼마나 밀려갈지 (센 칸일수록 길다). 밀려가다 다른 몬스터·울타리·바위에
@@ -3776,13 +3777,13 @@
     // 테스트·디버그용 핸들
     alive,
     shoot(dx, dy, power) { if (state === 'play' && run.phase === 'aim') launchWith(dx, dy, power); },
-    // 연쇄를 노리는 봇: (dx,dy) 쪽으로 tier 칸 힘으로 당겼을 때 조준선 미리보기가 뭐라고 하는지 ('clash'|'slam'|'drown'|'keg'|null)
+    // 연쇄를 노리는 봇: (dx,dy) 쪽으로 tier 칸 힘으로 당겼을 때 조준선 미리보기 — kind 'clash'|'slam'|'drown'|'keg'|null, target 처음 맞을 몬스터
     peek(dx, dy, tier) {
       if (state !== 'play' || run.phase !== 'aim' || aim) return null;
       const f = run.farmer, d = Math.hypot(dx, dy) || 1, len = C.POWER_TIERS[tier - 1].at + 2;
       aim = { id: -1, sx: f.x, sy: f.y, cx: f.x - dx / d * len, cy: f.y - dy / d * len, maxLen: len, tier, tierT: 0 };
-      run.pushPreview = null; drawAimLine(); aim = null;
-      return run.pushPreview;
+      run.pushPreview = null; const target = drawAimLine(); aim = null;
+      return { kind: run.pushPreview, target: target || null };
     },
     arm() { if (run && run.phase === 'aim') { run.farmer.gauge = 100; onDock(); } },
     pick(i) { if (run && run.phase === 'aim' && run.basket[i]) { run.basket[i].in = true; run.pick = i; updateDock(); } },   // 테스트 봇: 바구니 칸 쥐기
