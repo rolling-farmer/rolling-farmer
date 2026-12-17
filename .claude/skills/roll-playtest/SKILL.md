@@ -68,6 +68,20 @@ B.result()   // 끝나면 '1-5  찌르기 90% 13.7발  연쇄 100% 11.8발 (연�
 - 같은 씨앗이면 같은 결과라 판 데이터만 바꿔 앞뒤를 비교할 수 있다. 10판은 ±15%쯤 흔들려서 정할 땐 20판.
 - 2026-12-17 결과와 판별 숫자는 `docs/roll-plan.md` "연쇄 잣대로 판 다시 맞추기".
 
+### 조준선 검사 (조준선이 보여 준 대로 가는지)
+
+[scripts/aimcheck.js](scripts/aimcheck.js): 봇이 아무 데나 쏘며 판을 진행하면서, 쏘기 전 조준선이 "처음 맞을 몬스터"로 보여 준 것과 실제로 처음 맞힌 몬스터를 견준다. 물리·조준선·지형을 고쳤으면 돌려 본다.
+
+```js
+const A = await import('/.claude/skills/roll-playtest/scripts/aimcheck.js?' + Date.now());
+A.start([1, 2, 4, 5, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 21, 22], 25, 4242);   // 판 × 발, 씨앗
+A.result()   // { n, ok, bad, none, kinds, list } — list 는 어긋난 발마다 판·칸·예측/실제 몬스터·갈린 자리·곁의 물건
+```
+
+- 2026-12-17: 고치기 전 400발 중 22발 어긋남 → 물리를 고정 걸음(`PHYS_H`)으로, 조준선을 같은 걸음·같은 식으로 바꾼 뒤 820발 중 1발(화약 통에 날아간 몬스터가 다른 몬스터를 친 경우). 다시 늘면 `list`의 '곁의 물건'부터 본다.
+- 쓰는 게임 쪽 훅: `G.game.peek(dx, dy, tier, true)`(넷째 인자를 주면 조준선이 지나간 점 `path`도), `run.firstTouch`(이번 발에 처음 세게 맞힌 몬스터 id), `run.shotClashes`·`run.slams`·`run.shotDrowns`·`run.shotKegs`(이번 발에 난 연쇄).
+- 손가락을 뗄 때 떨림은 여기서 안 잰다(같은 방향으로 쏜다). 떨림은 `steadyPull()` — PointerEvent 를 직접 보내 확인한다(roll-plan.md "조준선대로 가게").
+
 ## 4. 화면 보기
 
 - 판 시작: `G.game.startStage(i); await T.settle()` → `computer` screenshot (scale 0.6).

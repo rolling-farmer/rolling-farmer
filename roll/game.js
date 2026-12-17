@@ -638,6 +638,7 @@
     run.fullShown = false;
     run.phase = 'roll';
     run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set(); run.slams = 0; run.shotCushions = 0; run.shotDrowns = 0; run.shotKills = 0;
+    run.firstTouch = null; run.shotClashes = 0; run.shotKegs = 0; run.physAcc = 0;
     run.shots++; run.shotsThisWave++;
     f.popT = 0.3; f.bumpT = 0;
     for (const e of run.enemies) if (e.alertT > 0.4) e.alertT = 0.4;
@@ -668,8 +669,24 @@
     }
   }
 
+  // 손 뗄 때 떨림 걸러내기: 떼기 직전 RELEASE_MS 동안 조금만 움직였으면 그 전에 잡고 있던 자리(조준선을 보고 맞춘 자리)로 쏜다.
+  // 크게 움직였으면 일부러 고친 것이라 마지막 자리 그대로. pointermove 는 움직일 때만 오니 '그때 자리' = 그 전 마지막 기록
+  function steadyPull() {
+    const p = pullVec();
+    if (!p || !aim.hist) return p;
+    const now = performance.now(), hs = aim.hist;
+    let old = null;
+    for (let i = hs.length - 1; i >= 0; i--) if (now - hs[i].t >= C.RELEASE_MS) { old = hs[i]; break; }
+    if (!old) return p;
+    const dx = aim.sx - old.x, dy = aim.sy - old.y, len = Math.hypot(dx, dy);
+    if (len < C.MIN_PULL || Math.abs(len - p.len) > C.RELEASE_LEN) return p;
+    if (Math.abs(Math.atan2(dx * p.dy - dy * p.dx, dx * p.dx + dy * p.dy)) > C.RELEASE_TURN) return p;
+    const tier = tierOf(len, p.tier);
+    return { dx, dy, len, tier, power: tier ? C.POWER_TIERS[tier - 1].power : 0 };
+  }
+
   function releaseAim() {
-    const p = pullVec(), pulled = aim && aim.maxLen >= C.MIN_PULL;
+    const p = steadyPull(), pulled = aim && aim.maxLen >= C.MIN_PULL;
     aim = null;
     if (!p || p.len < C.MIN_PULL || run.phase !== 'aim') {
       if (pulled && run.phase === 'aim') S.whiff();   // 되돌려서 취소
@@ -849,6 +866,7 @@
   }
 
   function onFarmerHit(e, impact, mx, my) {
+    if (run.firstTouch == null && impact >= 25) run.firstTouch = e.id;   // 이번 발에 농부가 처음 맞힌 몬스터 (조준선 미리보기와 견주는 테스트용)
     if (impact < 25 || e.hitCD > 0 || e.dead) return;
     e.hitCD = 0.12;
     const f = run.farmer;
@@ -912,6 +930,7 @@
     addVfx('Hit Sparks/Punch Impact', mx, my - 3);
     hitstop(0.04); shake(1.5);
     floater('박치기!', mx, my - 16, 'gold slam s2');
+    run.shotClashes = (run.shotClashes || 0) + 1;
     damage(a, C.CLASH_DMG);
     damage(b, C.CLASH_DMG);
   }
@@ -1187,6 +1206,7 @@
   function lightKeg(k, delay) {
     if (k.lit) return;
     k.lit = true; k.fuse = delay;
+    run.shotKegs = (run.shotKegs || 0) + 1;
     if (delay > 0) { S.fuse(); spark(k.x, k.y - 12, '#fee761', 4, 30); }
     else kegBoom(k);
   }
@@ -1384,12 +1404,24 @@
   }
 
   // 끌어모으기 (빨간 무): 그 자리에 큰 무가 쑥 솟고, 둘레 몬스터가 PULL_T 동안 무 쪽으로 끌려온다.
-  // 무거운 몬스터(두목·슬라임)는 덜 끌리고, 땅에 박힌 두더지는 안 끌린다. 끌려오다 연못에 들어가면 풍덩.
+  // 무거운 몬스터(두목·슬라임)는 덜 끌리고, 끌려오다 연못에 들어가면 풍덩.
+  // 두더지(대장 포함)는 끌려오지 않고 그 자리에서 땅 위로 뽑힌다(yank): 숨어 있었으면 쑥 뽑혀 나오며 YANK_DMG,
+  // 나와 있었으면 붙잡혀서 — 어느 쪽이든 이번 몬스터 차례 끝에 숨지 못해 다음 발에 칠 수 있다.
+  // 2026-12-17 사용자: 한 차례 숨는 동안 아무것도 못 해서 무기력하다, 기존 작물에 숨은 두더지를 치거나 끌어낼 힘을
   const pullTargets = (x, y) => solid().filter(e => !e.def.burrow && Math.hypot(e.x - x, e.y - y) < C.PULL_R + e.r);
+  const yankTargets = (x, y) => alive().filter(e => e.def.burrow && Math.hypot(e.x - x, e.y - y) < C.PULL_R + e.r);
+  function yank(e) {
+    if (e.under) { molePop(e); floater('쑥!', e.x - 8, e.y - 14 * (e.def.scale || 1), 'good'); damage(e, C.YANK_DMG); }
+    if (!e.yank) e.statusT = 0;
+    e.yank = true;
+    addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 2);
+    spark(e.x, e.y - 4, '#e43b44', 4, 40); spark(e.x, e.y - 2, '#b86f50', 5, 50);
+  }
   function pull(x, y) {
     x = Math.max(C.L + 8, Math.min(C.R - 8, x)); y = Math.max(C.T + 8, Math.min(C.STEAL_Y - 8, y));
     const ts = pullTargets(x, y);
     run.pulls.push({ x, y, t: 0, ids: new Set(ts.map(e => e.id)) });
+    for (const e of yankTargets(x, y)) yank(e);
     addVfx('Smoke and Dust/Dirt Kick', x, y + 2, { front: false });
     addVfx('Smoke and Dust/Dust Cloud', x, y + 2, { front: false, alpha: 0.8 });
     spark(x, y - 6, '#e43b44', 6, 50); spark(x, y - 10, '#63c74d', 5, 40);
@@ -1611,10 +1643,16 @@
     if (e.def.explode) explode(e.x, e.y, 30, 2);
   }
 
+  // 물리는 고정 걸음(PHYS_H 초, 늦춘 시간)으로 쌓아 가며 — 화면 빠르기(60·120Hz, 버벅임)와 상관없이 늘 같은 길을 가고,
+  // 조준선(drawAimLine 이 같은 걸음·같은 식으로 미리 굴려 봄)과 맞는다. 구른 시간(rollT)도 걸음마다
   function physics(dt) {
-    const SUB = 4, h = dt / SUB;
+    const h = C.PHYS_H;
+    run.physAcc = (run.physAcc || 0) + dt;
+    const SUB = Math.min(48, Math.floor(run.physAcc / h + 1e-6));
+    run.physAcc -= SUB * h;
     const f = run.farmer;
     for (let s = 0; s < SUB; s++) {
+      run.rollT += h;
       const es = solid(), cs = cows(), sh = sheeps(), cg = cages();
       pullStep(h);
       if (!f.tun) integrate(f, h);
@@ -1992,10 +2030,10 @@
 
   function afterAdvance() {
     run.turn++;
-    for (const e of alive()) if (e.def.burrow && !e.frozen) e.under ? molePop(e) : moleDive(e);
+    for (const e of alive()) if (e.def.burrow && !e.frozen && !e.yank) e.under ? molePop(e) : moleDive(e);   // 무에 뽑힌 두더지는 이번엔 못 숨는다
     for (const e of alive()) if (e.y >= C.STEAL_Y) steal(e);
     const bossFrozen = run.boss && run.boss.frozen;
-    for (const e of run.enemies) e.frozen = false;
+    for (const e of run.enemies) { e.frozen = false; e.yank = false; }
     // 작물 성장 (+ 가끔 새로 심기)
     for (const c of run.crops) {
       if (c.stage < 5) {
@@ -2145,7 +2183,6 @@
       case 'go': updateGo(dt); break;
       case 'roll': {
         dt *= pace;   // 구르는 동안의 시간은 모두 늦춘 시간
-        run.rollT += dt;
         physics(dt);
         const f = run.farmer;
         if (run.phase !== 'roll') break;   // 연못에 빠짐
@@ -2552,8 +2589,10 @@
     }
   }
 
-  // 몬스터 골탕 표시 (머리 위 작은 그림): 불붙음 · 찌릿 · 미끌
+  // 몬스터 골탕 표시 (머리 위 작은 그림): 불붙음 · 찌릿 · 뽑힘(빨간 무 — 이번 차례엔 못 숨는 두더지)
   const STATUS_ART = {
+    yank:  [['.k.k.', 'kvkvk', '.kVk.', 'kphhk', 'khhHk', '.kHk.', '..k..'],
+            ['k.k..', 'kvkvk', '.kVk.', 'kphhk', 'khhHk', '.kHk.', '..k..']],
     burn:  [['..k..', '.kyk.', '.kYyk', 'kyYok', 'koYok', 'kxook', '.kkk.'],
             ['.k...', '.kyk.', 'kyYk.', 'kyYyk', 'koYok', 'kooxk', '.kkk.']],
     stun:  [['..kkk', '.kYYk', '.kYk.', 'kYYYk', '.kYk.', '.kk..'],
@@ -2569,7 +2608,7 @@
     ctx.drawImage(im, Math.round(cx - w / 2), Math.round(bottom - h), w, h);
   }
   function drawStatus(e, headY) {
-    const ks = ['burn', 'stun'].filter(k => e[k] > 0 || (k === 'stun' && e.frozen));
+    const ks = ['burn', 'stun', 'yank'].filter(k => k === 'yank' ? e.yank : e[k] > 0 || (k === 'stun' && e.frozen));
     if (!ks.length) return;
     const top = e.def.boss ? headY - 2 : headY - 4;
     ks.forEach((k, i) => drawStatusIcon(k, e.x + (i - (ks.length - 1) / 2) * 6, top, e.statusT || 1));
@@ -2897,6 +2936,7 @@
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(Math.round(aim.cx) - 1, Math.round(aim.cy) - 2, 2, 1);
   }
 
+  let aimTrace = null;   // 테스트: 조준선이 따라간 길 (peek 의 trace)
   function drawAimLine() {
     const p = pullVec();
     if (!p || run.phase !== 'aim') return;
@@ -2926,67 +2966,148 @@
     // 첫 적에 닿으면 거기서 끊긴다(맞은 뒤는 안 보여 줌). 끝으로 갈수록 흐려진다.
     // 쥔 작물·필살기가 있으면 그 색으로, 그리고 무슨 일이 날지 미리 보여 준다 (폭발 원·번개 줄·머리 위 골탕 표시…)
     let x = f.x, y = f.y, ux = p.dx / p.len, uy = p.dy / p.len;
-    const st = 2, gf = G.GROUNDS[run.ground].friction, cap = C.MAX_SPEED * 1.15;
+    const gf = G.GROUNDS[run.ground].friction, cap = C.MAX_SPEED * 1.15;
     const held = run.pick >= 0 && run.basket[run.pick] ? G.CROPS[run.basket[run.pick].type] : null;
     const pw = held ? held.power : null, pierce = f.armed && f.skillKey === 'pierce';
     const r = pw === 'big' ? C.BIG_R : f.r;   // 왕 양배추면 큰 공이 굴러가는 길
-    let sp = C.MAX_SPEED * (0.2 + 0.8 * p.power);
-    let t = 0, dist = 0, target = null, splash = null;
+    // 실제 물리(physics)와 같은 고정 걸음 PHYS_H 로 농부만 미리 굴려 본다 — 마찰·울타리(벽 쪽 성분만 E_WALL)·쿠션·바위·수정·짚단·
+    // 양·닭장·소·비탈·굴이 다 physics 와 같은 식·같은 차례. 처음 맞는 몬스터에서 끊는다(그 뒤는 몬스터가 움직여서 못 맞춘다).
+    // (2026-12-17 사용자: 조준선대로 쐈는데 다르게 간다 — 예전엔 2px 씩 가며 울타리에서 거울처럼 꺾어서, 울타리·수정에 튕긴 뒤 길이 어긋났다)
+    const H = C.PHYS_H, EW = C.E_WALL, fm = pw === 'big' ? C.BIG_M : 1;
+    let sp = C.MAX_SPEED * (0.2 + 0.8 * p.power), vx = ux * sp, vy = uy * sp;
+    let T = 0, dist = 0, nextDot = 0, target = null, splash = null;
     const passed = [];
     const es = solid();
     const kegs = run.rocks.filter(o => o.keg), kegHits = [];
     let tunN = 0, tunOut = null;
     const holes = [];
-    const broke = [];
-    const bumpers = [...run.rocks.filter(o => !o.keg).map(o => ({ o, e: o.crystal ? 1 : C.E_WALL, cush: true })), ...sheeps().map(o => ({ o, e: C.E_SHEEP })),
-                     ...cages().map(o => ({ o, e: C.E_WALL })), ...cows().map(o => ({ o, e: 0.7 }))];
+    const gone = new Set(), hpLeft = new Map();   // 이 미리보기 안에서 부서진 짚단·닭장, 처음 부딪혀 움직이기 시작한 소·몬스터
+    // 화약 통: 농부가 뚫고 지나가면 바로 쾅(blast) — 둘레 몬스터는 날아가거나 쓰러지고, 짚단·닭장이 부서지고, 소가 밀리고,
+    // 둘레 통은 KEG_CHAIN 뒤 따라 터진다. 그 몬스터들은 그 자리에 없으니 조준선이 그 너머까지 간다
+    const booms = [], lit = new Set();
+    const lightAt = (k, t) => { if (!lit.has(k)) { lit.add(k); booms.push({ k, t }); } };
+    const boomUntil = () => {
+      for (let b; (b = booms.find(q => q.t <= T));) {
+        booms.splice(booms.indexOf(b), 1);
+        const k = b.k, bx = k.x, by = k.y - 2, R = C.KEG_R;
+        gone.add(k);
+        for (const e of es) if (Math.hypot(e.x - bx, e.y - by) <= R + e.r) gone.add(e);
+        for (const c of cows()) if (Math.hypot(c.x - bx, c.y - by) < R + c.r) gone.add(c);
+        for (const a of cages()) if (Math.hypot(a.x - bx, a.y - by) < R + a.r) { const left = (hpLeft.has(a) ? hpLeft.get(a) : a.hp) - C.KEG_DMG; hpLeft.set(a, left); if (left <= 0) gone.add(a); }
+        for (const o of run.rocks) {
+          if (o.gone || gone.has(o) || Math.hypot(o.x - bx, o.y - by) >= R + o.r) continue;
+          if (o.keg) lightAt(o, b.t + C.KEG_CHAIN);
+          else if (o.hay) { const left = (hpLeft.has(o) ? hpLeft.get(o) : o.hp) - C.KEG_DMG; hpLeft.set(o, left); if (left <= 0) gone.add(o); }
+        }
+      }
+    };
     const blink = Math.floor(time * 8) % 2;
     const dotColor = held ? (pw === 'burn' ? (blink ? '#f77622' : '#feae34') : held.color) : f.armed ? '#ffb23d' : '#ffffff';
-    // 쿠션: 벽·바위·수정에 세게 튕기면 빨라지고, 그 뒤 점은 금빛(튕긴 수만큼 주황으로)
+    // 쿠션: 벽·바위·수정에 세게 튕기면 빨라지고, 그 뒤 점은 금빛(튕긴 수만큼 주황으로) — cushion() 과 같은 식
     let cush = 0;
-    const bounce = imp => {
-      if (imp < C.CUSHION_MIN) return false;
+    const cushionAt = (imp, e) => {
+      if (!e || imp < C.CUSHION_MIN) return;
+      const s0 = Math.hypot(vx, vy), pre = Math.sqrt(Math.max(0, s0 * s0 - (imp * e) ** 2 + imp * imp));
+      const want = Math.min(cap, pre * C.CUSHION_E);
+      if (s0 > 1 && want > s0) { vx *= want / s0; vy *= want / s0; }
       cush = Math.min(C.CUSHION_MAX, cush + 1);
-      return true;
     };
-    for (let n = 0; n < 600 && sp > C.STOP_SPEED; n++) {
-      const dt = st / sp; t += dt;
-      const m = gf * (t > C.LATE_ROLL ? 1 + (t - C.LATE_ROLL) * 2 : 1);
-      sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * m * dt);
-      const sz = run.slopes.length && slopeK(sp) ? slopeAt(x, y) : null;
-      if (sz) {   // 비탈: 화살표 쪽으로 휜다
-        const a = C.SLOPE_A * slopeK(sp) * dt, vx = ux * sp + sz.dx * a, vy = uy * sp + sz.dy * a;
-        sp = Math.min(cap, Math.hypot(vx, vy)); ux = vx / (Math.hypot(vx, vy) || 1); uy = vy / (Math.hypot(vx, vy) || 1);
-      }
-      x += ux * st; y += uy * st; dist += st;
-      if (run.tunnels.length && tunN < C.TUNNEL_MAX && sp >= C.TUNNEL_MIN) {   // 굴: 짝 구멍으로 건너뛴다
+    // collideStatic() 과 같은 식. 부딪혔으면 벽 쪽 빠르기를 돌려준다
+    const hitStatic = (o, e, cu) => {
+      const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy), min = r + o.r;
+      if (d >= min || d === 0) return 0;
+      const nx = dx / d, ny = dy / d;
+      x = o.x + nx * min; y = o.y + ny * min;
+      const vn = vx * nx + vy * ny;
+      if (vn >= 0) return 0;
+      vx -= (1 + e) * vn * nx; vy -= (1 + e) * vn * ny;
+      const s0 = Math.hypot(vx, vy);
+      if (s0 > cap) { vx *= cap / s0; vy *= cap / s0; }
+      cushionAt(-vn, cu ? e : 0);
+      return -vn;
+    };
+    // collide() 와 같은 식 (움직이는 상대: 소, 살짝 스친 몬스터). 부딪히면 상대는 움직이기 시작해서 그 뒤로는 안 본다
+    const hitBody = (o, e, m) => {
+      const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy), min = r + o.r;
+      if (d >= min || d === 0) return;
+      const nx = dx / d, ny = dy / d, ia = 1 / fm, ib = 1 / m, it = ia + ib;
+      x -= nx * (min - d) * ia / it; y -= ny * (min - d) * ia / it;
+      const rvn = -(vx * nx + vy * ny);
+      if (rvn < 0) { const j = -(1 + e) * rvn / it; vx -= j * nx * ia; vy -= j * ny * ia; gone.add(o); }
+    };
+    for (let n = 0; n < 3200; n++) {
+      sp = Math.hypot(vx, vy);
+      if (sp <= C.STOP_SPEED) break;
+      // integrate()
+      T += H;
+      const mf = gf * (T > C.LATE_ROLL ? 1 + (T - C.LATE_ROLL) * 2 : 1);
+      const ns = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * mf * H);
+      vx *= ns / sp; vy *= ns / sp;
+      const ox = x, oy = y;
+      x += vx * H; y += vy * H;
+      if (x - r < C.L) { x = C.L + r; if (vx < 0) { const i = -vx; vx = i * EW; cushionAt(i, EW); } }
+      if (x + r > C.R) { x = C.R - r; if (vx > 0) { const i = vx; vx = -i * EW; cushionAt(i, EW); } }
+      if (y - r < C.T) { y = C.T + r; if (vy < 0) { const i = -vy; vy = i * EW; cushionAt(i, EW); } }
+      if (y + r > C.B) { y = C.B - r; if (vy > 0) { const i = vy; vy = -i * EW; cushionAt(i, EW); } }
+      // tunnelEnter(): 짝 구멍으로 건너뛴다 (땅속에 있는 동안도 시간은 간다)
+      if (run.tunnels.length && tunN < C.TUNNEL_MAX && Math.hypot(vx, vy) >= C.TUNNEL_MIN) {
         if (tunOut && Math.hypot(x - tunOut.x, y - tunOut.y) >= C.HOLE_R + 6) tunOut = null;
         if (!tunOut) for (const tn of run.tunnels) for (const [a, b] of [[tn.a, tn.b], [tn.b, tn.a]])
-          if (!tunOut && Math.hypot(x - a.x, y - a.y) < C.HOLE_R) { x = b.x; y = b.y; tunOut = b; tunN++; sp *= C.TUNNEL_KEEP; holes.push(a, b); }
+          if (!tunOut && Math.hypot(x - a.x, y - a.y) < C.HOLE_R) { x = b.x; y = b.y; tunOut = b; tunN++; vx *= C.TUNNEL_KEEP; vy *= C.TUNNEL_KEEP; T += C.TUNNEL_T; holes.push(a, b); }
       }
-      if (x - r < C.L) { x = C.L + r; sp = bounce(-ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
-      if (x + r > C.R) { x = C.R - r; sp = bounce(ux * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; ux = -ux; }
-      if (y - r < C.T) { y = C.T + r; sp = bounce(-uy * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; uy = -uy; }
-      if (y + r > C.B) { y = C.B - r; sp = bounce(uy * sp) ? Math.min(cap, sp * C.CUSHION_E) : sp * C.E_WALL; uy = -uy; }
-      for (const { o, e, cush: cu } of bumpers) {
-        const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy);
-        if (d >= r + o.r || d === 0) continue;
-        const nx = dx / d, ny = dy / d, un = ux * nx + uy * ny;
-        if (o.hay && (broke.includes(o) || (o.hp <= 1 && -un * sp >= C.HAY_HIT))) { if (!broke.includes(o)) broke.push(o); continue; }   // 부수고 지나감
-        x = o.x + nx * (r + o.r); y = o.y + ny * (r + o.r);
-        if (un >= 0) continue;
-        const wx = ux - (1 + e) * un * nx, wy = uy - (1 + e) * un * ny, wl = Math.hypot(wx, wy) || 1;
-        const pre = sp;
-        ux = wx / wl; uy = wy / wl; sp = Math.min(cap, sp * wl);
-        if (cu && bounce(-un * pre)) sp = Math.min(cap, Math.max(sp, pre * C.CUSHION_E));
-        if (o.crystal) sp = Math.max(sp, C.MAX_SPEED * 0.9);
+      // slopePush()
+      if (run.slopes.length) {
+        const k = slopeK(Math.hypot(vx, vy)), sz = k ? slopeAt(x, y) : null;
+        if (sz) {
+          vx += sz.dx * C.SLOPE_A * k * H; vy += sz.dy * C.SLOPE_A * k * H;
+          const s0 = Math.hypot(vx, vy);
+          if (s0 > cap) { vx *= cap / s0; vy *= cap / s0; }
+        }
       }
-      for (const k of kegs) if (!kegHits.includes(k) && Math.hypot(k.x - x, k.y - y) < r + k.r) kegHits.push(k);
+      // 몬스터: 다가가며 세게(25 넘게) 닿으면 거기서 끝 (onFarmerHit). 살짝 스치면 맞지 않고 튕겨 지나간다
       if (pierce) { for (const e of es) if (!passed.includes(e) && Math.hypot(e.x - x, e.y - y) < r + e.r) passed.push(e); }
-      else { target = es.find(e => Math.hypot(e.x - x, e.y - y) < r + e.r); if (target) break; }
+      else {
+        for (const e of es) {
+          if (gone.has(e)) continue;
+          const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy);
+          if (d >= r + e.r || d === 0) continue;
+          if ((vx * dx + vy * dy) / d >= 25) { target = e; break; }
+          hitBody(e, e.def.bouncy ? 1.25 : C.E_ENEMY, e.m);
+        }
+        if (target) break;
+      }
+      for (const c of cows()) if (!gone.has(c)) hitBody(c, 0.7, c.m);
+      // 움직이지 않는 것들 (physics 와 같은 차례: 바위 목록 → 양 → 닭장)
+      for (const o of run.rocks) {
+        if (o.gone || gone.has(o)) continue;
+        if (o.keg) { if (!lit.has(o) && Math.hypot(o.x - x, o.y - y) < r + o.r) { kegHits.push(o); lightAt(o, T); } continue; }   // 농부는 통을 뚫고 지나가며 터뜨린다
+        if (o.hay) {
+          const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy), h0 = hpLeft.has(o) ? hpLeft.get(o) : o.hp;
+          if (h0 <= 1 && d < r + o.r && d > 0 && -(vx * dx + vy * dy) / d >= C.HAY_HIT) { gone.add(o); continue; }   // 부수고 지나감
+          const imp = hitStatic(o, EW, true);
+          if (imp >= C.HAY_HIT) { hpLeft.set(o, h0 - 1); if (h0 - 1 <= 0) gone.add(o); }
+          continue;
+        }
+        if (o.crystal) {   // 수정: 거의 처음 빠르기로 다시 튕겨 나간다 (onCrystalHit)
+          if (hitStatic(o, 1, true) >= 30) { const s0 = Math.hypot(vx, vy), want = Math.max(s0, C.MAX_SPEED * 0.9); if (s0 > 1) { vx *= want / s0; vy *= want / s0; } }
+          continue;
+        }
+        hitStatic(o, EW, true);
+      }
+      for (const a of sheeps()) hitStatic(a, C.E_SHEEP, false);
+      for (const a of cages()) {
+        if (gone.has(a)) continue;
+        const imp = hitStatic(a, EW, false);
+        if (imp > 25) { const h0 = hpLeft.has(a) ? hpLeft.get(a) : a.hp, left = h0 - (imp >= C.HEAVY_HIT_SPEED ? 2 : 1); hpLeft.set(a, left); if (left <= 0) gone.add(a); }
+      }
+      if (booms.length) boomUntil();
+      sp = Math.hypot(vx, vy);
+      if (aimTrace) aimTrace.push([x, y, sp]);
       // 연못: 빠르게 들어가면 빠지는 곳에 빨간 ×, 느리면 가장자리에서 멈춘다
       if (run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - C.POND_SINK_IN)) { if (sp >= C.TEETER_SPEED) splash = { x, y }; break; }
-      if (dist % 7 < st) {
+      dist += Math.min(4, Math.hypot(x - ox, y - oy));
+      if (dist >= nextDot) {
+        nextDot += 7;
         ctx.globalAlpha = Math.max(0.25, Math.min(1, sp / 70));
         ctx.fillStyle = 'rgba(30,20,10,0.55)';
         if (cush) {   // 쿠션 뒤: 한 칸 큰 금빛 점
@@ -3000,6 +3121,7 @@
         }
       }
     }
+    sp = Math.hypot(vx, vy); ux = vx / (sp || 1); uy = vy / (sp || 1);
     ctx.globalAlpha = 1;
     if (splash) {
       const cx = Math.round(splash.x), cy = Math.round(splash.y);
@@ -3032,6 +3154,7 @@
       ctx.globalAlpha = 0.55 + 0.45 * blink;
       pixelRingLine(px, py, C.PULL_R, held.color);
       ctx.globalAlpha = 1;
+      for (const e of yankTargets(px, py)) { markCorners(e, held.color); previewStatus(e, 'yank'); }   // 뽑혀 나올 두더지
       for (const e of pullTargets(px, py)) {
         markCorners(e, held.color);
         const d = Math.hypot(px - e.x, py - e.y);
@@ -3699,13 +3822,15 @@
     if (state !== 'play' || paused) return;   // 설정 창이 열려 있으면 창의 버튼으로만
     if (run.phase !== 'aim') return;
     const [x, y] = toLogical(e);
-    aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y, maxLen: 0, tier: 0, tierT: 0 };
+    aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y, maxLen: 0, tier: 0, tierT: 0, hist: [{ t: performance.now(), x, y }] };
     try { stage.setPointerCapture(e.pointerId); } catch (_) { /* 손가락이 이미 떨어진 경우 등 */ }
     e.preventDefault();
   });
   stage.addEventListener('pointermove', e => {
     if (!aim || e.pointerId !== aim.id) return;
     [aim.cx, aim.cy] = toLogical(e);
+    aim.hist.push({ t: performance.now(), x: aim.cx, y: aim.cy });
+    if (aim.hist.length > 24) aim.hist.shift();
     const len = Math.hypot(aim.sx - aim.cx, aim.sy - aim.cy);
     aim.maxLen = Math.max(aim.maxLen, len);
     if (state === 'play' && run.phase === 'aim') setTier(tierOf(len, aim.tier));
@@ -3790,12 +3915,14 @@
     alive,
     shoot(dx, dy, power) { if (state === 'play' && run.phase === 'aim') launchWith(dx, dy, power); },
     // 연쇄를 노리는 봇: (dx,dy) 쪽으로 tier 칸 힘으로 당겼을 때 조준선 미리보기 — kind 'clash'|'slam'|'drown'|'keg'|null, target 처음 맞을 몬스터
-    peek(dx, dy, tier) {
+    peek(dx, dy, tier, trace) {
       if (state !== 'play' || run.phase !== 'aim' || aim) return null;
       const f = run.farmer, d = Math.hypot(dx, dy) || 1, len = C.POWER_TIERS[tier - 1].at + 2;
       aim = { id: -1, sx: f.x, sy: f.y, cx: f.x - dx / d * len, cy: f.y - dy / d * len, maxLen: len, tier, tierT: 0 };
+      aimTrace = trace ? [] : null;
       run.pushPreview = null; const target = drawAimLine(); aim = null;
-      return { kind: run.pushPreview, target: target || null };
+      const path = aimTrace; aimTrace = null;
+      return { kind: run.pushPreview, target: target || null, path };
     },
     arm() { if (run && run.phase === 'aim') { run.farmer.gauge = 100; onDock(); } },
     pick(i) { if (run && run.phase === 'aim' && run.basket[i]) { run.basket[i].in = true; run.pick = i; updateDock(); } },   // 테스트 봇: 바구니 칸 쥐기
