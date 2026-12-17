@@ -48,7 +48,7 @@
     <div class="lmenu">
       <button id="btnStages" class="start"><i class="play"></i><span>게임 시작</span></button>
       <button id="btnFarm" class="sq"><i id="farmIcon"></i><span>내 농장</span><b id="farmNew" class="new hidden">NEW</b></button>
-      <button id="btnDex" class="sq"><img id="dexIcon" alt=""><span>몬스터 도감</span><b id="dexNew" class="new hidden">NEW</b></button>
+      <button id="btnDex" class="sq"><img id="dexIcon" alt=""><span>도감</span><b id="dexNew" class="new hidden">NEW</b></button>
     </div>
     <div id="tapStart" class="tapgo">화면을 눌러 시작</div>
   </div>
@@ -91,7 +91,7 @@
     </div>
   </div>
 
-  <!-- 몬스터 도감: 위는 고른 몬스터 크게(누르면 움찔), 아래는 장마다 카드 (못 만난 건 그림자, 새로 잡은 건 코인 받기) -->
+  <!-- 도감: 위는 고른 몬스터·채소 크게(몬스터는 누르면 움찔, 채소는 다시 자람), 아래는 탭(몬스터 | 채소) + 카드 (못 만난 건 그림자, 새 카드는 코인 받기) -->
   <div id="dex" class="overlay hidden">
     <canvas id="dexCanvas" width="144" height="146"></canvas>
     <div class="ctop">
@@ -102,6 +102,7 @@
     <div id="dexName" class="ribbon"><span></span></div>
     <div id="dexNote"><p id="dexDesc"></p><span id="dexSub"></span></div>
     <div class="panel wood cpanel">
+      <div id="dexTabs" class="ctabs"></div>
       <div id="dexBody" class="cbody"></div>
     </div>
   </div>

@@ -128,6 +128,7 @@ G.COINS = {
   newStar: 20,      // 처음 받는 별 하나마다
   dex: 15,          // 몬스터 도감: 처음 잡은 몬스터 카드를 눌러 받는 코인
   dexBoss: 50,      //   두목
+  dexCrop: 15,      // 채소 도감: 처음 거둔 작물 카드
   // 잘 쏜 한 발 (멈춘 자리에서 쏟아진다): 한 발에 3 HIT 부터 (HIT − 2) × 2, 쿠션으로 맞힐 때·풍덩마다 + 2
   shotHit: 2, shotTrick: 2,
 };
@@ -281,12 +282,18 @@ G.ANIMALS = {
 // (2026-12-16: 양배추 '미끌'은 알아보기 어렵고, 빨간 무 '폴짝'은 연못 판 전용이라 둘 다 바꿨다)
 // label 은 머리 위 골탕 이름(짧게), icon = 머리 위·조준선 표시 그림 (game.js STATUS_ART)
 // (밀 탄막은 호박 쾅과 겹쳐서 뺐다)
+// desc = 채소 도감 소개 (사전 말투, 문장마다 한 줄)
 G.CROPS = {
-  carrot:    { name: '당근',    power: 'burn', label: '불붙이기', color: '#f77622' },
-  sunflower: { name: '해바라기', power: 'zap',  label: '찌릿',    color: '#fee761' },
-  pumpkin:   { name: '호박',    power: 'boom', label: '쾅',      color: '#ff6a2a' },
-  cabbage:   { name: '양배추',   power: 'big',  label: '왕 양배추', color: '#63c74d' },
-  radish:    { name: '빨간 무',  power: 'pull', label: '끌어모으기', color: '#e43b44' },
+  carrot:    { name: '당근',    power: 'burn', label: '불붙이기', color: '#f77622',
+               desc: '쥐고 구르면 농부 몸에 불이 붙는다. 부딪힌 몬스터는 두 차례 불에 타며 다친다.' },
+  sunflower: { name: '해바라기', power: 'zap',  label: '찌릿',    color: '#fee761',
+               desc: '처음 부딪힌 몬스터와 가까운 둘에 번개가 친다. 번개를 맞으면 한 차례 움직이지 못한다.' },
+  pumpkin:   { name: '호박',    power: 'boom', label: '쾅',      color: '#ff6a2a',
+               desc: '처음 부딪힌 자리에서 터져 둘레 몬스터가 다친다. 아무것도 못 맞히면 멈춘 자리에서 터진다.' },
+  cabbage:   { name: '양배추',   power: 'big',  label: '왕 양배추', color: '#63c74d',
+               desc: '쥐고 구르면 농부가 큰 양배추 공이 된다. 크고 무거워서 여러 마리를 세게 밀어낸다.' },
+  radish:    { name: '빨간 무',  power: 'pull', label: '끌어모으기', color: '#e43b44',
+               desc: '처음 부딪힌 자리로 둘레 몬스터를 끌어모은다. 연못가에서 쓰면 몬스터가 물에 빠지기도 한다.' },
 };
 // 저절로 심는 작물
 G.cropPool = () => Object.keys(G.CROPS);

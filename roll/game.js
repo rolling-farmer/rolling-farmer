@@ -318,7 +318,7 @@
       cagesTotal: 0, cagesBroken: 0, boss: null, extraShot: false,
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
       hitstop: 0, shake: 0, seen: new Set(), hand: null, tutSkill: false, result: null,
-      basket: [], pick: -1, cropFx: [], parts: [], bolts: [], stars: [], fullShown: false, pulls: [], newMons: [], thieves: [],   // 바구니 {type, in}, pick = 쥔 칸
+      basket: [], pick: -1, cropFx: [], parts: [], bolts: [], stars: [], fullShown: false, pulls: [], newMons: [], newCrops: [], thieves: [],   // 바구니 {type, in}, pick = 쥔 칸
       slowT: 0, slowX: 0, slowY: 0, slams: 0, stampT: 0, finisher: false,
     };
     run.theme = st && st.ch === 2 ? 'cave' : 'farm';
@@ -1248,6 +1248,7 @@
     const def = G.CROPS[c.type];
     run.crops.splice(run.crops.indexOf(c), 1);
     run.harvested++;
+    if (G.Save.harvest(c.type)) run.newCrops.push(c.type);   // 채소 도감 (처음 거둔 종류는 결과 판넬에 카드)
     const item = { type: c.type, in: false };
     run.basket.push(item);
     run.cropFx.push({ item, x: c.x, y: c.y - 4, x0: c.x, y0: c.y - 4, t: 0, s: 1 });
@@ -1825,7 +1826,7 @@
     const coins = { kill: run.coins, clear: G.COINS.clear, star: rec.newStars * G.COINS.newStar, newStars: rec.newStars };
     coins.total = coins.kill + coins.clear + coins.star;
     G.Save.addCoins(coins.total);
-    run.result = { win: true, stage: run.stageIdx, stars, n, conds, skills: rec.skills, coins, score: run.score, newMons: run.newMons.slice(),
+    run.result = { win: true, stage: run.stageIdx, stars, n, conds, skills: rec.skills, coins, score: run.score, newMons: run.newMons.slice(), newCrops: run.newCrops.slice(),
                    kept: livesLeft(), lives: C.LIFE_XS.length };
     // 클리어 도장: 크게 떨어져 쾅 찍힌다 (찍히는 순간 흔들림·소리는 update 의 stampT)
     ui.stamp.classList.remove('go'); void ui.stamp.offsetWidth; ui.stamp.classList.add('go');
@@ -2010,7 +2011,7 @@
   function fail() {
     const coins = { kill: run.coins, clear: 0, star: 0, newStars: 0, total: run.coins };
     G.Save.addCoins(coins.total);
-    run.result = { win: false, stage: run.stageIdx, score: run.score, coins, conds: starStates(false), newMons: run.newMons.slice() };
+    run.result = { win: false, stage: run.stageIdx, score: run.score, coins, conds: starStates(false), newMons: run.newMons.slice(), newCrops: run.newCrops.slice() };
     showResult();
   }
 

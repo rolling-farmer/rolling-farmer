@@ -1,5 +1,5 @@
 // 굴러라 농부 — 저장 (localStorage 'roll.save' 하나)
-// 스테이지별 최고 별, 코인, 산 꾸미기, 내 농부 모습, 고른 필살기, 튜토리얼 완료 여부, 몬스터 도감.
+// 스테이지별 최고 별, 코인, 산 꾸미기, 내 농부 모습, 고른 필살기, 튜토리얼 완료 여부, 몬스터·채소 도감.
 // 열린 필살기는 별 기록에서 계산한다.
 window.G = window.G || {};
 
@@ -29,7 +29,23 @@ G.Save = (function () {
       o.dex = {};
       G.STAGES.forEach((st, i) => { if (o.stars[i] > 0) for (const t of stageMonsters(st)) o.dex[t] = o.dex[t] || { n: 0, got: false }; });
     }
+    // 채소 도감 { 작물: { n: 거둔 수, got: 첫 수확 코인을 받았나 } }. 몬스터 도감과 같이, 도감 전에 깬 판의 작물은 거둔 걸로 (수는 0 부터)
+    if (!o.crops) {
+      o.crops = {};
+      G.STAGES.forEach((st, i) => { if (o.stars[i] > 0) for (const t of stageCrops(st)) o.crops[t] = o.crops[t] || { n: 0, got: false }; });
+    }
     return o;
+  }
+  // 그 판에 나오는 작물 종류 (cropTypes · 손 배치 작물, 자동 배치인데 cropTypes 가 없으면 전부)
+  function stageCrops(st) {
+    const out = new Set(st.cropTypes || []);
+    let auto = false;
+    for (const w of st.waves) {
+      if (w.place && w.place.crops) for (const c of w.place.crops) out.add(c[0]);
+      else if (w.crops !== 0) auto = true;
+    }
+    if (auto && !st.cropTypes) Object.keys(G.CROPS).forEach(t => out.add(t));
+    return [...out].filter(t => G.CROPS[t]);
   }
   // 그 판에 나오는 몬스터 종류 (웨이브·손 배치·버티기 지원군·두목이 부르는 부하·갈라지는 작은 슬라임)
   function stageMonsters(st) {
@@ -143,7 +159,9 @@ G.Save = (function () {
     // 몬스터 도감
     stageMonsters,
     dex: t => d.dex[t] || null,
-    dexNew: () => Object.values(d.dex).some(o => !o.got),
+    dexNew: () => Object.values(d.dex).some(o => !o.got) || Object.values(d.crops).some(o => !o.got),
+    monNew: () => Object.values(d.dex).some(o => !o.got),
+    cropNew: () => Object.values(d.crops).some(o => !o.got),
     // 잡았다: 처음이면 true (도감에 새 카드)
     catchMon(t) {
       const first = !d.dex[t];
@@ -161,6 +179,26 @@ G.Save = (function () {
       d.coins += n;
       write();
       return n;
+    },
+
+    // 채소 도감
+    stageCrops,
+    crop: t => d.crops[t] || null,
+    // 거뒀다: 처음이면 true (도감에 새 카드)
+    harvest(t) {
+      const first = !d.crops[t];
+      const o = d.crops[t] || (d.crops[t] = { n: 0, got: false });
+      o.n++;
+      write();
+      return first;
+    },
+    claimCrop(t) {
+      const o = d.crops[t];
+      if (!o || o.got) return 0;
+      o.got = true;
+      d.coins += G.COINS.dexCrop;
+      write();
+      return G.COINS.dexCrop;
     },
 
     tut: k => !!d.tut[k],

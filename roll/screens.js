@@ -251,7 +251,7 @@ G.Fade = (function () {
     $('dexNew').classList.toggle('hidden', !Save.dexNew());
   }
 
-  // ---------------------------------------------------------------- 몬스터 도감 (그림·카드는 dex.js)
+  // ---------------------------------------------------------------- 도감 (몬스터 · 채소, 그림·카드는 dex.js)
   let dexFrom = 'menu';   // 뒤로 가면 돌아갈 곳 (로비 · 결과 판넬)
   function openDex(type) {
     S.init();
@@ -787,12 +787,12 @@ G.Fade = (function () {
     if (r.skills && r.skills.length) Save.setSkill(r.skills[r.skills.length - 1]);
     const cards = (r.skills || []).map(k =>
       `<div class="unlock"><img class="fx" src="${A.vfxIcon(SK[k].icon)}" alt=""><div><b>새 필살기!</b><br>${SK[k].name}</div></div>`);
-    // 처음 잡은 몬스터: 도감 카드 (누르면 도감으로)
-    const nm = r.newMons || [];
+    // 처음 잡은 몬스터·처음 거둔 작물: 도감 카드 하나 (누르면 도감의 그 칸으로)
+    const nm = [...(r.newMons || []), ...(r.newCrops || [])];
     if (nm.length) {
-      const d = G.ENEMY_DEFS[nm[0]];
-      cards.push(`<button id="btnResDex" class="unlock dexnote"><img src="${G.Dex.thumb(nm[0], true).src}" alt="">` +
-        `<div><b>도감 등록!</b><br>${d.name}${nm.length > 1 ? ` 외 ${nm.length - 1}` : ''}</div></button>`);
+      const k = nm[0], crop = !!G.CROPS[k], th = crop ? G.Dex.cropThumb(k, true) : G.Dex.thumb(k, true);
+      cards.push(`<button id="btnResDex" class="unlock dexnote"><img src="${th.src}" alt=""${crop ? ` style="height:calc(var(--u) * ${th.h})"` : ''}>` +
+        `<div><b>도감 등록!</b><br>${crop ? G.CROPS[k].name : G.ENEMY_DEFS[k].name}${nm.length > 1 ? ` 외 ${nm.length - 1}` : ''}</div></button>`);
     }
     if (canBuySomething()) cards.push(`<button id="btnResCloset" class="unlock shopnote"><img src="${A.portrait(Save.look())}" alt=""><div><b>살 수 있는 꾸미기가 있어요</b></div></button>`);
     $('resUnlock').innerHTML = cards.join('');
