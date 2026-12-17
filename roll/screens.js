@@ -1,6 +1,6 @@
 // 굴러라 농부 — 화면 전환: 타이틀(로비), 내 농장(내 농부 꾸미기 · 사기), 스테이지 선택, 결과
 // 전투 자체는 game.js (G.game) 가 맡는다.
-// 스테이지는 누르면 바로 시작한다. 목표·별 조건을 미리 글로 설명하지 않고, 해 보면서 알게 한다.
+// 스테이지는 누르면 내 농부가 그 칸까지 굴러간 뒤 바로 시작한다(출발 준비 화면 없음). 목표·별 조건을 미리 글로 설명하지 않고, 해 보면서 알게 한다.
 // 화면 넘김 (G.Fade.to): 어둡게 덮고(0.28초) → 그 사이에 화면을 바꾸고 → 잠깐 뒤 걷힌다(0.4초).
 // 화면이 한 프레임에 탁 바뀌면 성급하게 느껴져서, 로비·지도·판·내 농장 사이를 오갈 때 모두 이걸 거친다.
 // 덮여 있는 동안은 다른 단추를 눌러도 먹지 않는다 (두 번 눌러 두 번 넘어가는 일 없게).
@@ -620,16 +620,20 @@ G.Fade = (function () {
   }
 
   // ---------------------------------------------------------------- 스테이지 선택
-  // c = 보여 줄 장 (없으면 지금 할 판이 있는 장)
+  // c = 보여 줄 장 (없으면 마지막에 한 판이 있는 장, 아직 안 했으면 지금 할 판이 있는 장)
   function stages(c) {
     G.game.toMenu();
     show('stages');
+    going = false;
     // 지금 할 칸: 열렸는데 아직 못 깬 첫 칸, 다 깼으면 열린 마지막 칸. 내 농부가 그 앞에 선다.
     const nextOpen = G.STAGES.findIndex((_, i) => Save.stageOpen(i) && !Save.cleared(i));
     let cur = nextOpen;
     if (cur < 0) for (let i = G.STAGES.length - 1; i >= 0 && cur < 0; i--) if (Save.stageOpen(i)) cur = i;
     cur = Math.max(0, cur);
-    const ch = G.CHAPTERS[(c || G.STAGES[cur].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
+    // 내 농부가 설 칸: 판을 하고 돌아오면 그 판 (2장까지 왔어도 1장 판을 했으면 1장 지도의 그 칸 — 사용자).
+    // 막 깬 판 바로 다음 칸이 지금 할 칸이면 그 칸 (지도에서 한 칸 굴러가는 연출, 장 끝이면 다음 장으로 굴러 들어온다)
+    const back = played < 0 || (Save.cleared(played) && cur === played + 1) ? cur : played;
+    const ch = G.CHAPTERS[(c || G.STAGES[back].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
     // 지도 음악은 장마다: 1장은 메인 곡, 2장은 동굴 판 곡과 어울리는 지도 곡 (없으면 메인 곡)
     G.Music.play(ch.n === 2 ? 'map2' : 'title');
     // 장 이름은 머리에 두지 않고 리본으로만: 처음 지도를 열 때와 다른 장으로 넘어올 때 내려왔다 올라간다
@@ -637,9 +641,9 @@ G.Fade = (function () {
     shownCh = ch.n;
     $('chapterStars').innerHTML = `<i>★</i>${idx.reduce((n, i) => n + Save.stars(i), 0)}/${ch.count * 3}`;
     // 다 지나온 장이면 내 농부는 마지막 칸 앞 (다음 장으로 가는 길목), 아직 안 온 장이면 첫 칸 앞
-    const P = G.StageMap.nodes(ch.n), curCh = G.STAGES[cur].ch;
+    const P = G.StageMap.nodes(ch.n), backCh = G.STAGES[back].ch;
     const nx = G.CHAPTERS[ch.n], nxOpen = !!nx && Save.stageOpen(nx.from);
-    G.StageMap.show(Save.look(), ch.n, curCh === ch.n ? cur - ch.from : curCh > ch.n ? P.length - 1 : 0, ch.count,
+    G.StageMap.show(Save.look(), ch.n, backCh === ch.n ? back - ch.from : backCh > ch.n ? P.length - 1 : 0, ch.count,
       nx ? (nxOpen ? 'open' : 'locked') : null);
     // 칸은 지도 위 길에 얹는 버튼
     const mark = A.img['icon.indicator'].src;
@@ -662,11 +666,11 @@ G.Fade = (function () {
       html += `<button class="chgo down" data-c="${ch.n - 1}" style="${at(en)}"><span>${ch.n - 1}장</span><i></i></button>`;
     $('stageNodes').innerHTML = html;
     for (const b of $('stageNodes').querySelectorAll('.node:not(.locked)'))
-      b.addEventListener('click', () => { S.init(); fade(() => go(+b.dataset.i)); });
+      b.addEventListener('click', () => pickNode(+b.dataset.i));
     for (const b of $('stageNodes').querySelectorAll('.chgo'))
-      b.addEventListener('click', () => { S.init(); if (!G.Fade.busy) S.jump(); fade(() => stages(+b.dataset.c)); });
+      b.addEventListener('click', () => { S.init(); if (going) return; if (!G.Fade.busy) S.jump(); fade(() => stages(+b.dataset.c)); });
     for (const b of $('stageNodes').querySelectorAll('.chlock'))
-      b.addEventListener('click', () => { S.init(); S.whiff(); G.StageMap.rattle(); });
+      b.addEventListener('click', () => { S.init(); if (going) return; S.whiff(); G.StageMap.rattle(); });
     renderChests(ch.n);
   }
 
@@ -690,6 +694,7 @@ G.Fade = (function () {
   }
   function tapChest(k) {
     S.init();
+    if (going) return;
     const it = G.Chests.list(chestCh)[k];
     if (!it) return;
     if (it.ready) chestPop(G.Chests.open(chestCh, k), 'open');
@@ -750,7 +755,20 @@ G.Fade = (function () {
     renderChests(chestCh);
   }
 
-  const go = i => G.game.startStage(i, Save.skill());   // 출발 준비 화면 없이 바로
+  let played = -1;   // 마지막에 한 판 (지도로 돌아올 때 그 판이 있는 장·칸으로)
+  const go = i => { played = i; G.game.startStage(i, Save.skill()); };   // 출발 준비 화면 없이 바로
+
+  // 지도 칸을 누르면: 내 농부가 길을 따라 그 칸까지 굴러가고(앞뒤 어느 쪽이든, 멀어도 0.8초 안), 닿으면 판 시작.
+  // 굴러가는 동안 다른 단추는 안 먹고, 칸을 또 누르면 바로 닿는다
+  let going = false;
+  function pickNode(i) {
+    S.init();
+    if (G.Fade.busy) return;
+    if (going) { G.StageMap.hurry(); return; }
+    going = true;
+    S.launch(2);
+    G.StageMap.goTo(i - G.chapterOf(i).from, () => { if (!fade(() => { going = false; go(i); })) going = false; });
+  }
 
   let shownCh = 0;
   // fade: 다른 장으로 넘어올 때만 지도가 어둠에서 밝아진다 (처음 열 때는 리본만)
@@ -845,7 +863,7 @@ G.Fade = (function () {
     if (current === 'stages' && !$('chestPop').classList.contains('hidden')) {
       if (ok || k === 'Escape') { closeChest(false); return true; }
     }
-    if (current === 'stages' && k === 'Escape') { fade(title); return true; }
+    if (current === 'stages' && k === 'Escape') { if (!going) fade(title); return true; }
     if (current === 'dex' && k === 'Escape') { fade(dexBack); return true; }
     if (current === 'result') {
       if (ok) { fade(last.win && last.stage + 1 < G.STAGES.length ? next : retry); return true; }
@@ -864,7 +882,7 @@ G.Fade = (function () {
   $('btnSettingsOk').addEventListener('click', closeSettings);
   $('lobbyCoins').addEventListener('click', () => fade(openShop));
   $('btnClosetBack').addEventListener('click', () => fade(closetBack));
-  $('btnStagesBack').addEventListener('click', () => fade(() => title()));
+  $('btnStagesBack').addEventListener('click', () => { if (!going) fade(() => title()); });
   $('btnNext').addEventListener('click', () => fade(next));
   $('btnResRetry').addEventListener('click', () => fade(retry));
   $('btnResList').addEventListener('click', () => fade(() => stages()));

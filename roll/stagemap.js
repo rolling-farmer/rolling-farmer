@@ -5,7 +5,8 @@
 //            횃불이 비추는 데만 밝다. 광차 레일·광석·수정·해골 뼈·두더지 흙더미(가끔 두더지가 고개를 내민다),
 //            맨 위 벽의 갱도 입구로 길이 들어간다. 아직 없는 판 앞은 나무 울타리로 막고, 그 뒤 횃불은 꺼져 있다.
 // 칸(버튼)은 screens.js가 HTML로 얹고, 여기서는 풍경과 내 농부만 그린다.
-// 내 농부는 지금 할 칸 바로 앞 길 위에 서 있고, 새 칸이 열린 뒤 지도로 오면 그 칸까지 굴러간다.
+// 내 농부는 마지막에 한 칸(처음엔 지금 할 칸) 바로 앞 길 위에 서 있고, 새 칸이 열린 뒤 지도로 오면 그 칸까지 굴러간다.
+// 칸을 누르면 그 칸까지 길을 따라 굴러간 뒤 판이 시작된다 (goTo).
 // 앞 장을 다 깨고 처음 오면 화면 아래에서 굴러 들어온다.
 (function () {
   const A = G.Assets, S = G.Scene;
@@ -78,7 +79,7 @@
   const rand = (a, b) => a + Math.random() * (b - a);
 
   let clouds = [], birds = [], birdT = 2, animals = [], trees = [], hearts = [], vfx = [], crops = [], duck = null, moles = [], bats = [];
-  const farmer = { s: 0, x: 0, y: 0, facing: 1, anim: 'idle', at: 0, node: -1, ch: 0, travel: null, cheer: 0, puff: 0 };
+  const farmer = { s: 0, x: 0, y: 0, facing: 1, anim: 'idle', at: 0, node: -1, ch: 0, travel: null, cheer: 0, puff: 0, arrive: null, arriveT: 0 };
   const route = () => built[ch].route;
   let shade = S.makeCanvas(W, H);   // 동굴 어둠 (빛 자리만 뚫는다) — 화면 밖 띠까지
 
@@ -325,19 +326,42 @@
 
   function place(i) {
     const f = farmer, p = S.along(route(), standS(i));
-    Object.assign(f, { s: p.s, x: p.x, y: p.y, node: i, ch, travel: null, cheer: 0 });
+    Object.assign(f, { s: p.s, x: p.x, y: p.y, node: i, ch, travel: null, cheer: 0, arrive: null });
     f.facing = map.nodes[i][0] >= p.x ? 1 : -1;
     setAnim('idle');
+  }
+
+  // 칸을 눌렀을 때: 그 칸까지 굴러가서(뒤로도) 닿으면 done. 멀면 빨리 굴러서 0.8초 안에 닿는다.
+  // 이미 그 칸 앞이면 제자리에서 폴짝 뛰고 바로
+  function goTo(i, done) {
+    const f = farmer, to = standS(i), dist = Math.abs(to - f.s);
+    if (dist < 1) {
+      Object.assign(f, { travel: null, node: i, cheer: 0.4, arrive: done, arriveT: 0.22 });
+      setAnim('jump');
+      return;
+    }
+    f.travel = { to, node: i, delay: 0, v: Math.max(110, dist / 0.8), done };
+    f.arrive = null;
+  }
+  // 굴러가는 중에 또 누르면 바로 닿는다
+  function hurry() {
+    const f = farmer, tr = f.travel;
+    if (tr && tr.done) { tr.delay = 0; tr.v = 1e6; }
+    else if (f.arrive) f.arriveT = 0;
   }
 
   function updateFarmer(dt) {
     const f = farmer;
     f.at += dt;
+    if (f.arrive) {
+      f.arriveT -= dt;
+      if (f.arriveT <= 0) { const fn = f.arrive; f.arrive = null; fn(); }
+    }
     if (f.travel) {
       const tr = f.travel;
       if (tr.delay > 0) { tr.delay -= dt; return; }
-      const px = f.x;
-      f.s = Math.min(tr.to, f.s + 90 * dt);
+      const px = f.x, v = (tr.v || 90) * dt;
+      f.s = tr.to >= f.s ? Math.min(tr.to, f.s + v) : Math.max(tr.to, f.s - v);
       const p = S.along(route(), f.s);
       f.x = p.x; f.y = p.y;
       if (Math.abs(p.x - px) > 0.02) f.facing = p.x > px ? 1 : -1;
@@ -348,11 +372,12 @@
         if (trailVfx) addVfx(trailVfx, f.x + rand(-2, 2), f.y - 6 + rand(-2, 2), { fps: 32, a: 0.95, back: true });
         else addVfx('Smoke and Dust/Dust Cloud', f.x, f.y + 2, { fps: 30, a: 0.55, back: true });
       }
-      if (f.s >= tr.to) {
+      if (f.s === tr.to) {
         f.node = tr.node; f.travel = null; f.cheer = 0.75;
         f.facing = map.nodes[f.node][0] >= f.x ? 1 : -1;
         setAnim('jump');
         addVfx('Pickups and UI/Star Burst', f.x, f.y - 12);
+        if (tr.done) { f.arrive = tr.done; f.arriveT = 0.18; }   // 닿아서 폴짝 뛰는 게 보이고 나서 판으로
       }
     } else if (f.cheer > 0) {
       f.cheer -= dt;
@@ -626,6 +651,8 @@
 
   G.StageMap = {
     show,
+    goTo,
+    hurry,
     nodes: c => MAPS[c].nodes,
     exit: c => MAPS[c].exit || null,     // 다음 장으로 가는 자리 (윗 울타리 문)
     gate: c => MAPS[c].gate != null ? [MAPS[c].gate + 8, LAND_Y - 4] : null,   // 닫힌 문 가운데 (자물쇠 누르는 자리)
