@@ -1410,11 +1410,23 @@
     }
   }
 
-  // 찌릿을 맞을 몬스터: 처음 맞은 몬스터 + 그와 가장 가까운 둘 (조준선 미리보기도 같은 걸 쓴다)
+  // 찌릿을 맞을 몬스터: 처음 맞은 몬스터에서 바로 곁(ZAP_R 안)의 몬스터로 옮아가며 모두 ZAP_TARGETS 마리까지.
+  // 곁에 아무도 없으면 거기서 끊긴다 (예전엔 거리와 상관없이 가장 가까운 둘이라 화면 반대편 몬스터까지 맞았다 — 사용자).
+  // 아무것도 못 맞히고 멈췄으면 멈춘 자리 곁부터. 조준선 미리보기도 같은 걸 쓴다
   function zapTargets(x, y, first) {
-    const cx = first ? first.x : x, cy = first ? first.y : y;
-    const rest = solid().filter(e => e !== first).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
-    return (first ? [first, ...rest] : rest).slice(0, C.ZAP_TARGETS);
+    const out = first ? [first] : [], pool = solid().filter(e => e !== first);
+    let cx = first ? first.x : x, cy = first ? first.y : y;
+    while (out.length < C.ZAP_TARGETS) {
+      let best = null, bd = C.ZAP_R;
+      for (const e of pool) {
+        if (out.includes(e)) continue;
+        const d = Math.hypot(e.x - cx, e.y - cy) - e.r;
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (!best) break;
+      out.push(best); cx = best.x; cy = best.y;
+    }
+    return out;
   }
   function zap(x, y, first) {
     const ts = zapTargets(x, y, first);
