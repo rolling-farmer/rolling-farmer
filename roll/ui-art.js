@@ -186,6 +186,13 @@ window.G = window.G || {};
   const STAR_OFF = { Y: 'N', y: 'n', o: 'K', w: 'g' };
 
   // 아이콘 (버튼용, 진한 밤색 한 색 + 조금의 빛)
+  const SAY_TAIL = [
+    'kRRRRRk',
+    '.kRRRk.',
+    '..kRk..',
+    '...k...',
+  ];
+
   const ICON = {
     gear: [
       '....bbb....',
@@ -397,6 +404,7 @@ window.G = window.G || {};
     const vars = {
       '--ui-panel': url(woodPanel()),
       '--ui-paper': url(paperRow()),
+      '--ui-say-tail': url(art(SAY_TAIL)),   // 말풍선 꼬리: 맨 윗줄이 종이 아래 테두리를 덮어 이어진다
       '--ui-card-on': url(paperRow('Y', 'w', 'y')),    // 고른 카드·탭 (노랑)
       '--ui-card-dim': url(paperRow('E', '#', 'R')),   // 안 고른 탭 (진한 양피지)
       '--ui-ribbon': url(ribbon('h', 'p', 'H')),

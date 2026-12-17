@@ -364,6 +364,25 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 }
 #stages > :not(#stageMap) { position: absolute; z-index: 1; }
 #stageNodes { inset: 0; pointer-events: none; }
+/* 칸 단추 위 층: 내 농부·화살표 (stagemap.js). 누르기는 아래로 지나간다 */
+#stageTop { pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; }
+/* 지도에서 내 농부 한마디: 종이 말풍선, 꼬리는 늘 농부 머리 위 (--tail = 몸통 가운데에서 꼬리까지 u) */
+#mapSay {
+  pointer-events: none; opacity: 0; transform: translate(-50%, -100%); transform-origin: 50% 100%;
+  padding: 0 calc(var(--u) * 1); white-space: nowrap;
+  border: calc(var(--u) * 3) solid transparent; border-image: var(--ui-paper) 3 fill / calc(var(--u) * 3) / 0 stretch; image-rendering: pixelated;
+  font-size: calc(var(--u) * 6); font-weight: 700; line-height: 1; color: #3b2615;
+  filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(10, 6, 16, .45));
+}
+#mapSay::after {
+  content: ''; position: absolute; top: calc(100% + var(--u) * 2); left: calc(50% + var(--tail, 0) * var(--u));
+  width: calc(var(--u) * 7); height: calc(var(--u) * 4); margin-left: calc(var(--u) * -3.5);
+  background: var(--ui-say-tail) center / 100% 100% no-repeat; image-rendering: pixelated;
+}
+#mapSay.on { animation: sayPop 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+#mapSay.out { animation: sayOut 0.2s ease-in both; }
+@keyframes sayPop { from { opacity: 0; transform: translate(-50%, -100%) scale(0.3); } to { opacity: 1; transform: translate(-50%, -100%) scale(1); } }
+@keyframes sayOut { from { opacity: 1; transform: translate(-50%, -100%); } to { opacity: 0; transform: translate(-50%, -100%) translateY(calc(var(--u) * -2)); } }
 
 .mtop {
   top: calc(var(--u) * (3 - var(--ey))); left: calc(var(--u) * (3 - var(--ex))); right: calc(var(--u) * (3 - var(--ex)));   /* 화면 위 끝 */
@@ -400,11 +419,6 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 .node.next {
   background: radial-gradient(circle at 50% 32%, #fffbd0 0 28%, #ffd84a 62%, #f0a91e);
   animation: nodePulse 1.2s ease-in-out infinite;
-}
-.node .mark {
-  position: absolute; bottom: 100%; left: 50%; width: calc(var(--u) * 7); margin: 0 0 calc(var(--u) * 2.5) calc(var(--u) * -3.5);
-  image-rendering: pixelated; filter: drop-shadow(0 calc(var(--u) * 0.7) 0 #2a1d12);
-  animation: markBob 0.55s ease-in-out infinite alternate;
 }
 .node.locked {
   color: #7d858b; cursor: default;
@@ -454,7 +468,7 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
   text-shadow: 0 calc(var(--u) * 0.8) 0 #2a1d12, 0 0 calc(var(--u) * 2) rgba(0, 0, 0, 0.6);
 }
 #chapterCard.swap { animation: chCard 1.5s ease-out both; }
-#stages.swap #stageMap, #stages.swap #stageNodes { animation: chFade 0.6s ease-out both; }
+#stages.swap #stageMap, #stages.swap #stageNodes, #stages.swap #stageTop { animation: chFade 0.6s ease-out both; }
 @keyframes chCard {
   0% { opacity: 0; transform: translateY(calc(var(--u) * -30)) scale(0.8); }
   18% { opacity: 1; transform: translateY(0) scale(1.06); }
@@ -466,7 +480,6 @@ button.big { font-size: max(16px, calc(var(--u) * 8)); padding: 0.5em 1.4em; }
 @keyframes chgoUp { to { transform: translateY(calc(var(--u) * -3)); } }
 @keyframes chgoDown { to { transform: translateY(calc(var(--u) * 3)); } }
 @keyframes nodePulse { 0%, 100% { scale: 1; } 50% { scale: 1.08; } }
-@keyframes markBob { from { transform: translateY(0); } to { transform: translateY(calc(var(--u) * -2.5)); } }
 
 /* ---------- 판넬 (결과·설정): 직접 그린 나무 틀 + 리본 + 큰 별 ---------- */
 #result, #pause, #settings { background: rgba(14, 10, 26, 0.72); padding: 0; justify-content: center; }

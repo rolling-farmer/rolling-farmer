@@ -7,6 +7,8 @@
 // 칸(버튼)은 screens.js가 HTML로 얹고, 여기서는 풍경과 내 농부만 그린다.
 // 내 농부는 마지막에 한 칸(처음엔 지금 할 칸) 바로 앞 길 위에 서 있고, 새 칸이 열린 뒤 지도로 오면 그 칸까지 굴러간다.
 // 칸을 누르면 그 칸까지 길을 따라 굴러간 뒤 판이 시작된다 (goTo).
+// 내 농부는 칸 단추보다 위 캔버스(#stageTop)에 그려서 칸에 가리지 않는다. 다음 할 칸 앞에 서 있으면 머리 위에 화살표,
+// 지도를 열면 폴짝 뛰며 한마디(말풍선 #mapSay, 가만히 있으면 가끔 또). 농부를 눌러도 그 칸이 시작된다.
 // 앞 장을 다 깨고 처음 오면 화면 아래에서 굴러 들어온다.
 (function () {
   const A = G.Assets, S = G.Scene;
@@ -70,6 +72,8 @@
   const canvas = document.getElementById('stageMap');
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+  const topCv = document.getElementById('stageTop'), tctx = topCv.getContext('2d');   // 칸 단추 위: 내 농부·화살표
+  const sayEl = document.getElementById('mapSay');
 
   let sky = null, map = null, ch = 0, open = 12;   // open = 이 장에서 실제로 있는 판 수 (뒤는 울타리로 막음)
   let gateState = null, rattleT = 0;   // 윗 울타리 문: 'locked' 이면 닫힌 나무 문 + 자물쇠, 'open' 이면 열린 채 (화살표는 screens.js)
@@ -314,6 +318,44 @@
     bats = map.cave ? [0, 1, 2].map(i => ({ cx: rand(30, 114), cy: rand(80, 150), r: rand(10, 22), w: rand(0.6, 1.1) * (i % 2 ? 1 : -1), ph: rand(0, 6), x: 0, y: 0 })) : [];
   }
 
+  // ---------------------------------------------------------------- 내 농부 한마디
+  // 지도에 올 때: open 그냥 · clear 판을 깨고 다음 칸으로 굴러왔을 때 · lose 지고 왔을 때. 가만히 있으면 가끔 open 에서 하나
+  const LINES = {
+    open: ['가자!', '영차!', '으라차차!', '데굴데굴'],
+    clear: ['다음 밭으로!', '이 기세로!', '해냈다!'],
+    lose: ['한 번 더!', '아깝다!'],
+  };
+  let lastLine = '', sayT = 0, idleT = 10, greetT = -1, mood = 'open', arriveMood = null, nextNode = -1;
+  function speak(kind) {
+    const f = farmer, pool = LINES[kind].filter(l => l !== lastLine);
+    const line = pool[Math.floor(Math.random() * pool.length)];
+    lastLine = line; sayT = 1.7; idleT = rand(9, 13);
+    if (f.anim !== 'jump') { setAnim('jump'); f.cheer = 0.6; }
+    sayEl.textContent = line;
+    sayEl.className = '';
+    // 화면 밖으로 안 나가게 몸통만 옮기고 꼬리는 늘 머리 위
+    const u = topCv.getBoundingClientRect().width / topCv.width || 1, wU = sayEl.offsetWidth / u, bx = G.Frame.bx;
+    const cx = Math.max(-bx + wU / 2 + 2, Math.min(W + bx - wU / 2 - 2, f.x));
+    sayEl.style.left = `calc(var(--u) * ${cx})`;
+    sayEl.style.top = `calc(var(--u) * ${Math.round(f.y - 15)})`;
+    sayEl.style.setProperty('--tail', (f.x - cx).toFixed(1));
+    void sayEl.offsetWidth;
+    sayEl.className = 'on';
+  }
+  function hideSay() {
+    if (sayEl.className === 'on') sayEl.className = 'out';
+    sayT = 0;
+  }
+  function updateSay(dt) {
+    const f = farmer, busy = f.travel || f.arrive;
+    if (sayT > 0) { sayT -= dt; if (sayT <= 0 || f.travel) hideSay(); return; }
+    if (busy) return;
+    if (greetT > 0) { greetT -= dt; if (greetT <= 0) speak(mood); return; }
+    idleT -= dt;
+    if (idleT <= 0) speak('open');
+  }
+  const showArrow = () => nextNode >= 0 && farmer.node === nextNode && !farmer.travel && !farmer.arrive && sayT <= 0;
+
   function addVfx(name, x, y, o) {
     const v = A.vfx(name);
     vfx.push(Object.assign({ img: v.img, n: v.n, x, y, t: 0, fps: 24, a: 1, back: false }, o || {}));
@@ -342,6 +384,7 @@
     }
     f.travel = { to, node: i, delay: 0, v: Math.max(110, dist / 0.8), done };
     f.arrive = null;
+    hideSay(); greetT = -1;
   }
   // 굴러가는 중에 또 누르면 바로 닿는다
   function hurry() {
@@ -353,6 +396,7 @@
   function updateFarmer(dt) {
     const f = farmer;
     f.at += dt;
+    updateSay(dt);
     if (f.arrive) {
       f.arriveT -= dt;
       if (f.arriveT <= 0) { const fn = f.arrive; f.arrive = null; fn(); }
@@ -376,8 +420,9 @@
         f.node = tr.node; f.travel = null; f.cheer = 0.75;
         f.facing = map.nodes[f.node][0] >= f.x ? 1 : -1;
         setAnim('jump');
-        addVfx('Pickups and UI/Star Burst', f.x, f.y - 12);
+        addVfx('Pickups and UI/Star Burst', f.x, f.y - 12, { top: true });
         if (tr.done) { f.arrive = tr.done; f.arriveT = 0.18; }   // 닿아서 폴짝 뛰는 게 보이고 나서 판으로
+        else if (arriveMood) { speak(arriveMood); arriveMood = null; }   // 판을 깨고 다음 칸까지 굴러왔을 때 한마디
       }
     } else if (f.cheer > 0) {
       f.cheer -= dt;
@@ -508,21 +553,36 @@
     ctx.fillStyle = '#e43b44'; ctx.fillRect(x - 1, y - 1, 1, 1); ctx.fillRect(x + 1, y - 1, 1, 1);
   }
 
-  function drawFarmer() {
+  // 그림자는 지도 캔버스(땅), 몸은 칸 단추 위 캔버스
+  function drawFarmer(x) {
     const f = farmer, sh = sheets[f.anim], fps = FPS[f.anim] || 8;
     let fr = Math.floor(f.at * fps);
     fr = f.anim === 'jump' ? Math.min(fr, sh.n - 1) : fr % sh.n;
-    S.shadow(ctx, f.x, f.y + 5, 10);
-    S.drawChar(ctx, sh.img, fr, f.x, f.y + 6, f.facing < 0);
+    S.drawChar(x, sh.img, fr, f.x, f.y + 6, f.facing < 0);
   }
 
-  function drawVfx(back) {
+  // layer: back 땅 위(지도) · front 물건 위(지도) · top 칸 단추 위(내 농부 쪽 반짝)
+  function drawVfx(x, layer) {
     for (const v of vfx) {
-      if (v.back !== back) continue;
-      ctx.globalAlpha = v.a;
-      ctx.drawImage(v.img, Math.floor(v.t * v.fps) * 32, 0, 32, 32, Math.round(v.x - 16), Math.round(v.y - 16), 32, 32);
+      if ((v.back ? 'back' : v.top ? 'top' : 'front') !== layer) continue;
+      x.globalAlpha = v.a;
+      x.drawImage(v.img, Math.floor(v.t * v.fps) * 32, 0, 32, 32, Math.round(v.x - 16), Math.round(v.y - 16), 32, 32);
     }
-    ctx.globalAlpha = 1;
+    x.globalAlpha = 1;
+  }
+
+  // 칸 단추 위 층: 내 농부, 그 둘레 반짝, 다음 할 칸 앞이면 머리 위 화살표 (통통)
+  function drawTop() {
+    const { bx, by } = G.Frame;
+    tctx.setTransform(1, 0, 0, 1, 0, 0);
+    tctx.clearRect(0, 0, topCv.width, topCv.height);
+    tctx.setTransform(1, 0, 0, 1, bx, by);
+    drawFarmer(tctx);
+    drawVfx(tctx, 'top');
+    if (showArrow()) {
+      const im = A.img['icon.indicator'], bob = Math.round((1 - Math.cos(t * Math.PI / 0.55)) * 1.25);
+      tctx.drawImage(im, Math.round(farmer.x - im.width / 2), Math.round(farmer.y - 22 - bob));
+    }
   }
 
   // 동굴: 켜진 횃불 목록 (그 칸의 판이 있으면 켜짐)
@@ -574,22 +634,23 @@
     ctx.drawImage(built[ch].land, 0, 0);
     drawGate();
     if (duck) drawDuck();
-    drawVfx(true);
+    drawVfx(ctx, 'back');
     const things = [
       ...trees.map(tr => ({ y: tr.y, d: () => S.drawTree(ctx, tr, t) })),
       ...crops.map(c => ({ y: c.y, d: () => drawCrop(c) })),
       ...animals.map(a => ({ y: a.y, d: () => S.drawAnimal(ctx, a) })),
       ...moles.map(m => ({ y: m.y, d: () => drawMole(m) })),
-      { y: farmer.y + 4, d: drawFarmer },
+      { y: farmer.y + 4, d: () => S.shadow(ctx, farmer.x, farmer.y + 5, 10) },
     ];
     things.sort((a, b) => a.y - b.y).forEach(o => o.d());
-    drawVfx(false);
+    drawVfx(ctx, 'front');
     if (map.cave) {
       for (const b of bats) drawBat(b);
       drawDark();
       drawFlames();
     }
     S.drawHearts(ctx, hearts);
+    drawTop();
   }
 
   // ---------------------------------------------------------------- 입력: 동물·두더지 누르기
@@ -597,6 +658,9 @@
     if (!map) return;
     const r = canvas.getBoundingClientRect();
     const px = (e.clientX - r.left) / r.width * canvas.width - G.Frame.bx, py = (e.clientY - r.top) / r.height * canvas.height - G.Frame.by;
+    // 내 농부를 누르면 서 있는 칸을 누른 것과 같다
+    const f = farmer;
+    if (G.StageMap.onFarmer && f.node >= 0 && !f.travel && Math.abs(px - f.x) < 7 && py > f.y - 18 && py < f.y + 6) { G.StageMap.onFarmer(ch, f.node); return; }
     if (S.poke(animals, hearts, px, py)) return;
     for (const m of moles) {
       if (Math.hypot(m.x - px, m.y - 6 - py) < 10) {
@@ -618,13 +682,19 @@
   requestAnimationFrame(frame);
   G.Frame.on((bx, by) => {
     G.Frame.fit(canvas, W, H);
+    G.Frame.fit(topCv, W, H);
     shade = S.makeCanvas(W + bx * 2, H + by * 2);
     if (sky) sky = buildSky();
   });
 
   // 지도를 열 때마다. c = 보여 줄 장, cur = 그 장 안에서 농부가 설 칸 (그 칸 앞에 선다),
   // n = 그 장에 실제로 있는 판 수 (뒤의 칸 자리는 길만 있고 울타리로 막힘)
-  function show(look, c, cur, n, gate) {
+  // o.next = 다음 할 칸 (이 장에 없으면 -1), o.mood = 한마디 종류 (LINES)
+  function show(look, c, cur, n, gate, o) {
+    o = o || {};
+    nextNode = o.next == null ? -1 : o.next;
+    hideSay(); sayEl.className = '';
+    mood = o.mood || 'open'; arriveMood = null; greetT = 0.55;   // 화면이 밝아지고 나서
     if (!sky) sky = buildSky();
     gateState = gate || null;
     const prevCh = ch, prevNode = farmer.node;
@@ -647,6 +717,7 @@
       Object.assign(f, { s: 0, x: p.x, y: p.y, node: -1, ch: c, cheer: 0 });
       f.travel = { to: standS(0), node: 0, delay: 0.3 };
     } else if (cur !== f.node || f.travel || prevCh !== c) place(cur);
+    if (f.travel) { arriveMood = mood; greetT = -1; }   // 굴러가서 닿으면 한마디
   }
 
   G.StageMap = {
@@ -659,7 +730,8 @@
     rattle: () => { rattleT = 0.35; },
     entry: c => MAPS[c].entry || null,   // 앞 장으로 돌아가는 자리 (아래 길 입구)
     // 테스트용
-    peek: () => ({ ch, node: farmer.node, anim: farmer.anim, x: Math.round(farmer.x), y: Math.round(farmer.y), travel: !!farmer.travel }),
+    peek: () => ({ ch, node: farmer.node, anim: farmer.anim, x: Math.round(farmer.x), y: Math.round(farmer.y), travel: !!farmer.travel,
+      say: sayT > 0 ? lastLine : '', arrow: showArrow() }),
     step: (dt, n) => { for (let i = 0; i < (n || 1); i++) { t += dt; update(dt); } draw(); },
   };
 })();

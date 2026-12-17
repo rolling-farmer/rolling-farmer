@@ -633,6 +633,9 @@ G.Fade = (function () {
     // 내 농부가 설 칸: 판을 하고 돌아오면 그 판 (2장까지 왔어도 1장 판을 했으면 1장 지도의 그 칸 — 사용자).
     // 막 깬 판 바로 다음 칸이 지금 할 칸이면 그 칸 (지도에서 한 칸 굴러가는 연출, 장 끝이면 다음 장으로 굴러 들어온다)
     const back = played < 0 || (Save.cleared(played) && cur === played + 1) ? cur : played;
+    // 내 농부 한마디: 판을 깨고 다음 칸으로 굴러가면 clear, 지고 왔으면 lose, 그 밖엔 open
+    const mood = c ? 'open' : lastWin === false ? 'lose' : lastWin && back !== played ? 'clear' : 'open';
+    lastWin = null;
     const ch = G.CHAPTERS[(c || G.STAGES[back].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
     // 지도 음악은 장마다: 1장은 메인 곡, 2장은 동굴 판 곡과 어울리는 지도 곡 (없으면 메인 곡)
     G.Music.play(ch.n === 2 ? 'map2' : 'title');
@@ -644,16 +647,16 @@ G.Fade = (function () {
     const P = G.StageMap.nodes(ch.n), backCh = G.STAGES[back].ch;
     const nx = G.CHAPTERS[ch.n], nxOpen = !!nx && Save.stageOpen(nx.from);
     G.StageMap.show(Save.look(), ch.n, backCh === ch.n ? back - ch.from : backCh > ch.n ? P.length - 1 : 0, ch.count,
-      nx ? (nxOpen ? 'open' : 'locked') : null);
-    // 칸은 지도 위 길에 얹는 버튼
-    const mark = A.img['icon.indicator'].src;
+      nx ? (nxOpen ? 'open' : 'locked') : null,
+      { next: nextOpen >= ch.from && nextOpen < ch.from + ch.count ? nextOpen - ch.from : -1, mood });
+    // 칸은 지도 위 길에 얹는 버튼 (다음 할 칸은 금색으로 두근두근, 화살표는 내 농부가 그 칸 앞에 서 있을 때 농부 머리 위에)
     let html = idx.map(i => {
       const s = G.STAGES[i], open = Save.stageOpen(i), n = Save.stars(i), [x, y] = P[i - ch.from];
       const ic = { boss: 'boss', rescue: 'chicken', survive: 'timer' }[s.goal];
       const tag = ic ? `<img class="tag ${s.goal}" src="${A.icon(ic)}" alt="">` : '';
       const cls = ['node', open ? '' : 'locked', i === nextOpen ? 'next' : '', s.goal === 'boss' ? 'boss' : ''].filter(Boolean).join(' ');
       return `<button class="${cls}" data-i="${i}" style="left:calc(var(--u) * ${x});top:calc(var(--u) * ${y})"${open ? '' : ' disabled'}>` +
-        `${i === nextOpen ? `<img class="mark" src="${mark}" alt="">` : ''}${tag}<b>${i - ch.from + 1}</b>` +
+        `${tag}<b>${i - ch.from + 1}</b>` +
         `${open ? `<span class="stars">${starRow(n)}</span>` : ''}</button>`;
     }).join('');
     // 장 넘기기: 다음 장이 열렸으면 윗 울타리 길목에 통통 뛰는 위 화살표, 안 열렸으면 닫힌 문(지도 그림)의 자물쇠.
@@ -756,7 +759,13 @@ G.Fade = (function () {
   }
 
   let played = -1;   // 마지막에 한 판 (지도로 돌아올 때 그 판이 있는 장·칸으로)
-  const go = i => { played = i; G.game.startStage(i, Save.skill()); };   // 출발 준비 화면 없이 바로
+  let lastWin = null;   // 그 판을 이겼나 (결과 창을 거쳐 왔을 때만, 설정 창에서 그만두면 null)
+  const go = i => { played = i; lastWin = null; G.game.startStage(i, Save.skill()); };   // 출발 준비 화면 없이 바로
+  // 지도에서 내 농부를 누르면 서 있는 칸을 누른 것과 같다
+  G.StageMap.onFarmer = (c, k) => {
+    const ch = G.CHAPTERS[c - 1];
+    if (current === 'stages' && k < ch.count && Save.stageOpen(ch.from + k)) pickNode(ch.from + k);
+  };
 
   // 지도 칸을 누르면: 내 농부가 길을 따라 그 칸까지 굴러가고(앞뒤 어느 쪽이든, 멀어도 0.8초 안), 닿으면 판 시작.
   // 굴러가는 동안 다른 단추는 안 먹고, 칸을 또 누르면 바로 닿는다
@@ -784,6 +793,7 @@ G.Fade = (function () {
   // ---------------------------------------------------------------- 결과
   function result(r) {
     last = r;
+    lastWin = !!r.win;
     el.result.classList.remove('again');
     show('result');
     const s = G.STAGES[r.stage];
