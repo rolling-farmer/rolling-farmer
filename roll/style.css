@@ -128,6 +128,33 @@
 #hud .floater.dmg.cush { color: #f77622; font-size: calc(var(--u) * 12); }
 /* 잘 쏜 한 발: 멈춘 자리에서 '좋아! +4' (코인은 아래 코인 칸으로 날아간다) */
 #hud .floater.shotbonus { font-weight: 900; color: #fee761; font-size: calc(var(--u) * 6.5); }
+/* 처음 거둔 작물: '당근 · 불붙이기' 이름표가 크게 통 떠서 잠깐 머문다 (그 뒤로는 이름만) */
+#hud .floater.crop.first { font-size: calc(var(--u) * 7); animation: tagUp 1.7s cubic-bezier(0.3, 1.4, 0.5, 1) forwards; }
+@keyframes tagUp {
+  0%   { opacity: 0; transform: translate(-50%, -60%) scale(0.5); }
+  12%  { opacity: 1; transform: translate(-50%, -130%) scale(1.15); }
+  20%  { transform: translate(-50%, -130%) scale(1); }
+  80%  { opacity: 1; transform: translate(-50%, -150%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(1); }
+}
+/* 방어선 위 '호박을 지켜라!' (처음 한 번) */
+#hud .floater.guard { font-size: calc(var(--u) * 8); color: #ff6a50; animation: guardIn 2s ease-out forwards; }
+@keyframes guardIn {
+  0%   { opacity: 0; transform: translate(-50%, -100%) scale(1.8); }
+  10%  { opacity: 1; transform: translate(-50%, -100%) scale(0.95); }
+  14%  { transform: translate(-52%, -100%) scale(1); }
+  18%  { transform: translate(-48%, -100%); }
+  22%  { transform: translate(-50%, -100%); }
+  82%  { opacity: 1; transform: translate(-50%, -100%); }
+  100% { opacity: 0; transform: translate(-50%, -140%); }
+}
+/* 쥔 작물이 하는 일: 조준하는 동안 농부 머리 위 작물 바로 위에 (색은 작물마다 game.js 가 넣는다) */
+#holdTag {
+  position: absolute; transform: translate(-50%, -100%); opacity: 0; white-space: nowrap; line-height: 1;
+  font-size: calc(var(--u) * 5.5); font-weight: 900;
+}
+#holdTag.show { opacity: 1; animation: holdPop 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes holdPop { 0% { transform: translate(-50%, -40%) scale(0.4); } 100% { transform: translate(-50%, -100%) scale(1); } }
 #hud .floater.shotbonus.t2 { font-size: calc(var(--u) * 8); color: #feae34; }
 #hud .floater.shotbonus.t3 { font-size: calc(var(--u) * 10); color: #f77622; }
 
@@ -174,6 +201,19 @@
 
 #banner { top: 38%; font-size: max(15px, calc(var(--u) * 9)); text-align: center; white-space: normal; width: 92%; }
 #banner .small { display: block; font-size: 0.6em; margin-top: 0.3em; line-height: 1.35; }
+/* 판 시작: 판 이름 아래 목표 한 줄 (아이콘 + 결과 판넬 별 ① 과 같은 말). 다 읽을 만큼 조금 더 오래 떠 있다 */
+#banner .goal {
+  display: flex; align-items: center; justify-content: center; gap: 0.35em; width: max-content; margin: 0.6em auto 0;
+  padding: 0.3em 0.7em 0.25em; font-size: 0.58em; line-height: 1; color: #fff3dc; background: rgba(24, 20, 37, 0.6);
+}
+#banner .goal img { height: calc(var(--u) * 7); width: auto; image-rendering: pixelated; }
+#banner.stage.show { animation: bannerStage 2.3s ease-out forwards; }
+@keyframes bannerStage {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+  9%   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  88%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -70%) scale(1); }
+}
 /* 두목 등장: 크게 쾅 내려찍히고 부르르 떨다가 사라진다 (보통 배너보다 오래) */
 #banner.boss { font-size: max(22px, calc(var(--u) * 14)); letter-spacing: 0.04em; }
 #banner.boss .small { font-size: 0.45em; color: #ffd2c4; }

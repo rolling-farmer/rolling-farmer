@@ -55,6 +55,7 @@ window.G = window.G || {};
   manifest['deco.mushroomBlue'] = `${SS}Elements/Plants/spr_deco_mushroom_blue_01_strip4.png`;   // 2장 동굴
   manifest['icon.love'] = SS + 'UI/expression_love.png';
   manifest['icon.basket'] = SS + 'UI/basket.png';
+  manifest['icon.sword'] = SS + 'UI/sword.png';
   manifest['icon.shot'] = SS + 'UI/arrow_up.png';
   manifest['ui.arrowL'] = SS + 'UI/arrow_left.png';
   manifest['ui.arrowR'] = SS + 'UI/arrow_right.png';
@@ -296,6 +297,7 @@ window.G = window.G || {};
     attack: () => spriteIcon('icon.attack'),
     shot: () => spriteIcon('icon.shot'),
     basket: () => spriteIcon('icon.basket'),
+    sword: () => spriteIcon('icon.sword'),
   };
   const icon = name => ICONS[name]();
   const cropIcon = t => spriteIcon(`crop.${t}.5`);   // 바구니 칸 (다 자란 작물)

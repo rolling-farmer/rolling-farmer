@@ -20,6 +20,7 @@
 | `spawn` (rescue) | 적이 다 없어지면 위에서 새로 나올 줄 |
 | `tutorial: true` | 1-1 전용, 손가락 표시 |
 | `stars` | `[{ t, n }]` 두 개. t: `safe` `shots` `kills` `harvest` `combo` `drown` |
+| `cropTypes` | 이 판에 나오는 작물 종류(자동 배치·새로 심기). 맨 앞이 이 판에서 처음 나오는 작물 — 자동 배치 웨이브의 첫 다 익은 작물이 된다. 생략하면 전부. 1장 앞쪽은 1-1 당근 → 1-2 호박 → 1-3 빨간 무 → 1-4 해바라기 → 1-5 양배추로 하나씩 |
 | wave `e` | `{ 종류: 마릿수 }` |
 | wave `form` | `row` `cluster` `vee` `scatter` `column` `ring` `boss` |
 | wave `ground` | `normal` `slick`(빙판) `mud`(진흙) |

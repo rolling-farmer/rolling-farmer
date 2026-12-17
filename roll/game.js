@@ -232,7 +232,7 @@
     },
     icon(c, st) {
       switch (c.t) {
-        case 'clear': return A.icon({ rescue: 'chicken', survive: 'timer' }[st && st.goal] || 'attack');
+        case 'clear': return A.icon({ rescue: 'chicken', survive: 'timer' }[st && st.goal] || 'sword');
         case 'safe': return A.icon('pumpkin');
         case 'shots': return A.icon('shot');
         case 'kills': return A.icon('attack');
@@ -244,7 +244,7 @@
     },
     label(c, st) {
       switch (c.t) {
-        case 'clear': return { rescue: '닭 모두 구하기', boss: '두목 쓰러뜨리기', survive: `${st.turns}턴 버티기` }[st.goal] || '모두 물리치기';
+        case 'clear': return { rescue: '닭 모두 구하기', boss: '두목 쓰러뜨리기', survive: `${st.turns}턴 버티기` }[st.goal] || '몬스터 모두 물리치기';
         case 'safe': return '호박 지키기';
         case 'shots': return `${c.n}발 안에 깨기`;
         case 'kills': return `${c.n}마리 물리치기`;
@@ -318,7 +318,7 @@
       cagesTotal: 0, cagesBroken: 0, boss: null, extraShot: false,
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
       hitstop: 0, shake: 0, seen: new Set(), hand: null, tutSkill: false, result: null,
-      basket: [], pick: -1, cropFx: [], parts: [], bolts: [], stars: [], fullShown: false, pulls: [], newMons: [],   // 바구니 {type, in}, pick = 쥔 칸
+      basket: [], pick: -1, cropFx: [], parts: [], bolts: [], stars: [], fullShown: false, pulls: [], newMons: [], thieves: [],   // 바구니 {type, in}, pick = 쥔 칸
       slowT: 0, slowX: 0, slowY: 0, slams: 0, stampT: 0, finisher: false,
     };
     run.theme = st && st.ch === 2 ? 'cave' : 'farm';
@@ -339,6 +339,7 @@
     ui.floaters.innerHTML = '';   // 지난 판에서 결과 화면에 가려 멈춰 있던 글자들
     ui.stamp.classList.remove('go');
     ui.goCall.className = ''; ui.goCall.textContent = '';   // 지난 판의 '시작!' (HUD 가 다시 보일 때 애니메이션이 처음부터 다시 돈다)
+    ui.banner.className = ''; ui.banner.innerHTML = '';     // 지난 판의 배너도 같은 까닭으로
     buildDock();
     nextWave();
     // 장 음악: 지도에서 들어오면 메인 곡을 줄이고 잠깐 쉬었다가 시작한다. 다음 판·다시 하기로 같은 곡이면 그대로 이어서.
@@ -350,7 +351,8 @@
     run.wave++;
     run.shotsThisWave = 0;
     run.extraShot = false;
-    const spec = run.stage ? run.stage.waves[run.wave - 1] : null;
+    let spec = run.stage ? run.stage.waves[run.wave - 1] : null;
+    if (spec && run.stage.cropTypes) spec = Object.assign({ cropTypes: run.stage.cropTypes }, spec);
     const w = run.gen.make(run.wave, [[run.farmer.x, run.farmer.y]], spec);
     run.enemies = w.enemies.map(makeEnemy);
     run.rocks = w.rocks;
@@ -414,7 +416,7 @@
 
   // 판의 첫 웨이브: 판이 다 차려지면 '준비' → '시작!' 이 차례로 크게 뜨고, '시작!' 과 함께 쏠 수 있다 (다음 웨이브는 바로)
   // 판 이름 배너가 아직 떠 있으면 다 읽을 만큼 기다렸다가 배너를 걷고 띄운다
-  const GO = { bannerMin: 1.35, ready: 0.62 };
+  const GO = { bannerMin: 1.95, ready: 0.62 };   // 배너(판 이름 + 목표 한 줄)는 0.32초에 떠서 '준비' 까지 약 1.6초
   function beginPlay() {
     if (run.wave === 1 && !run.goDone) { run.goDone = true; run.go = { t: 0, wait: Math.max(0, GO.bannerMin - (run.readyT || 0)), said: false }; run.phase = 'go'; return; }
     run.phase = 'aim'; onTurnStart();
@@ -437,10 +439,11 @@
     void el.offsetWidth;
     el.className = cls;
   }
-  // 웨이브 배너는 이름만. 목표·지면은 글로 알려 주지 않고 플레이로 알게 한다. 두목 웨이브는 등장 연출이 알린다
+  // 웨이브 배너: 판의 첫 웨이브는 판 이름 + 목표 한 줄(결과 판넬 별 ① 과 같은 말), 다음 웨이브는 번호만.
+  // 지면·기믹은 글로 알려 주지 않고 플레이로 알게 한다. 두목 웨이브는 등장 연출이 알린다
   function waveBanner() {
     if (!run.stage) { banner(`웨이브 ${run.wave}`, '#ffe066', ''); return; }
-    if (run.wave === 1) banner(stageLabel(), '#ffe066', run.stage.name);
+    if (run.wave === 1) banner(stageLabel(), '#ffe066', run.stage.name, 'stage', goalLine());
     else if (!run.boss) banner(`${run.wave}/${run.stage.waves.length}`, '#ffe066', '');
   }
 
@@ -538,13 +541,19 @@
     ui.floaters.appendChild(el);
   }
 
-  function banner(text, color, small, cls) {
-    ui.banner.innerHTML = text + (small ? `<span class="small">${small}</span>` : '');
+  function banner(text, color, small, cls, extra) {
+    ui.banner.innerHTML = text + (small ? `<span class="small">${small}</span>` : '') + (extra || '');
     ui.banner.style.color = color || '#fff';
-    ui.banner.classList.remove('show', 'boss');
+    ui.banner.classList.remove('show', 'boss', 'stage');
     if (cls) ui.banner.classList.add(cls);
     void ui.banner.offsetWidth;
     ui.banner.classList.add('show');
+  }
+
+  // 판 시작 배너 셋째 줄: 이 판에서 할 일
+  function goalLine() {
+    const c = { t: 'clear' }, st = run.stage;
+    return `<span class="goal"><img src="${G.StarCond.icon(c, st)}" alt="">${G.StarCond.label(c, st)}</span>`;
   }
 
   function flashRed() {
@@ -1239,7 +1248,11 @@
     addVfx('Pickups and UI/Star Burst', c.x, c.y - 4);
     ring(c.x, c.y - 4, def.color, 15);
     spark(c.x, c.y - 4, def.color, 10, 70);
-    floater(def.name + '!', c.x, c.y - 16, 'crop', def.color);
+    // 이 작물을 처음 거두면 이름 옆에 하는 일을 붙여 한 번 크게 (그 뒤로는 이름만)
+    if (!G.Save.tut('got.' + c.type)) {
+      G.Save.setTut('got.' + c.type);
+      floater(`${def.name} · ${def.label}`, Math.max(40, Math.min(104, c.x)), c.y - 14, 'crop first', def.color);
+    } else floater(def.name + '!', c.x, c.y - 16, 'crop', def.color);
     hitstop(0.05);
     run.score += 30;
     S.harvest();
@@ -1817,19 +1830,64 @@
     updateHud(true);
   }
 
+  // 방어선을 넘은 몬스터: 가까운 호박으로 뛰어가 머리에 이고 옆으로 달아난다 (호박이 곧 목숨이라는 걸 눈으로)
   function steal(e) {
     e.dead = true; e.stolen = true;
-    let n = e.def.boss ? 3 : 1;
+    let n = e.def.boss ? 3 : 1, first = null;
     while (n-- > 0) {
-      const l = run.lives.filter(o => o.alive).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x))[0];
+      const l = stealTarget(e);
       if (!l) break;
       l.alive = false; l.stolenT = 0;
       run.livesLost++;
-      addVfx('Smoke and Dust/Smoke Puff', l.x, l.y - 4);
+      if (!first) { first = l; l.stolenT = null; }   // 첫 호박은 도둑이 들고 간다 (위로 사라지는 그림 대신)
+      else addVfx('Smoke and Dust/Smoke Puff', l.x, l.y - 4);
+    }
+    if (first) {
+      const th = Object.assign({}, e, { dead: false, stolen: false, hurtT: 0, under: false, introY: 0, introHide: false, frozen: false, stun: 0, wobT: 0 });
+      run.thieves.push({ e: th, x0: e.x, y0: Math.min(e.y, first.y - 14), lx: first.x, ly: first.y, t: 0, got: false,
+                         dir: first.x < 72 ? -1 : first.x > 72 ? 1 : (e.x < 72 ? -1 : 1) });
     }
     addVfx('Hit Sparks/Punch Impact', e.x, e.y - 6);
     floater('서리 성공~', e.x, e.y - 14, 'miss');
     flashRed(); shake(4); S.hurt();
+  }
+
+  // 이 몬스터가 넘어가면 가져갈 호박 (가장 가까운 것)
+  const stealTarget = e => run.lives.filter(o => o.alive).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x))[0] || null;
+
+  // 호박 도둑: 0.25초 호박 자리로 뛰어가서 → 머리에 이고 옆 울타리 밖으로 뛰어간다
+  const THIEF = { hop: 0.25, run: 85 };
+  function updateThieves(dt) {
+    for (const th of run.thieves) {
+      th.t += dt;
+      const e = th.e;
+      if (th.t < THIEF.hop) {
+        const k = th.t / THIEF.hop;
+        e.x = th.x0 + (th.lx - th.x0) * k; e.y = th.y0 + (th.ly - 4 - th.y0) * k - Math.sin(k * Math.PI) * 6;
+        e.facing = th.lx >= th.x0 ? 1 : -1;
+        continue;
+      }
+      if (!th.got) { th.got = true; addVfx('Smoke and Dust/Dirt Kick', th.lx, th.ly + 2, { alpha: 0.9 }); S.pop(); }
+      e.facing = th.dir;
+      e.x = th.lx + th.dir * (th.t - THIEF.hop) * THIEF.run;
+      e.y = th.ly - 4 - Math.abs(Math.sin((th.t - THIEF.hop) * 18)) * 2;
+    }
+    run.thieves = run.thieves.filter(th => th.e.x > C.L - 40 && th.e.x < C.R + 40);
+  }
+  function drawThieves() {
+    for (const th of run.thieves) {
+      const e = th.e, sc = e.def.scale || 1;
+      let headY;
+      if (e.def.art) headY = e.def.art === 'mole' ? drawMole(e) : drawSlime(e);
+      else {
+        const sh = A.sheets[e.def.sheet][e.def.tint || 'none'].walk;
+        drawChar(sh.img, Math.floor(th.t * 14) % sh.n, e.x, e.y + 6 * sc, e.facing < 0, null, sc);
+        headY = Math.round(e.y - 13 * sc);
+      }
+      if (!th.got) continue;
+      const im = A.img['crop.pumpkin.5'];
+      ctx.drawImage(im, Math.round(e.x - im.width / 2), Math.round((headY || e.y - 12) - im.height + 3));
+    }
   }
 
   function reviveLife() {
@@ -1889,7 +1947,7 @@
         const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), run.farmer, ...run.animals,
                     ...run.tunnels.flatMap(t => [t.a, t.b]).map(o => ({ x: o.x, y: o.y, r: 8 }))]
           .every(o => Math.hypot(o.x - x, o.y - y) > (o.r || 6) + 10);
-        if (ok) { run.crops.push({ x, y, type: run.rng.pick(G.cropPool()), stage: 0 }); break; }
+        if (ok) { run.crops.push({ x, y, type: run.rng.pick((run.stage && run.stage.cropTypes) || G.cropPool()), stage: 0 }); break; }
       }
     }
     if (run.boss && !run.boss.dead && !bossFrozen && run.turn % C.BOSS_SUMMON_EVERY === 0) summon(run.boss);
@@ -1965,6 +2023,7 @@
     if (run.slowT > 0) { run.slowT -= dt; dt *= 0.3; }   // 마지막 한 방 슬로모션
     updateCoins(dt);
     updateCropFx(dt);
+    updateThieves(dt);
     updateStars(dt);
     for (const pl of run.pulls) pl.vt = (pl.vt || 0) + dt;
     run.pulls = run.pulls.filter(pl => pl.vt < C.PULL_T + 0.7);
@@ -2081,6 +2140,12 @@
         break;
     }
 
+    // 처음으로 다음 차례에 방어선을 넘을 몬스터가 생기면: 방어선 위에 '호박을 지켜라!' 한 번 (그 뒤로는 깜빡임·떨림만)
+    if (run.phase === 'aim' && !G.Save.tut('guard') && dangerLives().size) {
+      G.Save.setTut('guard');
+      floater('호박을 지켜라!', 72, C.STEAL_Y - 6, 'guard');
+      S.newEnemy();
+    }
     // 처음 바구니에 작물이 담기면 손이 그 칸을, 필살기 게이지가 처음 다 차면 농부 칸을 톡톡 (글 없음)
     if (run.phase === 'aim' && !aim && (!run.hand || run.hand.soft)) {
       const ci = run.basket.findIndex(it => it.in);
@@ -2157,15 +2222,34 @@
   }
 
   // 목숨 호박 3개
+  // 다음 몬스터 차례에 방어선을 넘을 몬스터가 있으면: 방어선이 빨갛게 깜빡이고, 가져갈 호박이 부들부들 떤다
+  function dangerLives() {
+    const set = new Set();
+    if (run.phase !== 'aim') return set;
+    for (const e of alive()) {
+      if (nextY(e) < C.STEAL_Y) continue;
+      const near = run.lives.filter(o => o.alive).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x));   // steal() 과 같은 순서
+      for (const l of near.slice(0, e.def.boss ? 3 : 1)) set.add(l);
+    }
+    return set;
+  }
   function drawLives() {
     const im = A.img['crop.pumpkin.5'];
+    const danger = dangerLives();
+    if (danger.size && Math.floor(time * 4) % 2 === 0) {
+      ctx.fillStyle = '#ff3b30';
+      for (let gx = C.L; gx < C.R; gx += 6) ctx.fillRect(gx, C.STEAL_Y, 3, 1);
+      ctx.fillStyle = 'rgba(255,59,48,0.35)';
+      ctx.fillRect(C.L, C.STEAL_Y - 1, C.R - C.L, 1); ctx.fillRect(C.L, C.STEAL_Y + 1, C.R - C.L, 1);
+    }
     for (const l of run.lives) {
       ctx.drawImage(A.img.soil, Math.round(l.x - 8), Math.round(l.y - 4));
       if (l.alive) {
         const pop = l.t < 0.3 ? 0.4 + 0.6 * (l.t / 0.3) : 1;
         const bob = Math.round(Math.sin(time * 2 + l.x) * 0.5);
+        const jx = danger.has(l) ? (Math.floor(time * 16) % 2 ? 1 : -1) : 0;
         ctx.save();
-        ctx.translate(Math.round(l.x), Math.round(l.y + 5 + bob));
+        ctx.translate(Math.round(l.x) + jx, Math.round(l.y + 5 + bob));
         ctx.scale(pop, pop);
         ctx.drawImage(im, -Math.round(im.width / 2), -im.height);
         ctx.restore();
@@ -3172,6 +3256,7 @@
       drawSlopes();
       drawTunnels();
       drawLives();
+      drawThieves();
       drawCrops();
       drawPullRings();
       drawCrystals();
@@ -3275,6 +3360,26 @@
     ui.basket.innerHTML = Array.from({ length: C.BASKET }, (_, i) => `<button class="bslot" data-i="${i}"><img alt=""></button>`).join('');
     for (const b of ui.basket.children) b.addEventListener('click', () => onSlot(+b.dataset.i));
     updateDock();
+  }
+
+  // 쥔 작물 이름표: 조준하는 동안 농부 머리 위 작물 바로 위에 '쾅' · '불붙이기' … (쏘거나 내려놓으면 사라짐)
+  const holdTag = document.createElement('div');
+  holdTag.id = 'holdTag';
+  let holdKey = '';
+  function updateHoldTag() {
+    const f = run && run.farmer, it = run && state === 'play' && run.phase === 'aim' && run.pick >= 0 ? run.basket[run.pick] : null;
+    const key = it ? `${it.type}|${Math.round(f.x)}|${Math.round(f.y)}|${aim ? 1 : 0}` : '';
+    if (key === holdKey && holdTag.isConnected) return;
+    holdKey = key;
+    if (!holdTag.isConnected) ui.floaters.appendChild(holdTag);
+    if (!it) { holdTag.className = ''; return; }
+    const d = G.CROPS[it.type], im = A.img[`crop.${it.type}.5`];
+    const top = f.y - 15 - (aim ? 5 : 0) - im.height - 2;   // drawCarry 의 작물 그림 바로 위
+    holdTag.textContent = d.label;
+    holdTag.style.color = d.color;
+    holdTag.style.left = (Math.max(30, Math.min(C.W - 30, f.x)) / C.W * 100) + '%';
+    holdTag.style.top = (Math.max(C.T + 8, top) / C.H * 100) + '%';
+    if (!holdTag.classList.contains('show')) { holdTag.className = ''; void holdTag.offsetWidth; holdTag.className = 'show'; }
   }
 
   // 바구니 칸 누르기: 조준 중이면 그 작물을 쥐고(다시 누르면 내려놓음), 아니면 살짝 흔들림
@@ -3514,6 +3619,7 @@
     if (state === 'play' && !paused) update(dt);
     render();
     if (state === 'play') updateHud();
+    updateHoldTag();
     updateHand();
     requestAnimationFrame(frame);
   }

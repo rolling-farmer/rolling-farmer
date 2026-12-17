@@ -8,6 +8,9 @@
 //   조건 t: safe(호박 안 뺏김) | shots(n발 안에) | kills(n마리) | harvest(다 자란 작물 n개 바구니에 거두기)
 //          combo(한 번 굴러서 n마리 맞히기) | drown(연못에 n마리)
 // 판 중에는 HUD 오른쪽 위 칩(아이콘+숫자), 설정 창, 결과 판넬에 조건이 보인다. 시작 전 설명 창은 없다.
+//   (판 시작 배너에 판 이름과 목표 한 줄만 뜬다 — 별 ① 과 같은 말)
+// cropTypes 이 판에 나오는 작물 종류 (자동 배치·새로 심기). 맨 앞이 이 판에서 처음 나오는 작물 — 자동 배치면 웨이브의 첫 다 익은 작물이 이것.
+//   1장 앞쪽은 한 판에 새 작물 하나씩: 1-1 당근 → 1-2 호박 → 1-3 빨간 무 → 1-4 해바라기 → 1-5 양배추. 생략하면 전부
 //
 // waves[i] 웨이브 하나:
 //   e      적 구성 { 종류: 마릿수 }
@@ -47,30 +50,30 @@ G.CHAPTERS = [
 ];
 
 const CH1 = [
-  { name: '첫 서리', goal: 'clear', par: 3, tutorial: true,
+  { name: '첫 서리', goal: 'clear', par: 3, tutorial: true, cropTypes: ['carrot'],
     waves: [{ place: {
       e: [['goblin', 72, 138], ['goblin', 40, 92], ['goblin', 104, 92]],
-      crops: [['carrot', 72, 182, 5], ['sunflower', 32, 160, 3], ['cabbage', 112, 150, 2]],
+      crops: [['carrot', 72, 182, 5]],
     } }] },
 
-  { name: '옹기종기', goal: 'clear', par: 7, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 7 }],
+  { name: '옹기종기', goal: 'clear', par: 7, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 7 }], cropTypes: ['pumpkin', 'carrot'],
     waves: [{ e: { goblin: 7 }, form: 'cluster', crops: 3 }] },
 
-  { name: '연못가', goal: 'clear', par: 8, stars: [{ t: 'drown', n: 1 }, { t: 'shots', n: 8 }],
+  { name: '연못가', goal: 'clear', par: 8, stars: [{ t: 'drown', n: 1 }, { t: 'shots', n: 8 }], cropTypes: ['radish', 'carrot', 'pumpkin'],
     waves: [{ place: {
       e: [['goblin', 72, 172], ['goblin', 72, 92], ['goblin', 50, 70], ['goblin', 98, 72], ['goblin', 34, 110], ['goblin', 110, 112]],
       ponds: [[72, 146, 13], [72, 50, 12]],
-      crops: [['radish', 72, 200, 5], ['cabbage', 114, 176, 2], ['pumpkin', 30, 176, 1]],
+      crops: [['radish', 72, 200, 5], ['carrot', 114, 176, 2], ['pumpkin', 30, 176, 1]],
     } }] },
 
-  { name: '닭장 털이', goal: 'rescue', par: 5, spawn: { goblin: 4 },
+  { name: '닭장 털이', goal: 'rescue', par: 5, spawn: { goblin: 4 }, cropTypes: ['sunflower', 'carrot', 'pumpkin', 'radish'],
     waves: [{ place: {
       e: [['goblin', 32, 96], ['goblin', 56, 100], ['goblin', 88, 100], ['goblin', 112, 96]],
       cage: [[72, 150, 1], [110, 62]],
       crops: [['sunflower', 100, 182, 5], ['pumpkin', 30, 150, 2], ['carrot', 44, 196, 3]],
     } }] },
 
-  { name: '날쌘 녀석들', goal: 'clear', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }],
+  { name: '날쌘 녀석들', goal: 'clear', par: 8, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 8 }], cropTypes: ['cabbage', 'carrot', 'sunflower', 'pumpkin', 'radish'],
     waves: [
       { e: { goblin: 4, runner: 2 }, form: 'vee', sheep: 1 },
       // 비탈이 처음 나오는 웨이브: 곧게 쏘면 가운데 비탈에서 오른쪽으로 휘어 오른쪽 무리를 친다 (조준선도 휘어 보인다)
