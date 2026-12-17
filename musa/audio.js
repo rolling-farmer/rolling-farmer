@@ -76,6 +76,9 @@ G.Sound = (function () {
     ready() { tone(392, 0.16, 'square', 0.06); tone(392, 0.1, 'triangle', 0.05, null, 0.1); },   // 굴러라 농부 판 시작 '준비'
     go() { [523, 784, 1046].forEach((f, i) => tone(f, 0.16, 'square', 0.07, null, i * 0.05)); noise(0.22, 0.14, 'highpass', 2600, 0.1); },   // '시작!'
     cushion(n) { const k = 1 + (Math.min(n, 3) - 1) * 0.26; noise(0.06, 0.3, 'bandpass', 1500); tone(330 * k, 0.14, 'square', 0.07, 880 * k); },   // 굴러라 농부 쿠션 (튕긴 수만큼 높게)
+    // 굴러라 농부 당기기: 힘 칸이 오를 때 고무줄 '끽' (칸마다 높게), 쏠 때 '휙' (센 칸일수록 크고 낮게)
+    tension(n) { const f = [0, 300, 420, 600][n] || 300; tone(f, 0.05, 'square', 0.05, f * 1.25); noise(0.03, 0.08, 'bandpass', 1800 + n * 500); },
+    launch(n) { noise(0.12 + n * 0.05, 0.1 + n * 0.08, 'bandpass', 1400 - n * 250); tone(220 + n * 40, 0.12, 'triangle', 0.04 + n * 0.025, 520 + n * 160); },
     ting() { tone(1568, 0.14, 'triangle', 0.09, 2093); tone(2637, 0.1, 'sine', 0.04, null, 0.03); },   // 수정 범퍼
     coin() { tone(1318, 0.05, 'square', 0.045); tone(1760, 0.08, 'square', 0.045, null, 0.05); },
     whiff() { noise(0.14, 0.12, 'highpass', 1800); tone(220, 0.12, 'triangle', 0.06, 110); },

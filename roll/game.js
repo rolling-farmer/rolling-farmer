@@ -278,7 +278,7 @@
     const def = DEFS[spec.type];
     const hp = (spec.hp || def.hp) + (spec.hpBonus || 0);
     return { kind: 'enemy', id: ++uid, type: spec.type, def, x: spec.x, y: spec.y, vx: 0, vy: 0, r: def.r, m: def.mass,
-             hp, maxHp: hp, hitCD: 0, hurtT: 0, dead: false, deathT: 0, facing: 1, animT: Math.random() * 2,
+             hp, maxHp: hp, hitCD: 0, bumpCD: 0, hurtT: 0, dead: false, deathT: 0, facing: 1, animT: Math.random() * 2,
              under: !!def.burrow, tx: null, ty: null, popT: 1, wobT: 0, over: false, digT: 0 };   // 두더지는 땅속에서 시작
   }
 
@@ -545,6 +545,7 @@
     el.style.top = (y / C.H * 100) + '%';
     el.addEventListener('animationend', () => el.remove());
     ui.floaters.appendChild(el);
+    return el;
   }
 
   function banner(text, color, small, cls, extra) {
@@ -569,11 +570,31 @@
   }
 
   // ---------------------------------------------------------------- 발사
+  // 힘은 세 칸 (C.POWER_TIERS). tier 0 = 취소 칸, 1 살살 · 2 보통 · 3 세게. 올라갈 땐 at 에서, 내려갈 땐 TIER_BACK 더 와야
+  function tierOf(len, cur) {
+    const T = C.POWER_TIERS;
+    let t = cur || 0;
+    while (t < T.length && len >= T[t].at) t++;
+    while (t > 0 && len < T[t - 1].at - (t > 1 ? C.TIER_BACK : 0)) t--;
+    return t;
+  }
   function pullVec() {
     if (!aim) return null;
-    const dx = aim.sx - aim.cx, dy = aim.sy - aim.cy, len = Math.hypot(dx, dy);
-    return { dx, dy, len, power: Math.pow(Math.min(1, len / C.MAX_PULL), C.PULL_CURVE) };
+    const dx = aim.sx - aim.cx, dy = aim.sy - aim.cy, len = Math.hypot(dx, dy), tier = aim.tier || 0;
+    return { dx, dy, len, tier, power: tier ? C.POWER_TIERS[tier - 1].power : 0 };
   }
+  // 칸이 오르면: 고무줄 '끽'(칸마다 높게) + 폰 떨림 + 농부가 한 번 더 웅크림(tierT), 세게 칸이면 발밑 먼지
+  function setTier(t) {
+    if (t === aim.tier) return;
+    const up = t > aim.tier;
+    aim.tier = t;
+    if (!up || !t) return;
+    aim.tierT = 0.16;
+    S.tension(t);
+    buzz([0, 6, 10, 18][t]);
+    if (t === 3) addVfx('Smoke and Dust/Landing Dust', run.farmer.x, run.farmer.y + 4, { front: false, alpha: 0.6 });
+  }
+  const buzz = ms => { try { if (ms && navigator.vibrate) navigator.vibrate(ms); } catch (_) { /* 떨림을 못 쓰는 기기 */ } };
 
   // 구르는 중 화면 속 시간 배율: 가장 빠른 것(농부·적·소)이 빠를수록 느리게. 물리는 같은 길을 가고 보이는 빠르기만 준다
   function rollPace() {
@@ -616,7 +637,7 @@
     f.quakeDone = f.skill !== 'quake';
     run.fullShown = false;
     run.phase = 'roll';
-    run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set(); run.slams = 0; run.shotCushions = 0; run.shotDrowns = 0;
+    run.rollT = 0; run.stillT = 0; run.shotCombo = 0; run.shotHits = new Set(); run.slams = 0; run.shotCushions = 0; run.shotDrowns = 0; run.shotKills = 0;
     run.shots++; run.shotsThisWave++;
     f.popT = 0.3; f.bumpT = 0;
     for (const e of run.enemies) if (e.alertT > 0.4) e.alertT = 0.4;
@@ -624,7 +645,11 @@
     if (f.carry) { const d = G.CROPS[f.carry]; floater(d.label + '!', f.x, f.y - 24, 'crop', d.color); spark(f.x, f.y - 16, d.color, 6, 45); }
     if (f.big) { spark(f.x, f.y, '#63c74d', 10, 60); spark(f.x, f.y, '#3e8948', 6, 50); addVfx('Smoke and Dust/Landing Dust', f.x, f.y + 6, { front: false }); }
     addVfx('Smoke and Dust/Dust Cloud', f.x, f.y + 3, { front: false });
-    S.jump();
+    // 센 칸일수록 '휙' 이 크고 먼지가 양옆으로, 세게 칸은 화면이 살짝 흔들린다
+    const tier = power >= 0.99 ? 3 : power >= 0.5 ? 2 : 1;
+    S.jump(); S.launch(tier); buzz(tier * 8);
+    if (tier >= 2) { addVfx('Smoke and Dust/Dust Cloud', f.x - 7, f.y + 4, { front: false, alpha: 0.7 }); addVfx('Smoke and Dust/Dust Cloud', f.x + 7, f.y + 4, { front: false, alpha: 0.7 }); }
+    if (tier === 3) { shake(2); spark(f.x, f.y + 2, '#fee761', 6, 70); }
     run.hand = null;
     updateDock();
     updateHud(true);
@@ -736,15 +761,16 @@
   // e: 쿠션이 되는 벽(울타리·바위·수정)이면 그 반발 계수, 양·닭장은 없음
   function wallHit(b, impact, e) {
     if (b.kind === 'enemy') {
-      // 벽꿍: 세게 날아가 울타리·바위·농부에 부딪힌 적은 1 데미지
-      if (!b.dead && impact >= C.WALL_SLAM_SPEED && b.hitCD <= 0) {
-        b.hitCD = 0.15;
+      // 벽꿍: 세게 날아가 울타리·바위·농부에 부딪힌 적은 SLAM_DMG. 농부에게 막 맞은 적도 바로 벽꿍한다
+      // (hitCD 는 농부 찌르기용, bumpCD 는 박치기·벽꿍용 — 다닥다닥 붙은 무리를 쳐도 연쇄가 나게)
+      if (!b.dead && impact >= C.WALL_SLAM_SPEED && b.bumpCD <= 0) {
+        b.bumpCD = 0.15;
         addVfx('Hit Sparks/Punch Impact', b.x, b.y - 3);
         hitstop(0.03);
         shake(1.5);
         run.slams++;
         floater(run.slams > 1 ? `벽꿍 ×${run.slams}` : '벽꿍!', b.x, b.y - 18, `gold slam s${Math.min(run.slams, 4)}`);
-        damage(b, 1);
+        damage(b, C.SLAM_DMG);
       }
       return;
     }
@@ -880,13 +906,14 @@
 
   const beingPulled = e => run.pulls.some(pl => pl.t < C.PULL_T && pl.ids.has(e.id));
   function onClash(a, b, impact, mx, my) {
-    if (impact < C.CLASH_SPEED || a.dead || b.dead || a.hitCD > 0 || b.hitCD > 0) return;
+    if (impact < C.CLASH_SPEED || a.dead || b.dead || a.bumpCD > 0 || b.bumpCD > 0) return;
     if (beingPulled(a) || beingPulled(b)) return;   // 끌려와 옹기종기 모이는 건 박치기가 아니다
-    a.hitCD = b.hitCD = 0.12;
-    addVfx('Hit Sparks/Blunt Thud', mx, my - 3);
-    hitstop(0.03);
-    damage(a, 1);
-    damage(b, 1);
+    a.bumpCD = b.bumpCD = 0.12;
+    addVfx('Hit Sparks/Punch Impact', mx, my - 3);
+    hitstop(0.04); shake(1.5);
+    floater('박치기!', mx, my - 16, 'gold slam s2');
+    damage(a, C.CLASH_DMG);
+    damage(b, C.CLASH_DMG);
   }
 
   // 수정: 농부가 부딪히면 '팅!' 하고 거의 처음 속도로 다시 튕겨 나간다 (당구 쿠션처럼)
@@ -1097,8 +1124,22 @@
   function lastHit(x, y) {
     if (run.finisher) return;
     run.finisher = true;   // 슬로모션이 끝나면 굴러가는 걸 기다리지 않고 바로 끝낸다
-    run.slowT = 0.9; run.slowX = x; run.slowY = y;
+    run.slowT = run.slowDur = 0.9; run.slowX = x; run.slowY = y;
     hitstop(0.08);
+  }
+
+  // 한 발에 여럿: 구르는 동안 셋째부터 'N마리!' 가 점점 크게, 셋째 순간엔 슬로모션(그 자리로 살짝 당겨 보기)
+  function chainKill(e) {
+    if (run.phase !== 'roll') return;
+    const n = run.shotKills = (run.shotKills || 0) + 1;
+    if (n < 3) return;
+    if (run.multiEl) run.multiEl.remove();   // 한꺼번에 여럿 쓰러지면 숫자만 올라가게 (3마리!·4마리! 가 겹치지 않게)
+    run.multiEl = floater(`${n}마리!`, e.x, e.y - 22, `shotbonus t${Math.min(3, n - 1)} multi`);
+    ring(e.x, e.y - 6, '#fee761', 12 + n * 2);
+    spark(e.x, e.y - 8, '#fee761', 8 + n * 2, 70);
+    shake(2 + Math.min(3, n - 3));
+    if (n === 3) { S.fever(); if (!run.finisher && run.slowT <= 0) { run.slowT = run.slowDur = 0.55; run.slowX = e.x; run.slowY = e.y; } }
+    else S.milestone();
   }
 
   // 몬스터 도감: 잡을 때마다 센다. 처음 잡은 종류면 '도감 등록!' (결과 판넬에 카드, 도감에선 NEW)
@@ -1115,6 +1156,7 @@
     if (run.stage && ((run.goal === 'clear' && run.wave >= run.stage.waves.length && !alive().length) ||
                       (run.goal === 'boss' && e === run.boss))) lastHit(e.x, e.y);
     run.kills++;
+    chainKill(e);
     noteCatch(e);
     run.score += e.def.boss ? 1000 : 50;
     dropCoins(e.x, e.y - 6, e.def.boss ? G.COINS.boss : G.COINS.kill);
@@ -1222,6 +1264,7 @@
   function drown(e) {
     e.dead = true; e.drowned = true; e.deathT = 0; e.vx = e.vy = 0;
     run.kills++; run.drowned++;
+    chainKill(e);
     if (run.phase === 'roll') run.shotDrowns = (run.shotDrowns || 0) + 1;
     noteCatch(e);
     countShotHit(e);
@@ -2027,7 +2070,8 @@
 
   // ---------------------------------------------------------------- 업데이트
   function update(dt) {
-    if (run.slowT > 0) { run.slowT -= dt; dt *= 0.3; }   // 마지막 한 방 슬로모션
+    if (run.slowT > 0) { run.slowT -= dt; dt *= 0.3; }   // 마지막 한 방·한 발에 셋 이상 슬로모션
+    if (aim && aim.tierT > 0) aim.tierT -= dt;
     updateCoins(dt);
     updateCropFx(dt);
     updateThieves(dt);
@@ -2059,6 +2103,7 @@
     for (const e of run.enemies) {
       e.animT += dt;
       e.hitCD = Math.max(0, e.hitCD - dt * pace);
+      e.bumpCD = Math.max(0, (e.bumpCD || 0) - dt * pace);
       e.hurtT = Math.max(0, e.hurtT - dt);
       e.wobT = Math.max(0, e.wobT - dt);
       if (e.popT < 1) e.popT += dt;
@@ -2670,8 +2715,9 @@
     let sx = 1, sy = 1, jx = 0;
     const p = run.phase === 'aim' ? pullVec() : null;
     if (p && p.len >= C.MIN_PULL) {
-      sx = 1 + 0.22 * p.power; sy = 1 - 0.2 * p.power;
-      if (p.power > 0.95) jx = Math.floor(time * 30) % 2 ? 1 : -1;
+      const pop = aim.tierT > 0 ? aim.tierT / 0.16 : 0;   // 칸이 오른 순간 한 번 더 꾹
+      sx = 1 + 0.22 * p.power + 0.12 * pop; sy = 1 - 0.2 * p.power - 0.12 * pop;
+      if (p.tier >= 3) jx = Math.floor(time * 30) % 2 ? 1 : -1;
       if (Math.abs(p.dx) > 4) f.facing = p.dx > 0 ? -1 : 1;   // 쏠 쪽을 본다
     } else if (f.popT > 0) {
       const k = 1 - f.popT / 0.3, v = springBack(k, 0.3);
@@ -2833,7 +2879,7 @@
       ctx.fillStyle = 'rgba(24,20,37,0.6)'; ctx.fillRect(x, y + 1, 1, 1);
       ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1);
     }
-    const full = p.power > 0.98, kr = full && Math.floor(time * 12) % 2 ? 5 : 4;
+    const full = p.tier >= 3, kr = full && Math.floor(time * 12) % 2 ? 5 : 4;
     pixelCircle(ctx, aim.cx, aim.cy, kr, '#181425');
     pixelCircle(ctx, aim.cx, aim.cy, kr - 1, col);
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(Math.round(aim.cx) - 1, Math.round(aim.cy) - 2, 2, 1);
@@ -2848,17 +2894,21 @@
     // 당기는 고무줄
     const bx = f.x - p.dx / (p.len || 1) * Math.min(p.len, C.MAX_PULL) * 0.45;
     const by = f.y - p.dy / (p.len || 1) * Math.min(p.len, C.MAX_PULL) * 0.45;
-    ctx.strokeStyle = valid ? 'rgba(255,230,140,0.95)' : 'rgba(255,255,255,0.4)';
+    // 고무줄: 센 칸일수록 굵고 진하게
+    ctx.strokeStyle = p.tier >= 2 ? powerColor(p.power) : 'rgba(255,230,140,0.95)';
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(Math.round(f.x) + 0.5, Math.round(f.y) + 0.5); ctx.lineTo(Math.round(bx) + 0.5, Math.round(by) + 0.5); ctx.stroke();
-    // 힘 게이지: 약·중·강 세 칸 (칸마다 색이 진해진다). 손가락을 되돌리면 줄어든다
-    const gx = Math.round(f.x) - 8, gy = Math.round(f.y) - 16;
-    ctx.fillStyle = '#2a1d12'; ctx.fillRect(gx - 1, gy - 1, 18, 3);
-    ctx.fillStyle = powerColor(p.power);
-    ctx.fillRect(gx, gy, Math.round(16 * p.power), 1);
-    ctx.fillStyle = '#2a1d12';
-    ctx.fillRect(gx + 5, gy - 2, 1, 2); ctx.fillRect(gx + 10, gy - 2, 1, 2);   // 눈금 (위로 1px 튀어나옴)
-    ctx.fillRect(gx + 5, gy, 1, 1); ctx.fillRect(gx + 10, gy, 1, 1);
+    for (let k = 0; k < (p.tier >= 3 ? 2 : 1); k++) {
+      ctx.beginPath(); ctx.moveTo(Math.round(f.x) + 0.5 + k, Math.round(f.y) + 0.5); ctx.lineTo(Math.round(bx) + 0.5 + k, Math.round(by) + 0.5); ctx.stroke();
+    }
+    // 힘 칸: 살살·보통·세게 세 칸이 머리 위에 하나씩 켜진다. 방금 켜진 칸은 통 커졌다 돌아온다
+    const gx = Math.round(f.x) - 10, gy = Math.round(f.y) - 18;
+    for (let i = 0; i < 3; i++) {
+      const on = i < p.tier, pop = on && i === p.tier - 1 && aim.tierT > 0 ? 1 : 0, bx2 = gx + i * 7;
+      ctx.fillStyle = '#181425'; ctx.fillRect(bx2 - 1 - pop, gy - 1 - pop, 8 + pop * 2, 5 + pop * 2);
+      ctx.fillStyle = on ? powerColor(C.POWER_TIERS[i].power) : '#3e2731';
+      ctx.fillRect(bx2 - pop, gy - pop, 6 + pop * 2, 3 + pop * 2);
+      if (on) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(bx2 - pop, gy - pop, 6 + pop * 2, 1); }
+    }
 
     // 조준선: 실제로 구르는 대로 따라간다 — 마찰로 느려지고, 벽·바위에서 꺾이며 힘을 잃고, 멈추는 곳에서 끝.
     // 첫 적에 닿으면 거기서 끊긴다(맞은 뒤는 안 보여 줌). 끝으로 갈수록 흐려진다.
@@ -2998,6 +3048,81 @@
       if (pierce) for (const e of passed) markCorners(e, '#ffb23d');
     }
     if (target) markCorners(target, '#ffe066');
+    run.pushPreview = target && !pierce && (!pw || pw === 'burn' || pw === 'big') ? previewPush(target, x, y, ux, uy, sp, r, f, cush, blink) : null;
+  }
+
+  // 연쇄 미리보기: 첫 몬스터가 맞고 어디로·얼마나 밀려갈지 (센 칸일수록 길다). 밀려가다 다른 몬스터·울타리·바위에
+  // 세게 부딪히면 금빛 별(박치기·벽꿍 — 둘 다 다친다), 연못에 들어가면 물방울(풍덩), 화약 통에 닿으면 폭발 고리.
+  // 맞고 바로 쓰러질 몬스터·안 밀리는 몬스터(두더지·두목)는 안 보여 준다
+  // 돌려주는 값: 'clash' | 'slam' | 'drown' | 'keg' | null (봇·테스트가 미리보기와 실제를 맞대 볼 때)
+  function previewPush(e, fx, fy, fux, fuy, fsp, fr, f, cush, blink) {
+    if (e.def.burrow || e.m >= 50) return null;
+    // 조준선은 2px 씩 가서 몬스터에 조금 파묻힌 자리에서 멈춘다 → 막 닿은 자리로 물려야 맞는 방향(밀려갈 쪽)이 맞다
+    for (let k = 0; k < 16 && Math.hypot(e.x - fx, e.y - fy) < fr + e.r; k++) { fx -= fux * 0.25; fy -= fuy * 0.25; }
+    const dx = e.x - fx, dy = e.y - fy, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+    const vn = fsp * (fux * nx + fuy * ny);
+    if (vn < 25) return null;
+    const dmg = 1 + (vn >= C.HEAVY_HIT_SPEED ? 1 : 0) + (cush || 0);
+    if (e.hp <= dmg && !e.def.shield) return null;
+    const fm = f.big ? C.BIG_M : 1, ee = e.def.bouncy ? 1.25 : C.E_ENEMY;
+    let sp = (1 + ee) * vn / (1 / fm + 1 / e.m) / e.m, ux = nx, uy = ny, x = e.x, y = e.y, dist = 0, slam = false;
+    const gf = G.GROUNDS[run.ground].friction, st = 2, r = e.r;
+    const others = solid().filter(o => o !== e), walls = [...run.rocks.filter(o => !o.keg && !o.gone), ...cages()], kegs = run.rocks.filter(o => o.keg && !o.lit && !o.gone);
+    const star = (sx, sy) => {   // 금빛 별: 다칠 자리 (몬스터 그림에 안 묻히게 굵은 테두리)
+      const cx = Math.round(sx), cy = Math.round(sy);
+      ctx.fillStyle = '#181425';
+      ctx.fillRect(cx - 5, cy - 2, 11, 5); ctx.fillRect(cx - 2, cy - 5, 5, 11); ctx.fillRect(cx - 3, cy - 3, 7, 7);
+      ctx.fillStyle = blink ? '#fee761' : '#ffffff';
+      ctx.fillRect(cx - 4, cy - 1, 9, 3); ctx.fillRect(cx - 1, cy - 4, 3, 9); ctx.fillRect(cx - 2, cy - 2, 5, 5);
+      ctx.fillStyle = blink ? '#f77622' : '#fee761'; ctx.fillRect(cx - 1, cy - 1, 3, 3);
+    };
+    for (let n = 0; n < 400 && sp > 12; n++) {
+      const dt = st / sp;
+      sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * gf * C.ENEMY_FRICTION_MULT * dt);
+      x += ux * st; y += uy * st; dist += st;
+      if (!e.def.noDrown && run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - 2)) {   // 풍덩
+        ctx.globalAlpha = 0.6 + 0.4 * blink; pixelRingLine(x, y, 5, '#9fe2ff'); ctx.globalAlpha = 1;
+        return 'drown';
+      }
+      let imp = 0;
+      if (x - r < C.L) { x = C.L + r; imp = -ux * sp; ux = -ux; }
+      else if (x + r > C.R) { x = C.R - r; imp = ux * sp; ux = -ux; }
+      if (y - r < C.T) { y = C.T + r; imp = Math.max(imp, -uy * sp); uy = -uy; }
+      else if (y + r > C.STEAL_Y) { y = C.STEAL_Y - r; imp = Math.max(imp, uy * sp); uy = -uy; }
+      for (const o of walls) {
+        const ox = x - o.x, oy = y - o.y, od = Math.hypot(ox, oy);
+        if (od >= r + o.r || od === 0) continue;
+        const wx = ox / od, wy = oy / od, un = ux * wx + uy * wy;
+        x = o.x + wx * (r + o.r); y = o.y + wy * (r + o.r);
+        if (un >= 0) continue;
+        imp = Math.max(imp, -un * sp);
+        ux -= 2 * un * wx; uy -= 2 * un * wy;
+      }
+      if (imp) {
+        if (imp >= C.WALL_SLAM_SPEED) { star(x - ux * 3, y - uy * 3); slam = true; }
+        sp *= C.E_WALL;
+      }
+      const k = kegs.find(o => Math.hypot(o.x - x, o.y - y) < r + o.r);
+      if (k) {   // 화약 통은 정면으로 받은 속도(법선 성분)가 KEG_HIT 넘어야 터진다 — 게임과 같은 잣대
+        const kd = Math.hypot(k.x - x, k.y - y) || 1, kn = sp * (ux * (k.x - x) + uy * (k.y - y)) / kd;
+        if (kn >= C.KEG_HIT) { previewKegs([k], run.rocks.filter(o => o.keg), solid(), blink); return 'keg'; }
+        return slam ? 'slam' : null;
+      }
+      const o = others.find(o => Math.hypot(o.x - x, o.y - y) < r + o.r);
+      if (o) {
+        const od = Math.hypot(o.x - x, o.y - y) || 1, hitSp = sp * Math.max(0, (ux * (o.x - x) + uy * (o.y - y)) / od);
+        if (hitSp >= C.CLASH_SPEED) { star((x + o.x) / 2, (y + o.y) / 2); markCorners(o, '#fee761'); return 'clash'; }
+        ctx.globalAlpha = 0.5; markCorners(o, '#ffffff'); ctx.globalAlpha = 1;
+        return slam ? 'slam' : null;
+      }
+      if (dist % 5 < st) {   // 밀려갈 길: 테두리 있는 주황 점 (농부 길의 흰 점과 구별)
+        ctx.globalAlpha = Math.max(0.45, Math.min(1, sp / 60));
+        ctx.fillStyle = '#181425'; ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+        ctx.fillStyle = '#ff6a50'; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+        ctx.globalAlpha = 1;
+      }
+    }
+    return slam ? 'slam' : null;
   }
 
   // 조준선이 화약 통을 지나면: 터질 통(연달아 터질 통까지) 둘레에 폭발 고리, 휘말릴 몬스터에 빨간 귀퉁이
@@ -3117,7 +3242,7 @@
   function handDrag() {
     const t = time % 2.2;
     const k = Math.min(1, Math.max(0, (t - 0.35) / 0.8));
-    return { t, pull: k * k * (3 - 2 * k) * 26, pressed: t > 0.25 && t < 1.35 };
+    return { t, pull: k * k * (3 - 2 * k) * 40, pressed: t > 0.25 && t < 1.35 };   // 40 = 보통 칸 (살살 칸은 1-1 고블린까지 못 간다)
   }
 
   function drawTutorialGhost() {
@@ -3127,7 +3252,7 @@
     if (!g.pressed) return;
     if (h.at) {   // 아래 당기기 자리: 고리에서 손가락까지 고무줄
       pixelRing(h.at.x, h.at.y, C.MIN_PULL, 'rgba(255,255,255,0.8)', 'rgba(24,20,37,0.5)');
-      for (let d = C.MIN_PULL + 3; d < g.pull - 3; d += 3) { ctx.fillStyle = powerColor(g.pull / 26 * 0.7); ctx.fillRect(Math.round(h.at.x), Math.round(h.at.y + d), 1, 1); }
+      for (let d = C.MIN_PULL + 3; d < g.pull - 3; d += 3) { ctx.fillStyle = powerColor(g.pull / 40 * 0.55); ctx.fillRect(Math.round(h.at.x), Math.round(h.at.y + d), 1, 1); }
     }
     const dir = h.dir || { x: 0, y: 1 }, far = Math.min(10 + g.pull * 3.5, h.len || 999);   // 쏠 쪽 점은 노리는 몬스터까지만
     ctx.strokeStyle = 'rgba(255,230,140,0.9)';
@@ -3255,7 +3380,7 @@
     const sh = run ? run.shake : 0, bx = Frame.bx, by = Frame.by;
     ctx.setTransform(1, 0, 0, 1, bx + (sh ? Math.round((Math.random() * 2 - 1) * sh) : 0), by + (sh ? Math.round((Math.random() * 2 - 1) * sh) : 0));
     if (run && run.slowT > 0) {   // 마지막 한 방: 그 자리로 살짝 당겨 보기 (들어갈 때 빠르게, 나올 때 천천히)
-      const k = run.slowT / 0.9, z = 1 + 0.12 * Math.min(1, (1 - k) * 6) * Math.min(1, k * 2.5);
+      const k = run.slowT / (run.slowDur || 0.9), z = 1 + 0.12 * Math.min(1, (1 - k) * 6) * Math.min(1, k * 2.5);
       ctx.translate(run.slowX, run.slowY); ctx.scale(z, z); ctx.translate(-run.slowX, -run.slowY);
     }
     ctx.drawImage(fieldBg, -fieldBg.ox, -fieldBg.oy);
@@ -3561,14 +3686,16 @@
     if (state !== 'play' || paused) return;   // 설정 창이 열려 있으면 창의 버튼으로만
     if (run.phase !== 'aim') return;
     const [x, y] = toLogical(e);
-    aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y, maxLen: 0 };
+    aim = { id: e.pointerId, sx: x, sy: y, cx: x, cy: y, maxLen: 0, tier: 0, tierT: 0 };
     try { stage.setPointerCapture(e.pointerId); } catch (_) { /* 손가락이 이미 떨어진 경우 등 */ }
     e.preventDefault();
   });
   stage.addEventListener('pointermove', e => {
     if (!aim || e.pointerId !== aim.id) return;
     [aim.cx, aim.cy] = toLogical(e);
-    aim.maxLen = Math.max(aim.maxLen, Math.hypot(aim.sx - aim.cx, aim.sy - aim.cy));
+    const len = Math.hypot(aim.sx - aim.cx, aim.sy - aim.cy);
+    aim.maxLen = Math.max(aim.maxLen, len);
+    if (state === 'play' && run.phase === 'aim') setTier(tierOf(len, aim.tier));
   });
   stage.addEventListener('pointerup', e => { if (aim && e.pointerId === aim.id) releaseAim(); });
   stage.addEventListener('pointercancel', () => { aim = null; });
@@ -3649,6 +3776,14 @@
     // 테스트·디버그용 핸들
     alive,
     shoot(dx, dy, power) { if (state === 'play' && run.phase === 'aim') launchWith(dx, dy, power); },
+    // 연쇄를 노리는 봇: (dx,dy) 쪽으로 tier 칸 힘으로 당겼을 때 조준선 미리보기가 뭐라고 하는지 ('clash'|'slam'|'drown'|'keg'|null)
+    peek(dx, dy, tier) {
+      if (state !== 'play' || run.phase !== 'aim' || aim) return null;
+      const f = run.farmer, d = Math.hypot(dx, dy) || 1, len = C.POWER_TIERS[tier - 1].at + 2;
+      aim = { id: -1, sx: f.x, sy: f.y, cx: f.x - dx / d * len, cy: f.y - dy / d * len, maxLen: len, tier, tierT: 0 };
+      run.pushPreview = null; drawAimLine(); aim = null;
+      return run.pushPreview;
+    },
     arm() { if (run && run.phase === 'aim') { run.farmer.gauge = 100; onDock(); } },
     pick(i) { if (run && run.phase === 'aim' && run.basket[i]) { run.basket[i].in = true; run.pick = i; updateDock(); } },   // 테스트 봇: 바구니 칸 쥐기
     jumpToWave(n) { if (state === 'play' && !run.stage) { run.wave = n - 1; nextWave(); } },
