@@ -118,6 +118,7 @@ G.CFG = {
   BOOM_DMG: 2,
   // 감자: 처음 부딪힌 자리에서 알감자 SPUD_N 개가 농부가 오던 쪽으로 부채꼴(SPUD_FAN 라디안 간격)로 굴러 나간다.
   // 알감자는 몬스터마다 한 번 SPUD_DMG 로 치고, 울타리·바위에 튕기다가 느려지거나 SPUD_LIFE 초가 지나면 흙으로 돌아간다
+  CHARGE_SPEED: 220, CHARGE_T: 1.2,   // 돌격 고블린: 맞으면 이 빠르기로 이 시간까지 곧게 내달린다 (CLASH_SPEED 보다 빨라 부딪히면 박치기)
   SPUD_N: 3, SPUD_FAN: 0.42, SPUD_SPEED: 240, SPUD_R: 3, SPUD_M: 0.7, SPUD_LIFE: 1.8, SPUD_DMG: 1,
   PULL_R: 44,            // 끌어모으기(빨간 무): 처음 부딪힌 자리 둘레 이만큼 안의 몬스터를
   PULL_T: 0.55,          //   이 시간 동안 무 쪽으로 끌어당긴다
@@ -287,8 +288,10 @@ G.lookItem = (part, id) => G.LOOK_PARTS[part].items.find(o => o.id === id) || G.
 G.ENEMY_DEFS = {
   goblin:   { sheet: 'goblin',   hp: 2, mass: 0.8, r: 6, steps: 1, tint: null,
               name: '고블린', desc: '밤마다 밭에 내려와 호박을 훔쳐 가는 고블린. 몸이 작아 두 번 맞으면 쓰러진다.', tip: '2대' },
-  runner:   { sheet: 'goblin',   hp: 1, mass: 0.6, r: 6, steps: 2, tint: 'blue',
-              name: '파란 고블린', desc: '고블린 가운데 가장 발이 빠르다. 한 차례에 두 칸씩 내려오지만 몸이 약하다.', tip: '한 턴에 두 칸씩 내려와요' },
+  // charge: 맞고 살아남으면 맞은 쪽으로 CHARGE_SPEED 로 내달려(마찰 없이) 처음 닿는 몬스터를 들이받는다(박치기) — 울타리·바위면 벽꿍.
+  // 2026-12-18 사용자: 하늘색 '파란 고블린'(체력 1, 두 칸) 대신 다른 색 + 기믹 보완 → 잿빛 돌격 고블린. 키는 판 기록 때문에 runner 그대로
+  runner:   { sheet: 'goblin',   hp: 2, mass: 0.6, r: 6, steps: 2, tint: 'gray', charge: true,
+              name: '돌격 고블린', desc: '한 차례에 두 칸씩 달려오는 잿빛 고블린. 맞으면 멈추지 않고 내달려 앞의 몬스터를 들이받는다.', tip: '맞으면 맞은 쪽으로 내달려 들이받아요' },
   skeleton: { sheet: 'skeleton', hp: 4, mass: 1.7, r: 6, steps: 1, tint: null,
               name: '해골', desc: '동굴 깊은 곳을 떠도는 해골. 무겁고 단단해서 잘 밀려나지 않는다.', tip: '무겁고 튼튼해요 (4대)' },
   bomber:   { sheet: 'skeleton', hp: 2, mass: 1.2, r: 6, steps: 1, tint: 'gold', explode: true,

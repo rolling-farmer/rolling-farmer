@@ -9,7 +9,7 @@ window.G = window.G || {};
   const HUMAN_ANIMS = { idle: ['IDLE', 'idle', 9], roll: ['ROLL', 'roll', 10], death: ['DEATH', 'death', 13], hurt: ['HURT', 'hurt', 8],
                         walk: ['WALKING', 'walk', 8], water: ['WATERING', 'watering', 5], jump: ['JUMP', 'jump', 9] };
   const HAIRS = ['shorthair', 'longhair', 'curlyhair', 'bowlhair', 'mophair', 'spikeyhair'];
-  const GOBLIN_ANIMS = { idle: 'spr_idle_strip9', walk: 'spr_walk_strip8', hurt: 'spr_hurt_strip8', death: 'spr_death_strip13' };
+  const GOBLIN_ANIMS = { idle: 'spr_idle_strip9', walk: 'spr_walk_strip8', hurt: 'spr_hurt_strip8', death: 'spr_death_strip13', run: 'spr_run_strip8' };
   const SKELETON_ANIMS = { idle: 'skeleton_idle_strip6', walk: 'skeleton_walk_strip8', hurt: 'skeleton_hurt_strip7', death: 'skeleton_death_strip10' };
 
   const VFX_LIST = [
@@ -65,7 +65,7 @@ window.G = window.G || {};
 
   const img = {};
   const sheets = { goblin: {}, skeleton: {} };
-  const TINTS = { blue: ['#2a7bff', 'hue'], gold: ['#ffd23a', 'multiply'], red: ['#ff3b2f', 'hue'], orange: ['#ff8a1a', 'hue'] };
+  const TINTS = { gray: ['#808080', 'saturation'], gold: ['#ffd23a', 'multiply'], red: ['#ff3b2f', 'hue'], orange: ['#ff8a1a', 'hue'] };
 
   function tint(src, color, mode) {
     const c = document.createElement('canvas');

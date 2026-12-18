@@ -260,9 +260,10 @@ const CH3 = [
     }, hp: { toadKing: 17 }, hpUp: 1 }] },
 
   // 개울 아래 비탈: 곧게 찌르면 비탈에 휘어 몬스터를 놓친다. 처음엔 비 온 뒤 미끄러운 밭이었는데,
-  // 농부가 멀리 굴러 곧게 찔러도 다 쓸어서(찌르기 봇 100%) 비탈로 바꿨다 (2026-12-18)
+  // 농부가 멀리 굴러 곧게 찔러도 다 쓸어서(찌르기 봇 100%) 비탈로 바꿨다 (2026-12-18). 돌격 고블린이 들어온 뒤
+  // 체력 +4 는 연쇄 봇이 86% 로 떨어져서 +3 (찌르기 69%, 연쇄 97%)
   { name: '둑방길', goal: 'survive', turns: 12, kills: 24, spawnEvery: 2, spawn: { goblin: 2, toadlet: 3, runner: 2, toadstool: 1 },
-    waves: [{ e: { goblin: 4, toadlet: 3, runner: 2, toadstool: 2 }, form: 'row', slopes: 1, streams: [[110, 1]], hpUp: 4 }] },
+    waves: [{ e: { goblin: 4, toadlet: 3, runner: 2, toadstool: 2 }, form: 'row', slopes: 1, streams: [[110, 1]], hpUp: 3 }] },
 
   // 개울 두 줄이 서로 다른 쪽으로 흐른다
   // 무거운 슬라임은 쳐도 개울까지 잘 안 날아간다 — 가벼운 녀석을 슬라임에 맞혀 개울로 보내야 한다

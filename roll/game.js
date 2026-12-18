@@ -857,6 +857,7 @@
   function wallHit(b, impact, e) {
     if (b.kind === 'spud') { if (impact > 80) spark(b.x, b.y, '#e4a672', 2, 30); return; }
     if (b.kind === 'enemy') {
+      if (b.charge) b.charge = 0;
       // 벽꿍: 세게 날아가 울타리·바위·농부에 부딪힌 적은 SLAM_DMG. 농부에게 막 맞은 적도 바로 벽꿍한다
       // (hitCD 는 농부 찌르기용, bumpCD 는 박치기·벽꿍용 — 다닥다닥 붙은 무리를 쳐도 연쇄가 나게)
       if (!b.dead && impact >= C.WALL_SLAM_SPEED && b.bumpCD <= 0) {
@@ -984,6 +985,28 @@
     shake(heavy || crit ? 3 : 1.2);
     if (heavy || crit) S.heavy();
     damage(e, dmg, cls);
+    if (e.def.charge && !e.dead) startCharge(e);
+  }
+
+  // 돌격 고블린: 맞은 쪽(맞고 튕겨 가는 쪽)으로 CHARGE_SPEED 로 곧게 내달린다. 몬스터에 세게 닿으면 박치기(onClash),
+  // 울타리·바위·양에 닿으면 벽꿍(wallHit) — 어느 쪽이든 거기서 돌격이 끝난다. 개울·연못에 들어서도 끝 (떠내려가거나 빠진다)
+  function startCharge(e) {
+    const sp = speedOf(e);
+    if (sp < 1) return;
+    const k = Math.max(sp, C.CHARGE_SPEED) / sp;
+    e.vx *= k; e.vy *= k;
+    e.charge = C.CHARGE_T; e.bumpCD = 0; e.dustT = 0;
+  }
+  function chargeStep(e, h) {
+    e.charge -= h;
+    if (e.charge <= 0 || e.float || e.dead || inPond(e)) { e.charge = 0; return; }
+    const sp = speedOf(e);
+    if (sp > 1 && sp < C.CHARGE_SPEED) { e.vx *= C.CHARGE_SPEED / sp; e.vy *= C.CHARGE_SPEED / sp; }
+    e.dustT -= h;
+    if (e.dustT <= 0 && sp > 1) {
+      e.dustT = 0.07;
+      addVfx('Smoke and Dust/Dirt Kick', e.x - e.vx / sp * 4, e.y + 5, { front: false, alpha: 0.55 });
+    }
   }
 
   // 뚫고 가기 필살기: 적에게 막히지 않고 뚫고 지나가며 옆으로 밀쳐 낸다
@@ -1003,6 +1026,7 @@
 
   const beingPulled = e => run.pulls.some(pl => pl.t < C.PULL_T && pl.ids.has(e.id));
   function onClash(a, b, impact, mx, my) {
+    if (impact >= 60) { if (a.charge) a.charge = 0; if (b.charge) b.charge = 0; }   // 돌격 고블린은 들이받으면 멈춘다
     if (impact < C.CLASH_SPEED || a.dead || b.dead || a.bumpCD > 0 || b.bumpCD > 0) return;
     if (beingPulled(a) || beingPulled(b)) return;   // 끌려와 옹기종기 모이는 건 박치기가 아니다
     a.bumpCD = b.bumpCD = 0.12;
@@ -1793,6 +1817,7 @@
       f.pvx = f.vx; f.pvy = f.vy;   // 부딪히기 전 빠르기 (알감자가 굴러 나갈 쪽)
       if (run.tunnels.length && !f.tun) tunnelEnter(f);
       for (const e of es) e.float ? floatStep(e, h) : integrate(e, h);
+      for (const e of es) if (e.charge > 0) chargeStep(e, h);
       for (const c of cs) integrate(c, h);
       if (run.slopes.length) for (const b of [f, ...es.filter(e => !e.float), ...cs]) slopePush(b, h);
       if (run.streams.length) streamPush(f, h);
@@ -2766,6 +2791,7 @@
     let anim, fps, loop = true;
     if (e.dead) { anim = 'death'; fps = 16; loop = false; }
     else if (e.hurtT > 0) { anim = 'hurt'; fps = 24; loop = false; }
+    else if (e.charge > 0) { anim = 'run'; fps = 22; }
     else if (run.phase === 'advance') { anim = 'walk'; fps = 12; }
     else { anim = 'idle'; fps = 8; }
     const sh = A.sheets[e.def.sheet][e.def.tint || 'none'][anim];
@@ -2995,6 +3021,10 @@
     if (e.dead) return;
     if (run.streams.length) wade(e, Math.round(e.y + 6 * sc), 6 * sc);
     drawEnemyMarks(e, Math.round(e.y - 13 * sc));
+    if (e.charge > 0) {   // 돌격하는 동안 머리 위 성난 표시
+      const ic = A.img['icon.attack'];
+      if (ic) ctx.drawImage(ic, Math.round(e.x - ic.width / 2), Math.round(e.y - 13 * sc) - 5 - ic.height);
+    }
   }
 
   // 머리 위 체력·"!"·방패, 발밑 경고 화살표
@@ -3688,6 +3718,9 @@
     }
     const fm = f.big ? C.BIG_M : 1, ee = e.def.bouncy ? 1.25 : C.E_ENEMY;
     let sp = (1 + ee) * vn / (1 / fm + 1 / e.m) / e.m, ux = nx, uy = ny, x = e.x, y = e.y, dist = 0, slam = false;
+    // 돌격 고블린: CHARGE_T 동안 CHARGE_SPEED 로 곧게 내달리다(마찰 없이) 처음 부딪히는 데서 멈춘다 — chargeStep 과 같게
+    let charging = !!e.def.charge, ct = 0;
+    if (charging) sp = Math.max(sp, C.CHARGE_SPEED);
     const gf = G.GROUNDS[run.ground].friction, st = 2, r = e.r;
     const others = solid().filter(o => o !== e), walls = [...run.rocks.filter(o => !o.keg && !o.gone), ...cages()], kegs = run.rocks.filter(o => o.keg && !o.lit && !o.gone);
     const star = (sx, sy) => {   // 금빛 별: 다칠 자리 (몬스터 그림에 안 묻히게 굵은 테두리)
@@ -3700,7 +3733,8 @@
     };
     for (let n = 0; n < 400 && sp > 12; n++) {
       const dt = st / sp;
-      sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * gf * C.ENEMY_FRICTION_MULT * dt);
+      if (charging && (ct += dt) > C.CHARGE_T) charging = false;
+      if (!charging) sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * gf * C.ENEMY_FRICTION_MULT * dt);
       x += ux * st; y += uy * st; dist += st;
       if (!e.def.noDrown && (run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - 2) || streamAt(x, y, 2))) {   // 풍덩 (개울이면 떠내려감)
         ctx.globalAlpha = 0.6 + 0.4 * blink; pixelRingLine(x, y, 5, '#9fe2ff'); ctx.globalAlpha = 1;
@@ -3721,6 +3755,7 @@
         ux -= 2 * un * wx; uy -= 2 * un * wy;
       }
       if (imp) {
+        charging = false;
         if (imp >= C.WALL_SLAM_SPEED) { star(x - ux * 3, y - uy * 3); slam = true; }
         sp *= C.E_WALL;
       }
