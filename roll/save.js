@@ -45,7 +45,7 @@ G.Save = (function () {
       if (w.place && w.place.crops) for (const c of w.place.crops) out.add(c[0]);
       else if (w.crops !== 0) auto = true;
     }
-    if (auto && !st.cropTypes) Object.keys(G.CROPS).forEach(t => out.add(t));
+    if (auto && !st.cropTypes) G.cropPool(st.ch).forEach(t => out.add(t));
     return [...out].filter(t => G.CROPS[t]);
   }
   // 그 판에 나오는 몬스터 종류 (웨이브·손 배치·버티기 지원군·두목이 부르는 부하·갈라지는 작은 슬라임)

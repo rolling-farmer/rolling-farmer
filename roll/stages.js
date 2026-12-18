@@ -238,7 +238,7 @@ const CH3 = [
   { name: '독버섯 밭', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
     waves: [{ streams: [[56, 1]], place: {
       e: [['sprout', 72, 116], ['sprout', 56, 106], ['sprout', 88, 106], ['toadstool', 72, 92], ['toadstool', 28, 76], ['goblin', 110, 72], ['goblin', 96, 40]],
-      crops: [['cabbage', 30, 186, 5], ['radish', 114, 176, 2], ['carrot', 100, 136, 1]],
+      crops: [['potato', 30, 186, 5], ['radish', 114, 176, 2], ['carrot', 100, 136, 1]],   // 감자가 처음 나오는 판
     } }] },
 
   { name: '개울가 구출', goal: 'rescue', par: 12, spawn: { goblin: 2, toadlet: 1 },
@@ -259,19 +259,24 @@ const CH3 = [
       crops: [['carrot', 28, 186, 5], ['pumpkin', 116, 190, 3], ['cabbage', 72, 172, 1]],
     }, hp: { toadKing: 17 }, hpUp: 1 }] },
 
-  { name: '가을비', goal: 'survive', turns: 12, kills: 14, spawnEvery: 2, spawn: { goblin: 2, toadlet: 2, runner: 1 },
-    waves: [{ e: { goblin: 4, toadlet: 3 }, form: 'row', ground: 'slick', streams: [[110, 1]], hpUp: 1 }] },
+  // 개울 아래 비탈: 곧게 찌르면 비탈에 휘어 몬스터를 놓친다. 처음엔 비 온 뒤 미끄러운 밭이었는데,
+  // 농부가 멀리 굴러 곧게 찔러도 다 쓸어서(찌르기 봇 100%) 비탈로 바꿨다 (2026-12-18)
+  { name: '둑방길', goal: 'survive', turns: 12, kills: 24, spawnEvery: 2, spawn: { goblin: 2, toadlet: 3, runner: 2, toadstool: 1 },
+    waves: [{ e: { goblin: 4, toadlet: 3, runner: 2, toadstool: 2 }, form: 'row', slopes: 1, streams: [[110, 1]], hpUp: 4 }] },
 
   // 개울 두 줄이 서로 다른 쪽으로 흐른다
-  { name: '두 갈래 개울', goal: 'clear', par: 18, stars: [{ t: 'drown', n: 5 }, { t: 'shots', n: 18 }],
+  // 무거운 슬라임은 쳐도 개울까지 잘 안 날아간다 — 가벼운 녀석을 슬라임에 맞혀 개울로 보내야 한다
+  // 아래 개울은 호박 바로 위(190): 처음엔 판 가운데(150)라 몬스터가 거기서 다 떠내려가 곧게 찔러도 이겼다(2026-12-18).
+  // 이제 농부는 쏘자마자 물살에 옆으로 밀리고, 개울을 건넌 몬스터는 곧장 호박 앞이다
+  { name: '두 갈래 개울', goal: 'clear', par: 24, stars: [{ t: 'drown', n: 5 }, { t: 'shots', n: 24 }],
     waves: [
-      { e: { goblin: 5, toadstool: 2, runner: 2 }, form: 'scatter', crops: 5, streams: [[78, -1], [150, 1]], hpUp: 2 },
-      { e: { slime: 2, toadlet: 3, gbomber: 1, goblin: 3 }, form: 'cluster', crops: 4, streams: [[78, -1], [150, 1]], hpUp: 2 },
-      { e: { goblin: 4, runner: 2, toadlet: 2 }, form: 'row', crops: 3, streams: [[78, -1], [150, 1]], hpUp: 3 },
+      { e: { goblin: 5, toadstool: 2, runner: 2, slime: 2 }, form: 'scatter', crops: 5, streams: [[78, -1], [190, 1]], hpUp: 3 },
+      { e: { slime: 4, toadlet: 3, gbomber: 1, goblin: 3 }, form: 'cluster', crops: 4, streams: [[78, -1], [190, 1]], hpUp: 3 },
+      { e: { goblin: 4, runner: 2, toadlet: 2, slime: 2 }, form: 'row', crops: 3, streams: [[78, -1], [190, 1]], hpUp: 4 },
     ] },
 
   // 개울에 선 폭탄 고블린: 떠내려가다 울타리에서 펑
-  { name: '펑펑 개울', goal: 'clear', par: 15, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 15 }],
+  { name: '펑펑 개울', goal: 'clear', par: 17, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 17 }],
     waves: [
       { streams: [[96, 1]], place: {
         e: [['gbomber', 46, 96], ['goblin', 30, 96], ['goblin', 62, 96], ['gbomber', 96, 96], ['goblin', 112, 96],
@@ -279,7 +284,7 @@ const CH3 = [
         kegs: [[120, 128]],
         crops: [['pumpkin', 30, 184, 5], ['sunflower', 112, 188, 3], ['radish', 72, 160, 1]],
       }, hp: { gbomber: 1 } },
-      { e: { gbomber: 2, goblin: 3, toadstool: 2, toadlet: 3 }, form: 'cluster', rocks: 2, streams: [[150, -1]], hpUp: 3 },
+      { e: { gbomber: 2, goblin: 4, toadstool: 2, toadlet: 3, runner: 2 }, form: 'cluster', rocks: 2, streams: [[150, -1]], hpUp: 4 },
     ] },
 
   { name: '짚단 구출', goal: 'rescue', par: 12, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 12 }], spawn: { goblin: 2, toadlet: 1 },

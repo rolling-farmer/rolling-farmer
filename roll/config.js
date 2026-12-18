@@ -116,6 +116,9 @@ G.CFG = {
   // 짝 구멍에서 같은 쪽으로 튀어나온다 (빠르기 × TUNNEL_KEEP). 한 발에 TUNNEL_MAX 번까지
   HOLE_R: 6, TUNNEL_MIN: 30, TUNNEL_T: 0.22, TUNNEL_KEEP: 0.95, TUNNEL_MAX: 4,            // 쾅: 처음 부딪힌 자리 둘레
   BOOM_DMG: 2,
+  // 감자: 처음 부딪힌 자리에서 알감자 SPUD_N 개가 농부가 오던 쪽으로 부채꼴(SPUD_FAN 라디안 간격)로 굴러 나간다.
+  // 알감자는 몬스터마다 한 번 SPUD_DMG 로 치고, 울타리·바위에 튕기다가 느려지거나 SPUD_LIFE 초가 지나면 흙으로 돌아간다
+  SPUD_N: 3, SPUD_FAN: 0.42, SPUD_SPEED: 240, SPUD_R: 3, SPUD_M: 0.7, SPUD_LIFE: 1.8, SPUD_DMG: 1,
   PULL_R: 44,            // 끌어모으기(빨간 무): 처음 부딪힌 자리 둘레 이만큼 안의 몬스터를
   PULL_T: 0.55,          //   이 시간 동안 무 쪽으로 끌어당긴다
   PULL_SPEED: 110,       //   끌려가는 가장 빠른 속도 (무거운 몬스터는 덜 끌린다)
@@ -356,9 +359,12 @@ G.CROPS = {
                desc: '쥐고 구르면 농부가 큰 양배추 공이 된다. 크고 무거워서 여러 마리를 세게 밀어낸다.' },
   radish:    { name: '빨간 무',  power: 'pull', label: '끌어모으기', color: '#e43b44',
                desc: '처음 부딪힌 자리로 둘레 몬스터를 끌어모은다. 숨은 두더지는 뽑혀 나오며 다치고, 둘레 두더지는 한 차례 숨지 못한다. 연못가에서 쓰면 몬스터가 물에 빠지기도 한다.' },
+  // ch: 이 장부터 밭에 난다
+  potato:    { name: '감자',    power: 'spud', label: '알감자',   color: '#e4a672', ch: 3,
+               desc: '처음 부딪힌 자리에서 알감자 셋이 부채꼴로 굴러 나간다. 알감자는 몬스터를 치고 울타리에 튕긴다.' },
 };
-// 저절로 심는 작물
-G.cropPool = () => Object.keys(G.CROPS);
+// 저절로 심는 작물 (ch 를 주면 그 장까지 나온 것만)
+G.cropPool = ch => Object.keys(G.CROPS).filter(t => ch == null || (G.CROPS[t].ch || 1) <= ch);
 
 // 웨이브마다 바뀌는 지면 (색과 이펙트로 미리 보여준다)
 G.GROUNDS = {

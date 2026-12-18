@@ -146,7 +146,7 @@ G.WaveGen = function (seed) {
       types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
       ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, slopes: w.slopes || 0, hays: w.hays || 0, tunnels: w.tunnels || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
       sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: w.hpUp || 0,   // hpUp: 두목 말고 모두 +N
-      place: w.place || null, cropTypes: w.cropTypes || null, streams: w.streams || null,
+      place: w.place || null, cropTypes: w.cropTypes || null, cropPool: w.cropPool || null, streams: w.streams || null,
     };
   }
 
@@ -242,10 +242,13 @@ G.WaveGen = function (seed) {
     const slopes = (pl.slopes || []).map(([x, y, w, h, dir]) => ({ x, y, w, h, dir }));
     for (let i = 0; i < (pl.slopes ? 0 : sp.slopes); i++) {
       const w = rng.int(52, 72), h = rng.int(30, 38);
-      slopes.push({ x: Math.round(rng.range(C.PL + 6, C.PR - 6 - w)), y: Math.round(rng.range(104, 150)), w, h, dir: rng.chance(0.5) ? 'l' : 'r' });
+      const x = Math.round(rng.range(C.PL + 6, C.PR - 6 - w));
+      let y = Math.round(rng.range(104, 150));
+      for (const st of streams) if (y < st.y + st.hw + 2 && y + h > st.y - st.hw - 2) y = st.y + st.hw + 2;   // 개울과 겹치지 않게 그 아래로
+      slopes.push({ x, y, w, h, dir: rng.chance(0.5) ? 'l' : 'r' });
     }
     for (const z of slopes) { z.dx = z.dir === 'l' ? -1 : z.dir === 'r' ? 1 : 0; z.dy = z.dir === 'u' ? -1 : z.dir === 'd' ? 1 : 0; }
-    const cropTypes = sp.cropTypes || G.cropPool();
+    const cropTypes = sp.cropTypes || sp.cropPool || G.cropPool();
     for (let i = 0; i < (pl.crops ? 0 : sp.crops); i++) {
       // 연못 웨이브: 첫 작물은 다 익은 빨간 무를 아래쪽(농부 가까이)에 — 먼저 밟아 두면 몬스터를 연못가로 끌어모아 풍덩
       const pondRadish = i === 0 && ponds.length > 0;
