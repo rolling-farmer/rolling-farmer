@@ -101,6 +101,17 @@ G.CFG = {
   // 짚단(동굴은 나무 상자): 바위처럼 막는 벽인데 세게(HAY_HIT 이상) 맞으면 한 칸씩 부서진다 (체력 HAY_HP).
   // 농부가 마지막 한 칸을 세게 치면 부수며 그대로 뚫고 지나간다. 쿠션도 된다. 폭발에도 부서진다
   HAY_HP: 2, HAY_HIT: 45,
+  // 개울(3장): 판을 가로지르는 물길 { y, 반폭 STREAM_HW, dir ±1 }. 구르는 농부는 물살 쪽으로 STREAM_A(px/s²)만큼 밀려 길이 휜다
+  // (비탈처럼 빠르기 SLOPE_MIN 아래는 안 민다 — 조준선도 같은 식). 농부가 개울 안에서 멈추면 가까운 물가로 밀려 나온다(호박은 그대로).
+  // 맞아서 4 넘게 빠르게 들어온 몬스터는 FLOAT_SPEED 로 떠내려가며 물에 선 몬스터를 쳐서 같이 보내고, 울타리 밑으로 나가면 풍덩(처치).
+  // 걸어서 건너는 몬스터는 반쯤 잠긴 채 그냥 건넌다. 무거운 두목(noDrown)은 안 떠내려간다
+  STREAM_HW: 8, STREAM_A: 900, FLOAT_SPEED: 95,
+  // 독버섯: 판 위 버섯(독버섯+아기)이 SHROOM_MAX 면 더 안 틔운다. 아기 버섯은 SPROUT_GROW 차례 뒤 독버섯
+  SHROOM_MAX: 6, SPROUT_GROW: 2,
+  // 작은 두꺼비가 쓰러지며 뿜는 물: 둘레 SQUIRT_R 안 몬스터를 SQUIRT_PUSH / 무게 만큼 바깥으로 민다 (다치지는 않는다)
+  SQUIRT_R: 28, SQUIRT_PUSH: 190,
+  // 두꺼비 대왕: 내려앉을 때 둘레 TOAD_LAND_R 안 몬스터를 TOAD_SHOVE 만큼 밀어낸다. 땅 위에 TOAD_UP 차례 머문다. 작은 두꺼비는 TOAD_MINIONS 까지
+  TOAD_LAND_R: 30, TOAD_SHOVE: 14, TOAD_UP: 2, TOAD_MINIONS: 3,
   // 두더지 굴 통로: 짝지은 구멍 둘. 농부가 TUNNEL_MIN 넘게 빠르게 구멍(HOLE_R 안)에 들어가면 TUNNEL_T 초 뒤
   // 짝 구멍에서 같은 쪽으로 튀어나온다 (빠르기 × TUNNEL_KEEP). 한 발에 TUNNEL_MAX 번까지
   HOLE_R: 6, TUNNEL_MIN: 30, TUNNEL_T: 0.22, TUNNEL_KEEP: 0.95, TUNNEL_MAX: 4,            // 쾅: 처음 부딪힌 자리 둘레
@@ -171,6 +182,7 @@ G.LOOK_PARTS = {
     { id: 'blue',   name: '파랑', price: 150, ramp: ['#1f2e5e', '#2f4f9a', '#4a7ad8', '#8ab0f0'] },
     { id: 'green',  name: '초록', price: 150, ramp: ['#1f4a2a', '#2f7a3a', '#52b04a', '#9ad870'] },
     { id: 'silver', name: '은발', price: 200, ramp: ['#4e4e5e', '#7e7e90', '#bcbcca', '#eeeef6'] },
+    { id: 'maple',  name: '단풍', chest: 3, ramp: ['#5d2c28', '#be4a2f', '#f77622', '#feae34'] },
   ] },
   skin: { label: '피부', items: [
     { id: 'base',   name: '',  price: 0, ramp: ['#bb6d53', '#c87f5b', '#e8ad7d'] },
@@ -296,6 +308,22 @@ G.ENEMY_DEFS = {
   // 2장 두목: 큰 두더지. 두더지처럼 숨었다 나왔다 하고(한 번에 한 칸씩만), 튀어나올 때 땅이 울리고 부하 두더지를 부른다
   moleBoss: { art: 'mole', hp: 14, mass: 1000, r: 10, steps: 0, burrow: true, noDrown: true, boss: true, scale: 2, minion: 'mole',
               name: '두더지 대장', desc: '두더지 광부들의 우두머리. 땅속을 옮겨 다니며 부하를 불러낸다.', tip: '나와 있을 때만 맞아요' },
+  // 3장 개울가 (가을 들판). 그림은 나노바나나로 다듬어 격자로 읽은 것 (monster-art.js)
+  // spore: 두 차례마다 곁 빈자리에 아기 버섯을 하나 틔운다 (판 위 버섯이 SHROOM_MAX 면 쉰다)
+  toadstool: { art: 'mushroom', hp: 2, mass: 0.9, r: 6, steps: 1, spore: true,
+               name: '독버섯', desc: '가을 들판을 걸어 다니며 포자를 뿌리는 버섯. 두 차례마다 곁에 아기 버섯을 틔운다.', tip: '두 턴마다 아기 버섯을 심어요' },
+  // grow: 걷지 않고, SPROUT_GROW 차례 뒤 다 자라 독버섯이 된다
+  sprout:    { art: 'mushroomBaby', hp: 1, mass: 0.5, r: 4, steps: 0, grow: true,
+               name: '아기 버섯', desc: '독버섯 포자에서 돋은 어린 버섯. 걷지 못하고, 두 차례 뒤 독버섯이 된다.', tip: '두 턴 뒤 독버섯이 돼요' },
+  // hop: 한 차례 웅크려 쉬고 다음 차례에 두 칸을 폴짝 (앞 몬스터도 넘는다). squirt: 쓰러지면 물을 뿜어 둘레 몬스터를 다치지 않게 밀어낸다
+  // noDrown: 두꺼비라 헤엄친다 — 개울·연못에 빠뜨려 잡을 수 없다 (곧게 찔러 개울로만 보내면 안 되게)
+  toadlet:   { art: 'toadlet', hp: 2, mass: 0.45, r: 5, steps: 0, hop: true, squirt: true, noDrown: true,
+               name: '작은 두꺼비', desc: '두꺼비 대왕을 따르는 작은 두꺼비. 웅크렸다가 두 칸을 뛰고, 쓰러지면 물을 뿜는다.', tip: '웅크리면 다음 턴에 두 칸 폴짝' },
+  // 3장 두목. pond: 판 위쪽 연못에 산다 — 연못 속에선 눈과 왕관만 보이고 맞지 않는다.
+  // 연못 속 차례엔 떨어질 자리에 그림자 → 몬스터 차례에 뛰어올라 쿵(둘레 몬스터를 밀어낸다, 개울·연못으로 밀리면 풍덩)
+  // → 땅 위 TOAD_UP 차례(이때만 맞는다) → 연못으로 돌아가며 작은 두꺼비를 부른다. 연못·개울로 밀려 들어가도 빠지지 않고 연못으로 숨는다
+  toadKing:  { art: 'toad', hp: 14, mass: 3.5, r: 13, steps: 0, boss: true, noDrown: true, pond: true, minion: 'toadlet',
+               name: '두꺼비 대왕', desc: '개울가 연못에 사는 두꺼비들의 왕. 뛰어올라 쿵 내려앉고, 연못에서 부하를 부른다.', tip: '땅 위에 있을 때만 맞아요' },
 };
 
 // 밭 위의 동물·물건

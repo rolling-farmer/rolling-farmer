@@ -50,7 +50,7 @@ G.Dex = (function () {
       return c;
     }
     if (def.art) {
-      const im = def.art === 'slimeS' ? A.monsters.slime.small : A.monsters.slime.big;
+      const im = A.artIdle(def.art);
       c.width = im.width; c.height = im.height; x.drawImage(im, 0, 0);
       return c;
     }
@@ -130,6 +130,7 @@ G.Dex = (function () {
       G.Scene.grassAt(x, -ox, top, w, h - top, 4242);
       const tile = G.Scene.tileFn(x);
       for (let tx = -Math.ceil(ox / 16) * 16; tx < CV_W + ox; tx += 16) tile(39, 2, tx, top - 12);   // 울타리
+      if (ch === 3) G.Scene.autumn(c);   // 3장 개울가: 같은 들판을 가을빛으로
     }
     return (bgs[ch] = c);
   }
@@ -145,7 +146,8 @@ G.Dex = (function () {
     ctx.drawImage(background(it.ch), 0, 0);
     ctx.setTransform(1, 0, 0, 1, fo.ox, fo.oy);
     const def = G.ENEMY_DEFS[it.t], on = known(it.t);
-    const sc = def.boss ? 4 : def.art === 'slimeS' ? 4 : 3;
+    let sc = def.boss ? 4 : def.art === 'slimeS' ? 4 : 3;
+    if (def.art && A.artIdle(def.art)) sc = Math.max(2, Math.min(sc, Math.floor(72 / A.artIdle(def.art).width)));   // 큰 그림(두꺼비 대왕)은 화면 안에 들게
     // 그림: 시트 몬스터는 서 있는 그림이 돌고(누르면 움찔), 직접 찍은 몬스터는 통통
     let anim = 'idle', fr = Math.floor(t * 8);
     if (!def.art && pokeT > 0) { anim = 'hurt'; fr = Math.floor((0.3 - pokeT) * 24); }
@@ -181,7 +183,7 @@ G.Dex = (function () {
     // 못 만난 몬스터: 머리 위 물음표가 둥실
     if (!on) {
       qmark = qmark || pixel(['.kkkk.', 'kYYYYk', 'kYkkYk', '.k.kYk', '..kYk.', '..kYk.', '..kk..', '..kYk.', '..kk..']);
-      const qy = FOOT_Y - (def.boss ? 92 : 66) + Math.round(Math.sin(t * 3) * 2);
+      const qy = FOOT_Y - (it.ch >= 3 && def.art ? Math.round(im.height * sc) + 22 : def.boss ? 92 : 66) + Math.round(Math.sin(t * 3) * 2);
       ctx.drawImage(qmark, CV_W / 2 - 6, qy, 12, 18);
     }
   }

@@ -20,7 +20,7 @@ G.Music = (function () {
     map2:  { src: 'music/map2.mp3', vol: 0.62, loopStart: 19.724807, loopEnd: 65.193900 },   // 2장 지도 (동굴 판 곡과 같은 악기로 느긋하게) — Lantern Tunnels (105.6 BPM, 20마디)
     myfarm: { src: 'music/myfarm.mp3', vol: 0.56, loopStart: 3.156689, loopEnd: 50.811995 },   // 내 농장 (동물들이 있는 꾸미기 화면) — Barnyard Home (90.7 BPM, 18마디: 베이스가 빠졌다 돌아오는 자리 = 곡 첫머리)
   };
-  const FALLBACK = { cave: 'farm', myfarm: 'title', map2: 'title' };
+  const FALLBACK = { cave: 'farm', autumn: 'farm', myfarm: 'title', map2: 'title', map3: 'title' };
   const KEEP = 'title';   // 늘 들고 있는 곡 (지도 ↔ 판 오갈 때 다시 디코드하지 않게)
 
   let ctx = null, out = null, cur = null, want = null, wantAlt = null, seq = 0, duck = 1;
@@ -40,6 +40,7 @@ G.Music = (function () {
   }
 
   function load(name) {
+    if (!TRACKS[name]) return Promise.resolve(null);   // 아직 곡이 없는 자리 (3장 판·지도) → FALLBACK
     if (!(name in bufs)) {
       bufs[name] = fetch(TRACKS[name].src)
         .then(r => (r.ok ? r.arrayBuffer() : null))

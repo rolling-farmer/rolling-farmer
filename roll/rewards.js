@@ -9,6 +9,7 @@ window.G = window.G || {};
   const CHEST_REWARDS = {
     1: [{ coins: 100 }, { coins: 200 }, { item: ['trail', 'coinspark'] }],
     2: [{ coins: 150 }, { farm: ['hut', 'purple'] }, { item: ['shirt', 'miner'] }],
+    3: [{ coins: 200 }, { coins: 300 }, { item: ['hairColor', 'maple'] }],
   };
   const chapterStars = ch => {
     const c = G.CHAPTERS[ch - 1];

@@ -1,4 +1,4 @@
-// 굴러라 농부 — 스테이지 데이터 (1장 · 텃밭, 2장 · 동굴)
+// 굴러라 농부 — 스테이지 데이터 (1장 · 텃밭, 2장 · 동굴, 3장 · 개울가)
 //
 // G.STAGES 는 장 구분 없이 한 줄 (저장의 별 기록 번호가 그대로 이어지게). 각 판의 ch = 몇 장.
 // 화면에 보이는 번호는 G.stageLabel(i) → '2-1' 처럼 장 안에서 다시 센다.
@@ -48,6 +48,7 @@ window.G = window.G || {};
 G.CHAPTERS = [
   { n: 1, name: '텃밭' },
   { n: 2, name: '동굴' },
+  { n: 3, name: '개울가' },
 ];
 
 const CH1 = [
@@ -211,7 +212,94 @@ const CH2 = [
     ] },
 ];
 
-G.STAGES = [...CH1.map(s => Object.assign(s, { ch: 1 })), ...CH2.map(s => Object.assign(s, { ch: 2 }))];
+// 3장 개울가 (가을 들판): 밭을 가로지르는 개울(streams), 작은 두꺼비·독버섯, 두목 두꺼비 대왕. 1장 몬스터가 다시 나온다 (동굴 몬스터는 없음)
+//   streams: [[y, dir]] 웨이브마다 물길 (dir 1 = 오른쪽으로 흐름)
+const CH3 = [
+  // 개울이 처음 나오는 판: 곧게 쏘면 개울에 선 고블린을 쳐서 물에 빠뜨리고, 떠내려가며 옆 고블린까지 데려간다.
+  // 개울을 건너는 길은 물살 쪽으로 휜다 (조준선도 휘어 보인다)
+  // 물에 선 고블린은 체력 3 — 세게 쳐도 한 방에 안 쓰러지고 떠내려가는 걸 보게
+  { name: '개울 건너기', goal: 'clear', par: 11, stars: [{ t: 'drown', n: 3 }, { t: 'shots', n: 11 }],
+    waves: [{ streams: [[118, 1]], place: {
+      e: [['goblin', 72, 118, 3], ['goblin', 98, 118, 3], ['goblin', 30, 118, 3], ['goblin', 44, 70], ['goblin', 72, 58], ['goblin', 102, 74]],
+      crops: [['carrot', 30, 190, 5], ['pumpkin', 112, 186, 2], ['sunflower', 52, 150, 1]],
+    } },
+    { e: { goblin: 4, runner: 1 }, form: 'row', crops: 3, streams: [[96, 1]] }] },
+
+  // 작은 두꺼비가 처음 나오는 판: 곧게 쏘면 앞의 작은 두꺼비(체력 1)가 쓰러지며 물을 뿜어, 개울에 선 고블린 둘을 물살로 밀어 보낸다.
+  // 웅크린 두꺼비는 다음 차례에 두 칸을 뛴다
+  { name: '폴짝폴짝', goal: 'clear', par: 12, stars: [{ t: 'drown', n: 3 }, { t: 'shots', n: 12 }],
+    waves: [{ streams: [[100, -1]], place: {
+      e: [['toadlet', 72, 130, 1], ['goblin', 58, 100, 3], ['goblin', 86, 100, 3], ['toadlet', 30, 74], ['toadlet', 112, 80], ['goblin', 72, 56]],
+      crops: [['sunflower', 110, 180, 5], ['carrot', 30, 160, 2], ['pumpkin', 96, 140, 1]],
+    } },
+    { e: { toadlet: 3, goblin: 3, slime: 1 }, form: 'scatter', crops: 3, streams: [[112, -1]], hpUp: 1 }] },
+
+  // 독버섯이 처음 나오는 판: 곧게 쏘면 아기 버섯(체력 1)을 줄줄이 쓸고 독버섯까지 닿는다. 놔두면 두 차례마다 아기가 돋고 자란다
+  { name: '독버섯 밭', goal: 'clear', par: 9, stars: [{ t: 'combo', n: 3 }, { t: 'shots', n: 9 }],
+    waves: [{ streams: [[56, 1]], place: {
+      e: [['sprout', 72, 116], ['sprout', 56, 106], ['sprout', 88, 106], ['toadstool', 72, 92], ['toadstool', 28, 76], ['goblin', 110, 72], ['goblin', 96, 40]],
+      crops: [['cabbage', 30, 186, 5], ['radish', 114, 176, 2], ['carrot', 100, 136, 1]],
+    } }] },
+
+  { name: '개울가 구출', goal: 'rescue', par: 12, spawn: { goblin: 2, toadlet: 1 },
+    waves: [{ e: { goblin: 4, toadlet: 2, toadstool: 1 }, form: 'scatter', cages: 3, crops: 4, streams: [[96, -1]], hpUp: 1 }] },
+
+  { name: '단풍 들판', goal: 'clear', par: 20, stars: [{ t: 'drown', n: 3 }, { t: 'shots', n: 20 }],
+    waves: [
+      { e: { goblin: 5, runner: 2, toadstool: 2 }, form: 'cluster', rocks: 1, kegs: 1, streams: [[150, 1]], hpUp: 1 },
+      { e: { toadlet: 4, slime: 2, goblin: 3 }, form: 'row', sheep: 1, streams: [[150, -1]], hpUp: 2 },
+    ] },
+
+  // 두목: 위쪽 연못에 숨은 두꺼비 대왕. 그림자 자리로 뛰어올라 쿵 → 땅 위 두 차례만 맞는다 → 연못으로 돌아가며 작은 두꺼비를 부른다.
+  // 연못은 위 귀퉁이 — 가운데 두면 대왕을 친 농부가 그대로 연못에 빠져 호박을 너무 자주 잃었다(봇 한 판에 셋까지)
+  { name: '두꺼비 대왕', goal: 'boss', par: 16,
+    waves: [{ streams: [[140, 1]], place: {
+      e: [['toadKing', 34, 48], ['goblin', 40, 96], ['goblin', 104, 96], ['toadlet', 56, 116], ['toadlet', 90, 116], ['runner', 72, 70], ['runner', 120, 80]],
+      ponds: [[34, 48, 15]],
+      crops: [['carrot', 28, 186, 5], ['pumpkin', 116, 190, 3], ['cabbage', 72, 172, 1]],
+    }, hp: { toadKing: 17 }, hpUp: 1 }] },
+
+  { name: '가을비', goal: 'survive', turns: 12, kills: 14, spawnEvery: 2, spawn: { goblin: 2, toadlet: 2, runner: 1 },
+    waves: [{ e: { goblin: 4, toadlet: 3 }, form: 'row', ground: 'slick', streams: [[110, 1]], hpUp: 1 }] },
+
+  // 개울 두 줄이 서로 다른 쪽으로 흐른다
+  { name: '두 갈래 개울', goal: 'clear', par: 18, stars: [{ t: 'drown', n: 5 }, { t: 'shots', n: 18 }],
+    waves: [
+      { e: { goblin: 5, toadstool: 2, runner: 2 }, form: 'scatter', crops: 5, streams: [[78, -1], [150, 1]], hpUp: 2 },
+      { e: { slime: 2, toadlet: 3, gbomber: 1, goblin: 3 }, form: 'cluster', crops: 4, streams: [[78, -1], [150, 1]], hpUp: 2 },
+      { e: { goblin: 4, runner: 2, toadlet: 2 }, form: 'row', crops: 3, streams: [[78, -1], [150, 1]], hpUp: 3 },
+    ] },
+
+  // 개울에 선 폭탄 고블린: 떠내려가다 울타리에서 펑
+  { name: '펑펑 개울', goal: 'clear', par: 15, stars: [{ t: 'combo', n: 4 }, { t: 'shots', n: 15 }],
+    waves: [
+      { streams: [[96, 1]], place: {
+        e: [['gbomber', 46, 96], ['goblin', 30, 96], ['goblin', 62, 96], ['gbomber', 96, 96], ['goblin', 112, 96],
+            ['toadlet', 72, 124], ['goblin', 50, 60], ['goblin', 94, 60]],
+        kegs: [[120, 128]],
+        crops: [['pumpkin', 30, 184, 5], ['sunflower', 112, 188, 3], ['radish', 72, 160, 1]],
+      }, hp: { gbomber: 1 } },
+      { e: { gbomber: 2, goblin: 3, toadstool: 2, toadlet: 3 }, form: 'cluster', rocks: 2, streams: [[150, -1]], hpUp: 3 },
+    ] },
+
+  { name: '짚단 구출', goal: 'rescue', par: 12, stars: [{ t: 'harvest', n: 2 }, { t: 'shots', n: 12 }], spawn: { goblin: 2, toadlet: 1 },
+    waves: [{ e: { goblin: 3, toadstool: 2 }, form: 'scatter', cages: 3, hays: 2, crops: 5, streams: [[120, -1]], hpUp: 1 }] },
+
+  { name: '버텨라 개울가', goal: 'survive', turns: 14, kills: 16, spawnEvery: 2, spawn: { goblin: 2, toadlet: 1, runner: 1, slime: 1 },
+    waves: [{ e: { goblin: 4, toadstool: 2, runner: 1 }, form: 'row', slopes: 1, crops: 5, streams: [[104, 1]], hpUp: 2 }] },
+
+  { name: '대왕의 연못', goal: 'boss', par: 22,
+    waves: [
+      { e: { goblin: 4, toadstool: 2, runner: 2 }, form: 'cluster', rocks: 2, crops: 5, streams: [[130, -1]], hpUp: 1 },
+      { streams: [[124, 1]], place: {
+        e: [['toadKing', 110, 48], ['toadlet', 40, 92], ['toadlet', 104, 92], ['slime', 72, 100], ['gbomber', 30, 66]],
+        ponds: [[110, 48, 15]], kegs: [[56, 58]],
+        crops: [['radish', 30, 186, 5], ['cabbage', 112, 186, 3], ['sunflower', 72, 168, 1]],
+      }, hp: { toadKing: 18 }, hpUp: 1 },
+    ] },
+];
+
+G.STAGES = [...CH1.map(s => Object.assign(s, { ch: 1 })), ...CH2.map(s => Object.assign(s, { ch: 2 })), ...CH3.map(s => Object.assign(s, { ch: 3 }))];
 for (const c of G.CHAPTERS) {
   c.from = G.STAGES.findIndex(s => s.ch === c.n);
   c.count = G.STAGES.filter(s => s.ch === c.n).length;

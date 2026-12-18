@@ -4,6 +4,8 @@
 //   2장 동굴: 1장 문에서 이어져 아래 왼쪽 굴 입구(바깥 풀밭이 보임)로 들어온다. 돌바닥·바위 벽,
 //            횃불이 비추는 데만 밝다. 광차 레일·광석·수정·해골 뼈·두더지 흙더미(가끔 두더지가 고개를 내민다),
 //            맨 위 벽의 갱도 입구로 길이 들어간다. 아직 없는 판 앞은 나무 울타리로 막고, 그 뒤 횃불은 꺼져 있다.
+//   3장 개울가: 갱도를 빠져나온 가을 들판. 1장과 같은 그림을 가을빛으로 칠하고(S.autumn), 가운데를 개울이 가로지른다
+//            (길이 지나는 자리엔 나무다리). 위쪽 연못에선 두꺼비 대왕이 눈과 왕관만 내밀고 있다.
 // 칸(버튼)은 screens.js가 HTML로 얹고, 여기서는 풍경과 내 농부만 그린다.
 // 내 농부는 마지막에 한 칸(처음엔 지금 할 칸) 위에 올라서 있고, 새 칸이 열린 뒤 지도로 오면 그 칸까지 굴러간다.
 // 칸을 누르면 그 칸까지 길을 따라 굴러간 뒤 판이 시작된다 (goTo).
@@ -51,6 +53,7 @@
               [36, 166], [70, 158], [106, 150], [118, 120], [86, 104], [54, 92]],
       head: [[30, 318], [34, 290]], tail: [[46, 78], [42, 66]],
       tunnel: 42,                 // 윗 벽 갱도 입구의 가운데 x (길이 여기로 들어간다)
+      exit: [42, 50],             // 3장으로 가는 화살표 자리 (갱도 입구)
       entry: [67, 280],
       pond: { x: 124, y: 276, rx: 15, ry: 7 },   // 지하 웅덩이
       plots: [], rocks: [], mushrooms: [],
@@ -67,6 +70,32 @@
       grassSeed: 919, pathSeed: 11,
       animals: () => [],
       trees: [],
+    },
+    3: {
+      autumn: true,
+      nodes: [[40, 264], [76, 256], [112, 246], [106, 216], [68, 210], [30, 200],
+              [32, 150], [68, 144], [106, 138], [118, 110], [82, 100], [46, 90]],
+      head: [[30, 318], [34, 290]], tail: [[40, 76], [40, 62], [40, 48]],
+      gate: 32, exit: [40, 47],
+      entry: [33, 280],
+      stream: { y: 176, hw: 7 },
+      pond: { x: 106, y: 76, rx: 24, ry: 10 },   // 두꺼비 대왕의 연못
+      toad: true,
+      plots: [[120, 270], [136, 270], [120, 284], [136, 284]],
+      rocks: [[0, 228]],
+      mushrooms: [[60, 122, 0], [68, 126, 2], [132, 232, 1], [10, 160, 3]],
+      grassSeed: 1313, pathSeed: 7,
+      animals: rand => [
+        S.makeAnimal(rand, 'sheep', 90, 232, 80, 98),
+        S.makeAnimal(rand, 'chicken', 122, 196, 112, 132),
+        S.makeAnimal(rand, 'chicken', 54, 236, 50, 60),
+      ],
+      trees: [
+        { key: 'deco.tree', fw: 32, x: 10, y: 132, ph: 0.7, autumn: true },
+        { key: 'deco.pine', fw: 28, x: 136, y: 160, ph: 1.9, autumn: true },
+        { key: 'deco.tree', fw: 32, x: 136, y: 296, ph: 0.3, autumn: true },
+        { key: 'deco.pine', fw: 28, x: 10, y: 246, ph: 2.6, autumn: true },
+      ],
     },
   };
   for (const m of Object.values(MAPS)) m.route = [...m.head, ...m.nodes, ...m.tail];
@@ -114,6 +143,7 @@
     if (by > 0) { x.setTransform(1, 0, 0, 1, 0, 0); extPath(x, m, bx, by, { width: 13, fade: 26 }, { seed: m.pathSeed, tuftEvery: 14 }); x.translate(bx, by); }
     const tile = S.tileFn(x);
     for (let tx = -Math.ceil(bx / 16) * 16; tx < W + bx; tx += 16) if (tx < 0 || tx >= W) tile(39, 2, tx, LAND_Y - 12);
+    if (m.autumn) S.autumn(c);
     return c;
   }
   // 동굴: 사방이 바위 벽, 아래 굴 입구 길만 바깥 풀밭으로 이어진다
@@ -165,12 +195,44 @@
       if (tx === m.gate) continue;
       tile(tx === m.gate - 16 ? 42 : tx === m.gate + 16 ? 38 : 39, 2, tx, LAND_Y - 12);
     }
+    if (m.stream) paintStream(x, m, sp);
     for (const [px, py] of m.plots) x.drawImage(A.img.soil, px - 8, py - 6);
     for (const [rx, ry] of m.rocks) tile(31, 4, rx, ry);
+    if (m.autumn) { S.autumn(c); paintLeaves(x, m, 90); }
     const mu = A.img['deco.mushroom'], mw = mu.width / 4;
     for (const [mx, my, f] of m.mushrooms)
       x.drawImage(mu, f * mw, 0, mw, mu.height, mx - mw / 2, my - mu.height, mw, mu.height);
     return c;
+  }
+  // 개울 (판의 개울과 같은 색) + 길이 건너는 자리에 나무다리
+  function paintStream(x, m, sp) {
+    const { y, hw } = m.stream, y0 = y - hw, y1 = y + hw, r = G.makeRng(m.grassSeed + 3);
+    x.fillStyle = '#9a5a2a'; x.fillRect(0, y0 - 1, W, y1 - y0 + 2);
+    x.fillStyle = '#2a7fc0'; x.fillRect(0, y0, W, y1 - y0);
+    x.fillStyle = '#4fb5f0'; x.fillRect(0, y0 + 2, W, y1 - y0 - 3);
+    x.fillStyle = 'rgba(24,20,37,0.18)'; x.fillRect(0, y1 + 1, W, 1);
+    for (let gx = 3; gx < W - 3; gx += r.int(9, 15)) {
+      x.fillStyle = r.chance(0.5) ? '#e4a672' : '#c28569';
+      x.fillRect(gx, r.chance(0.5) ? y0 - 1 : y1, r.int(2, 3), 1);
+    }
+    const q = sp.pts.reduce((a, p) => Math.abs(p.y - y) < Math.abs(a.y - y) ? p : a, sp.pts[0]);
+    const bx = Math.round(q.x) - 8, by0 = y0 - 3, by1 = y1 + 3;
+    x.fillStyle = '#181425'; x.fillRect(bx - 1, by0 - 1, 18, by1 - by0 + 2);
+    for (let py = by0; py < by1; py += 3) {   // 널빤지
+      x.fillStyle = '#b86f50'; x.fillRect(bx, py, 16, 2);
+      x.fillStyle = '#e4a672'; x.fillRect(bx, py, 16, 1);
+      x.fillStyle = '#733e39'; x.fillRect(bx, py + 2, 16, 1);
+    }
+    x.fillStyle = '#733e39'; x.fillRect(bx - 1, by0 - 2, 2, by1 - by0 + 4); x.fillRect(bx + 15, by0 - 2, 2, by1 - by0 + 4);   // 난간
+  }
+  // 떨어진 단풍잎 (판 바닥과 같은 네 빛)
+  function paintLeaves(x, m, n) {
+    const r = G.makeRng(m.grassSeed + 9), cols = ['#e43b44', '#f77622', '#be4a2f', '#feae34'];
+    for (let i = 0; i < n; i++) {
+      const lx = r.int(2, W - 3), ly = r.int(LAND_Y + 2, H - 3);
+      if (m.stream && Math.abs(ly - m.stream.y) < m.stream.hw + 2) continue;
+      x.fillStyle = cols[r.int(0, 3)]; x.fillRect(lx, ly, r.chance(0.4) ? 2 : 1, 1);
+    }
   }
 
   // ---- 2장 동굴
@@ -310,7 +372,7 @@
     if (!map.cave) for (let i = 0; i < 5 + Math.round(bx / 24); i++) clouds.push(S.makeCloud(rand, rand(-20 - bx, W + 20 + bx), 8, 34));
     birds = []; hearts = []; vfx = [];
     animals = map.animals(rand);
-    trees = map.trees;
+    trees = map.trees.map(tr => tr.autumn ? Object.assign({}, tr, { key: S.autumnImg(tr.key) }) : tr);
     const types = Object.keys(G.CROPS);
     crops = map.plots.map(([px, py], i) => ({ x: px, y: py, type: types[i % types.length], stage: [5, 4, 5, 3, 5, 4][i] }));
     duck = map.duck ? { x: map.pond.x, y: map.pond.y + 1, tx: map.pond.x, facing: 1, at: 0, wait: 1 } : null;
@@ -471,6 +533,18 @@
     const k = rattleT > 0 ? rattleT / 0.35 : 0, dx = Math.round(Math.sin(rattleT * 60) * 1.5 * k);
     ctx.drawImage(gateImg, map.gate + dx, LAND_Y - 11);
     ctx.drawImage(lockImg, map.gate + 5 - dx, LAND_Y - 9 - Math.round(Math.abs(Math.sin(rattleT * 40)) * 2 * k));
+  }
+
+  // 3장 지도: 연못에서 두꺼비 대왕이 눈과 왕관만 내밀고 둥실 (가끔 쏙 들어갔다 나온다)
+  function drawPondToad() {
+    const im = A.monsters.toad.idle.im, P = map.pond, cyc = t % 7;
+    const dip = cyc > 6.2 ? Math.min(1, (cyc - 6.2) / 0.2) * (cyc > 6.8 ? (7 - cyc) / 0.2 : 1) : 0;
+    const show = Math.max(0, Math.round(8 * (1 - dip))), bob = Math.floor(t * 2) % 2;
+    if (!show) return;
+    const y0 = P.y + 1 - show + bob;
+    ctx.drawImage(im, 0, 0, im.width, show, Math.round(P.x - im.width / 2), y0, im.width, show);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(P.x - im.width / 2) + 1, y0 + show, 4, 1); ctx.fillRect(Math.round(P.x + im.width / 2) - 5, y0 + show, 4, 1);
   }
 
   function update(dt) {
@@ -643,6 +717,7 @@
     ctx.drawImage(built[ch].land, 0, 0);
     drawGate();
     if (duck) drawDuck();
+    if (map.toad) drawPondToad();
     drawVfx(ctx, 'back');
     const things = [
       ...trees.map(tr => ({ y: tr.y, d: () => S.drawTree(ctx, tr, t) })),

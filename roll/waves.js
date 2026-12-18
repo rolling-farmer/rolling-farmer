@@ -95,10 +95,11 @@ G.WaveGen = function (seed) {
   }
 
   // 겹치지 않는 자리 찾기
+  let bands = [];   // 이번 웨이브의 개울 — 저절로 놓는 지형·동물·작물은 물길을 비켜서
   function place(rng, placed, r, x0, x1, y0, y1, margin) {
     for (let tries = 0; tries < 60; tries++) {
       const x = rng.range(x0, x1), y = rng.range(y0, y1);
-      if (placed.every(p => Math.hypot(p.x - x, p.y - y) >= p.r + r + margin)) {
+      if (placed.every(p => Math.hypot(p.x - x, p.y - y) >= p.r + r + margin) && bands.every(b => Math.abs(b.y - y) >= b.hw + r + margin)) {
         const o = { x, y, r };
         placed.push(o);
         return o;
@@ -145,7 +146,7 @@ G.WaveGen = function (seed) {
       types: [...boss, ...rest], form: w.form || 'row', ground: w.ground || 'normal',
       ponds: w.ponds || 0, rocks: w.rocks || 0, crystals: w.crystals || 0, kegs: w.kegs || 0, slopes: w.slopes || 0, hays: w.hays || 0, tunnels: w.tunnels || 0, crops: w.crops != null ? w.crops : rng.int(3, 5),
       sheep: w.sheep || 0, cows: w.cows || 0, cages: w.cages || 0, hp: w.hp || {}, hpBonus: w.hpUp || 0,   // hpUp: 두목 말고 모두 +N
-      place: w.place || null, cropTypes: w.cropTypes || null,
+      place: w.place || null, cropTypes: w.cropTypes || null, streams: w.streams || null,
     };
   }
 
@@ -155,6 +156,9 @@ G.WaveGen = function (seed) {
     const sp = stageWave ? stageSpec(stageWave, rng) : endlessSpec(wave, rng);
 
     const pl = sp.place || {};
+    // 개울: [[y, dir]] (dir 1 = 오른쪽으로 흐름, -1 = 왼쪽)
+    const streams = (sp.streams || []).map(([y, dir]) => ({ y, dir: dir || 1, hw: C.STREAM_HW }));
+    bands = streams;
     const enemies = pl.e
       ? pl.e.map(([type, x, y, hp]) => ({ type, x, y, hpBonus: G.ENEMY_DEFS[type].boss ? 0 : sp.hpBonus, hp: hp || (sp.hp ? sp.hp[type] : undefined) }))
       : formationPoints(sp.form, sp.types.length, rng).map(([x, y], i) => {
@@ -252,7 +256,7 @@ G.WaveGen = function (seed) {
       crops.push({ x: p.x, y: p.y, type: pondRadish ? 'radish' : i === 0 && sp.cropTypes ? sp.cropTypes[0] : rng.pick(cropTypes), stage: i === 0 ? 5 : rng.int(0, 4) });
     }
 
-    return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals, slopes, tunnels };
+    return { wave, ground: sp.ground, form: sp.form, enemies, ponds, rocks, crops, animals, slopes, tunnels, streams };
   }
 
   return { make };

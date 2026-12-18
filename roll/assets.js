@@ -116,6 +116,17 @@ window.G = window.G || {};
     monsters.mole = { body, base: px(M.mole.up.slice(13)), down: px(M.mole.down), flash: silhouette(body, '#ffffff') };
     const big = px(M.slime.big), small = px(M.slime.small);
     monsters.slime = { big, small, bigFlash: silhouette(big, '#ffffff'), smallFlash: silhouette(small, '#ffffff') };
+    // 3장: 그림 한 장마다 { im, flash }
+    const art = rows => { const im = px(rows); return { im, flash: silhouette(im, '#ffffff') }; };
+    monsters.mushroom = { adult: art(M.mushroom.adult), baby: art(M.mushroom.baby), babyB: art(M.mushroom.babyB) };
+    monsters.toad = { idle: art(M.toad.idle), jump: art(M.toad.jump) };
+    monsters.toadlet = { idle: art(M.toadlet.idle), hop: art(M.toadlet.hop) };
+  }
+  // 직접 찍은 몬스터의 서 있는 그림 한 장 (도감·카드용). def.art 이름으로
+  function artIdle(key) {
+    const M = monsters;
+    return { slime: M.slime.big, slimeS: M.slime.small, mushroom: M.mushroom.adult.im, mushroomBaby: M.mushroom.baby.im,
+             toad: M.toad.idle.im, toadlet: M.toadlet.idle.im }[key] || null;
   }
 
   function load(onProgress) {
@@ -330,6 +341,6 @@ window.G = window.G || {};
   }
   const coinIcon = () => { coin(); return coinUrl; };
 
-  G.Assets = { load, manifest, img, sheets, monsters, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, cropIcon, coin, coinIcon,
+  G.Assets = { load, manifest, img, sheets, monsters, artIdle, vfx, humanFrames, farmerSheets, farmerSheet, portrait, vfxIcon, icon, cropIcon, coin, coinIcon,
                 HAIRS, CHAR_FW, CHAR_FH, CHAR_AX, CHAR_AY };
 })();

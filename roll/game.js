@@ -79,9 +79,24 @@
   });
 
   // ---------------------------------------------------------------- 배경
-  function tileFn(x) {
-    const T = A.img.tiles;
+  function tileFn(x, theme) {
+    const T = theme === 'autumn' ? autumnTiles() : A.img.tiles;
     return (col, row, dx, dy) => x.drawImage(T, col * 16, row * 16, 16, 16, dx, dy, 16, 16);
+  }
+  // 3장 가을 들판: 타일 그림의 풀빛 네 가지만 같은 밝기의 마른 풀빛으로 바꾼 한 장 (처음 쓸 때 만든다)
+  let autumnImg = null;
+  const GRASS_TO_AUTUMN = [['#63c74d', '#dca24a'], ['#5fc14c', '#d69c46'], ['#87cf5e', '#ecbf68'], ['#51ac69', '#b9813f']];
+  function autumnTiles() {
+    if (autumnImg) return autumnImg;
+    const im = A.img.tiles, [c, x] = G.Scene.makeCanvas(im.width, im.height);
+    x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const map = GRASS_TO_AUTUMN.map(([a, b]) => [hex(a), hex(b)]);
+    for (let i = 0; i < p.length; i += 4)
+      for (const [a, b] of map) if (p[i] === a[0] && p[i + 1] === a[1] && p[i + 2] === a[2]) { p[i] = b[0]; p[i + 1] = b[1]; p[i + 2] = b[2]; break; }
+    x.putImageData(d, 0, 0);
+    return (autumnImg = c);
   }
 
   function pixelCircle(x, cx, cy, r, color) {
@@ -126,13 +141,22 @@
   function buildField(seed, theme) {
     const rng = G.makeRng((seed ^ 0x2468ace) >>> 0);
     const [c, x] = bigCanvas(), ox = c.ox, oy = c.oy;
-    const tile = tileFn(x), cave = theme === 'cave';
+    const tile = tileFn(x, theme), cave = theme === 'cave';
     const x0 = -Math.ceil(ox / 16) * 16, y0 = -Math.ceil(oy / 16) * 16, x1 = C.W + ox;
     const fl = C.L - 11, fr = C.R - 5, ft = C.T - 11, fb = C.B - 1;   // 울타리 타일 자리 (왼·오른 기둥, 위·아래 줄)
     if (cave) G.Scene.stoneFloor(x, x0, y0, x1 - x0, C.PANEL_Y - y0, seed);
     else for (let ty = y0; ty < C.PANEL_Y; ty += 16)
       for (let tx = x0; tx < x1; tx += 16)
         rng.chance(0.72) ? tile(1, 1, tx, ty) : tile(rng.int(1, 6), 2, tx, ty);
+    if (theme === 'autumn') {   // 떨어진 단풍잎 (울타리 안 밭에만)
+      const LEAF = ['#e43b44', '#f77622', '#be4a2f', '#feae34'];
+      for (let i = 0; i < 70; i++) {
+        const lx = Math.round(rng.range(C.L + 2, C.R - 3)), ly = Math.round(rng.range(C.T + 2, C.STEAL_Y - 4));
+        x.fillStyle = rng.pick(LEAF);
+        if (rng.chance(0.5)) { x.fillRect(lx, ly, 2, 1); x.fillRect(lx + 1, ly + 1, 1, 1); }
+        else { x.fillRect(lx, ly, 1, 2); x.fillRect(lx + 1, ly, 1, 1); }
+      }
+    }
     // 마당 (방어선 아래, 아래 울타리까지)
     for (let tx = fl; tx < fr + 16; tx += 16)
       for (let ty = C.STEAL_Y; ty < fb; ty += 16)
@@ -207,14 +231,26 @@
       }
     }
     for (const p of run.ponds) {
-      pixelCircle(x, p.x, p.y + 1, p.r + 1, run.theme === 'cave' ? '#262b44' : '#3d7a31');   // 동굴 웅덩이는 돌 테두리
+      pixelCircle(x, p.x, p.y + 1, p.r + 1, run.theme === 'cave' ? '#262b44' : run.theme === 'autumn' ? '#9a5a2a' : '#3d7a31');   // 동굴 웅덩이는 돌 테두리, 가을은 흙
       pixelCircle(x, p.x, p.y, p.r, '#2a7fc0');
       pixelCircle(x, p.x, p.y + 1, p.r - 2, '#4fb5f0');
       x.fillStyle = '#b6ecff';
       x.fillRect(Math.round(p.x - p.r * 0.4), Math.round(p.y - p.r * 0.35), 4, 1);
       x.fillRect(Math.round(p.x + p.r * 0.2), Math.round(p.y + p.r * 0.3), 3, 1);
     }
-    const tile = tileFn(x);
+    // 개울: 물가 흙(1px) · 가장자리 짙은 물 · 가운데 맑은 물. 물결은 매 프레임 drawStreams 가 흘린다
+    for (const st of run.streams) {
+      const y0 = st.y - st.hw, y1 = st.y + st.hw, w = C.R - C.L;
+      x.fillStyle = run.theme === 'autumn' ? '#9a5a2a' : '#3d7a31'; x.fillRect(C.L, y0 - 1, w, y1 - y0 + 2);
+      x.fillStyle = '#2a7fc0'; x.fillRect(C.L, y0, w, y1 - y0);
+      x.fillStyle = '#4fb5f0'; x.fillRect(C.L, y0 + 2, w, y1 - y0 - 3);
+      x.fillStyle = 'rgba(24,20,37,0.18)'; x.fillRect(C.L, y1 + 1, w, 1);   // 아래 물가 그늘
+      for (let gx = C.L + 3; gx < C.R - 3; gx += rng.int(9, 15)) {   // 물가 조약돌
+        x.fillStyle = rng.chance(0.5) ? '#e4a672' : '#c28569';
+        x.fillRect(gx, rng.chance(0.5) ? y0 - 1 : y1, rng.int(2, 3), 1);
+      }
+    }
+    const tile = tileFn(x, run.theme);
     for (const r of run.rocks) if (!r.crystal && !r.keg && !r.hay) tile(31, 4, Math.round(r.x - 8), Math.round(r.y - 9));
     return c;
   }
@@ -315,14 +351,14 @@
       farmer: makeFarmer(G.Save.look(), cfg.skill || G.Save.skill()),
       coins: 0, coinsShown: 0, coinFx: [], coinSndT: 0,
       lives: C.LIFE_XS.map(x => ({ x, y: C.LIFE_Y, alive: true, t: 9, stolenT: null })), livesLost: 0, sinks: 0,
-      enemies: [], rocks: [], ponds: [], crops: [], animals: [], chickens: [], projectiles: [], vfx: [],
+      enemies: [], rocks: [], ponds: [], streams: [], crops: [], animals: [], chickens: [], projectiles: [], vfx: [],
       cagesTotal: 0, cagesBroken: 0, boss: null, extraShot: false,
       shotCombo: 0, rollT: 0, stillT: 0, advT: 0, clearT: 0, dyingT: 0, trailT: 0, dustT: 0, wallSndT: 0,
       hitstop: 0, shake: 0, seen: new Set(), hand: null, tutSkill: false, result: null,
       basket: [], pick: -1, cropFx: [], parts: [], bolts: [], stars: [], fullShown: false, pulls: [], newMons: [], newCrops: [], thieves: [],   // 바구니 {type, in}, pick = 쥔 칸
       slowT: 0, slowX: 0, slowY: 0, slams: 0, stampT: 0, finisher: false,
     };
-    run.theme = st && st.ch === 2 ? 'cave' : 'farm';
+    run.theme = !st ? 'farm' : st.ch === 2 ? 'cave' : st.ch === 3 ? 'autumn' : 'farm';
     // 내 농장의 동물 친구: 호박 옆에서 응원 (꾸밈뿐, 판에는 영향 없음)
     const pal = G.Save.farm().buddy;
     run.buddy = pal ? { type: pal, x: 50, y: 238, at: 0, hop: 0, wait: 1, facing: 1, hearts: [] } : null;
@@ -362,11 +398,13 @@
     run.ground = w.ground;
     run.slopes = w.slopes || [];
     run.tunnels = w.tunnels || [];
+    run.streams = w.streams || [];
     run.animals = w.animals.map(makeAnimal);
     run.chickens = [];
     run.projectiles = [];
     run.cagesTotal += run.animals.filter(a => a.type === 'cage').length;
     run.boss = run.enemies.find(e => e.def.boss) || null;
+    for (const e of run.enemies) if (e.def.pond) toadHome(e);
     waveLayer = buildWaveLayer();
     resolveOverlaps();
     planMoles();
@@ -454,7 +492,7 @@
   const INTRO = { land: 1.05, music: 1.5, end: 2.3, drop: 160 };
   function startBossIntro() {
     const b = run.boss;
-    run.intro = { t: 0, dim: 0, landed: false, music: false, rise: !!b.def.burrow };
+    run.intro = { t: 0, dim: 0, landed: false, music: false, rise: !!(b.def.burrow || b.def.pond) };
     b.introHide = run.intro.rise;
     if (!run.intro.rise) b.introY = INTRO.drop;
     ui.boss.classList.add('hidden');
@@ -474,7 +512,7 @@
         it.landed = true; b.introY = 0; b.introHide = false;
         shake(7); hitstop(0.12); S.heavy(); S.bossStab();
         addVfx('Smoke and Dust/Landing Dust', b.x, b.y + 4, { alpha: 0.95 });
-        if (it.rise) for (const dx of [-9, 0, 9]) addVfx('Smoke and Dust/Dirt Kick', b.x + dx, b.y + 2, { alpha: 0.9 });
+        if (it.rise) for (const dx of [-9, 0, 9]) addVfx(b.def.pond ? 'Magic/Water Splash' : 'Smoke and Dust/Dirt Kick', b.x + dx, b.y + 2, { alpha: 0.9 });
         banner('두목 등장!', '#ff6a50', b.def.name, 'boss');
         ui.boss.querySelector('.nm').textContent = b.def.name; ui.boss.classList.remove('hidden'); updateBossBar();
       }
@@ -774,6 +812,45 @@
     b.vx += z.dx * C.SLOPE_A * k * h; b.vy += z.dy * C.SLOPE_A * k * h;
     const cap = C.MAX_SPEED * 1.15, ns = speedOf(b);
     if (ns > cap) { b.vx *= cap / ns; b.vy *= cap / ns; }
+  }
+
+  // 개울: 가로 물길 { y, hw, dir }. pad 만큼 안쪽까지 들어와 있으면 그 개울
+  const streamAt = (x, y, pad = 0) => run.streams.find(st => Math.abs(y - st.y) < st.hw - pad && x > C.L - 6 && x < C.R + 6);
+  // 구르는 농부를 물살 쪽으로 민다 (비탈과 같은 빠르기 문턱 — 조준선 drawAimLine 도 같은 식)
+  function streamPush(b, h) {
+    if (run.phase !== 'roll') return;
+    const k = slopeK(speedOf(b)), st = k ? streamAt(b.x, b.y) : null;
+    if (!st) return;
+    b.vx += st.dir * C.STREAM_A * k * h;
+    const cap = C.MAX_SPEED * 1.15, ns = speedOf(b);
+    if (ns > cap) { b.vx *= cap / ns; b.vy *= cap / ns; }
+  }
+  // 맞아서 개울에 빠진 몬스터: 물살을 타고 떠내려간다 (물에 선 몬스터를 치면 그 녀석도 빠짐)
+  function startFloat(e, st) {
+    e.float = st; e.floatT = 0; e.daze = false;
+    addVfx('Magic/Water Splash', e.x, e.y - 2);
+    spark(e.x, e.y - 1, '#b6ecff', 6, 45);
+    S.wind();
+  }
+  function floatStep(e, h) {
+    const st = e.float;
+    e.floatT += h;
+    e.vx = st.dir * C.FLOAT_SPEED; e.vy = (st.y - e.y) * 5;
+    e.x += e.vx * h; e.y += e.vy * h;
+    if (e.y - e.r < C.T) e.y = C.T + e.r;
+    // 울타리 밑으로 흘러 나가면 풍덩 (바위 따위에 걸려 오래 머물러도)
+    if ((st.dir > 0 ? e.x > C.R - 2 : e.x < C.L + 2) || e.floatT > 3.5) drown(e);
+  }
+  // 개울 안에서 멈춘 농부: 가까운 물가로 밀려 나온다 (호박은 안 잃는다)
+  function bankFarmer(f) {
+    const st = streamAt(f.x, f.y);
+    if (!st) return;
+    const up = st.y - st.hw - f.r - 1, down = st.y + st.hw + f.r + 1;
+    const toUp = (f.y < st.y && up > C.T + f.r) || down > C.B - f.r;
+    addVfx('Magic/Water Splash', f.x, f.y - 2, { alpha: 0.8 });
+    f.y = toUp ? up : down; f.popT = 0.3;
+    S.dig(0);
+    resolveOverlaps();
   }
 
   // e: 쿠션이 되는 벽(울타리·바위·수정)이면 그 반발 계수, 양·닭장은 없음
@@ -1190,6 +1267,7 @@
       updateBossBar();
     }
     if (e.def.explode) explode(e.x, e.y, 30, 2);
+    if (e.def.squirt) squirt(e.x, e.y);
     updateHud();
   }
 
@@ -1658,9 +1736,10 @@
       pullStep(h);
       if (!f.tun) integrate(f, h);
       if (run.tunnels.length && !f.tun) tunnelEnter(f);
-      for (const e of es) integrate(e, h);
+      for (const e of es) e.float ? floatStep(e, h) : integrate(e, h);
       for (const c of cs) integrate(c, h);
-      if (run.slopes.length) for (const b of [f, ...es, ...cs]) slopePush(b, h);
+      if (run.slopes.length) for (const b of [f, ...es.filter(e => !e.float), ...cs]) slopePush(b, h);
+      if (run.streams.length) streamPush(f, h);
       for (const e of es) {
         if (f.skill === 'pierce') pierceHit(f, e);
         else collide(f, e, e.def.bouncy ? 1.25 : C.E_ENEMY, (imp, mx, my) => onFarmerHit(e, imp, mx, my));   // 슬라임은 통 튕겨 낸다
@@ -1698,6 +1777,13 @@
 
       // 연못: 적은 빠지면 즉사, 농부는 크게 느려짐
       for (const e of es) if (!e.dead && !e.def.noDrown && speedOf(e) > 4 && inPond(e)) drown(e);
+      for (const e of es) if (e.def.pond && !e.dead && !e.under && speedOf(e) > 4 && (inPond(e, 4) || streamAt(e.x, e.y, 2))) toadHide(e);
+      // 개울: 맞아서 들어온 몬스터는 떠내려가기 시작 (걸어 들어간 건 그냥 서 있다 — 빠르기 0)
+      if (run.streams.length) for (const e of es) {
+        if (e.dead || e.float || speedOf(e) <= 4) continue;
+        const st = streamAt(e.x, e.y, 2);
+        if (st && !e.def.noDrown) startFloat(e, st);
+      }
       // 두더지: 나와 있으면 구멍에 박혀 안 밀리고, 땅속이면 농부가 흙더미 위로 그냥 지나간다
       for (const e of run.enemies) {
         if (e.dead || !e.def.burrow) continue;
@@ -1766,7 +1852,10 @@
     if (!f.quakeDone) { f.quakeDone = true; quake(f); run.stillT = 0; return; }   // 충격파로 날아간 적이 멈출 때까지 더 본다
     // 쥔 호박·해바라기·무가 아무것도 못 맞혔으면 멈춘 자리에서 터진다 (그냥 버려지지 않게)
     if (f.carry && !f.carryDone) { f.carryDone = true; cropBurst(G.CROPS[f.carry].power, f.x, f.y, null); run.stillT = 0; return; }
+    for (const e of alive()) if (e.float) drown(e);   // 아직 떠내려가던 몬스터 (구른 시간이 다 됨)
     for (const b of [run.farmer, ...run.enemies, ...run.animals]) b.vx = b.vy = 0;
+    if (run.streams.length) bankFarmer(f);
+    swimAshore();
     f.fire = false; f.big = false; f.r = C.FARMER_R; f.m = 1; f.carry = null; f.cushion = 0;
     for (const pl of run.pulls) pl.t = C.PULL_T;   // 무 그림은 조금 더 남았다가 들어간다
     f.skill = null;
@@ -1788,7 +1877,7 @@
     // 어질어질: 이번 차례에 방어선 쪽으로 밀려 내려와 다음 걸음에 방어선을 넘을 몬스터는 다음 몬스터 차례에 제자리
     // (쳐서 튕긴 게 곧장 서리하러 오지 않게). 밀려 내려왔어도 아직 멀면 그대로 — 다 멈추게 하면 판이 많이 쉬워졌다
     for (const e of alive())
-      if (!e.def.burrow && !e.daze && e.turnY != null && e.y - e.turnY > C.DAZE_DROP && e.y + C.STEP * e.def.steps >= C.STEAL_Y) { e.daze = true; e.statusT = 0; }
+      if (!e.def.burrow && !e.daze && e.turnY != null && e.y - e.turnY > C.DAZE_DROP && e.y + C.STEP * stepsOf(e) >= C.STEAL_Y) { e.daze = true; e.statusT = 0; }
     // 몬스터 차례: 골탕(불·찌릿·미끌)이 걸린 녀석이 있으면 먼저 그게 듣는 걸 보여 준다
     if (alive().some(hasStatus)) { startTick(); return; }
     startAdvance();
@@ -1825,6 +1914,8 @@
       e.ax0 = e.ax1 = e.x; e.ay0 = e.y;
       if (e.frozen || e.daze) e.ay1 = e.y;                            // 찌릿·어질어질: 이번엔 못 움직인다
       else if (e.def.burrow && e.under) { e.ax1 = e.tx; e.ay1 = e.ty; }   // 땅속: 정해 둔 자리로 파고 간다
+      else if (e.def.hop) { e.hopping = !!e.hopReady; e.ay1 = e.y + stepsOf(e) * C.STEP; e.hopReady = !e.hopReady; }   // 작은 두꺼비: 쉬고 · 두 칸 폴짝
+      else if (e.def.pond) toadMove(e);                                // 두꺼비 대왕: 연못 ↔ 땅 위로 뛴다
       else e.ay1 = e.y + C.STEP * e.def.steps;                       // 나와 있는 두더지는 제자리에서 숨는다 (steps 0)
       e.facing = f.x >= e.x ? 1 : -1;
     }
@@ -1832,7 +1923,9 @@
   }
 
   // 적 턴 뒤 같은 줄에 설 자리 (방어선 경고 화살표용). 찌릿한 녀석은 제자리
-  const nextY = e => e.stun > 0 ? e.y : e.def.burrow ? (e.under ? e.ty : e.y) : e.y + C.STEP * e.def.steps;
+  // 이번 몬스터 차례에 내려올 칸 수 (작은 두꺼비는 웅크렸으면 2, 쉴 차례면 0)
+  const stepsOf = e => e.def.hop ? (e.hopReady ? 2 : 0) : e.def.steps;
+  const nextY = e => e.stun > 0 ? e.y : e.def.burrow ? (e.under ? e.ty : e.y) : e.y + C.STEP * stepsOf(e);
 
   // ---------------------------------------------------------------- 두더지
   // 땅속 턴 → 적 턴에 정해 둔 자리로 파고 가서 튀어나옴 → 땅 위 턴(이때만 맞는다) → 적 턴에 제자리에서 숨음 → …
@@ -1843,7 +1936,7 @@
     const big = e.r > 6, reach = big ? 1 : 3, down = big ? 1 : 2, pad = e.r + 2, gap = big ? 12 : 6;
     const others = run.enemies.filter(o => o !== e && !o.dead).map(o => (o.under && o.tx != null ? { x: o.tx, y: o.ty, r: o.r } : o));
     const free = (x, y) => x > C.L + pad && x < C.R - pad && y > C.T + 10 + (big ? 10 : 0) &&
-      !run.ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + e.r + 1) &&
+      !run.ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + e.r + 1) && !streamAt(x, y, -e.r) &&
       ![...run.rocks, ...run.animals.filter(a => !a.broken)].some(o => Math.hypot(o.x - x, o.y - y) < o.r + e.r + 2) &&
       !others.some(o => Math.hypot(o.x - x, o.y - y) < o.r + e.r + 2);
     const near = run.crops
@@ -2004,6 +2097,243 @@
   }
 
   // 두목: 양옆에 부하 둘
+  // ---------------------------------------------------------------- 독버섯
+  // 몬스터 차례 끝에: 아기 버섯은 자라고(SPROUT_GROW 차례 뒤 독버섯), 독버섯은 두 차례마다 곁 빈자리에 아기 버섯을 틔운다.
+  // 다음 차례에 틔울 독버섯은 갓에서 포자가 피어오른다 (updateSpores)
+  const shroomCount = () => alive().filter(e => e.def.spore || e.def.grow).length;
+  function sporeTurn() {
+    for (const e of alive()) if (e.def.grow && (e.age = (e.age || 0) + 1) >= C.SPROUT_GROW) growSprout(e);
+    for (const e of alive()) {
+      if (!e.def.spore) continue;
+      e.sporeN = (e.sporeN || 0) + 1;
+      if (e.sporeN % 2 || shroomCount() >= C.SHROOM_MAX) continue;
+      const at = sporeSpot(e);
+      if (at) plantSprout(e, at);
+    }
+  }
+  function sporeSpot(e) {
+    const D = 15, offs = [[-D, 0], [D, 0], [0, -D], [-11, -11], [11, -11], [-11, 11], [11, 11], [0, D]];
+    for (let i = offs.length - 1; i > 0; i--) { const j = run.rng.int(0, i); [offs[i], offs[j]] = [offs[j], offs[i]]; }
+    const R = DEFS.sprout.r;
+    for (const [dx, dy] of offs) {
+      const x = e.x + dx, y = e.y + dy;
+      if (x < C.L + R + 2 || x > C.R - R - 2 || y < C.T + 8 || y > C.STEAL_Y - 30) continue;
+      if (inPond({ x, y }, -R - 2) || streamAt(x, y, -R - 3)) continue;
+      if ([...alive(), ...run.rocks.filter(o => !o.gone), ...run.animals.filter(a => !a.broken), run.farmer]
+        .some(o => Math.hypot(o.x - x, o.y - y) < o.r + R + 2)) continue;
+      if (run.tunnels.some(t => [t.a, t.b].some(o => Math.hypot(o.x - x, o.y - y) < 10))) continue;
+      return { x, y };
+    }
+    return null;
+  }
+  function plantSprout(e, at) {
+    const s2 = makeEnemy({ type: 'sprout', x: at.x, y: at.y });
+    s2.popT = 0; s2.turnY = at.y;
+    run.enemies.push(s2);
+    addVfx('Smoke and Dust/Dirt Kick', at.x, at.y, { alpha: 0.8 });
+    for (let k = 0; k < 7; k++) spark(e.x + (at.x - e.x) * k / 6, e.y - 8 + (at.y - e.y) * k / 6, k % 2 ? '#ead4aa' : '#f6757a', 1, 18);
+    S.pop();
+  }
+  function growSprout(e) {
+    const d = DEFS.toadstool;
+    e.type = 'toadstool'; e.def = d; e.r = d.r; e.m = d.mass;
+    e.hp = e.maxHp = d.hp; e.age = 0; e.sporeN = 0; e.popT = 0;
+    addVfx('Smoke and Dust/Dirt Kick', e.x, e.y + 1, { alpha: 0.8 });
+    spark(e.x, e.y - 8, '#f6757a', 5, 30);
+    S.pop();
+  }
+  // 다음 몬스터 차례에 아기 버섯을 틔울 독버섯: 갓 위로 포자가 톡톡
+  function updateSpores(dt) {
+    if (run.phase !== 'aim' || shroomCount() >= C.SHROOM_MAX) return;
+    for (const e of alive()) {
+      if (!e.def.spore || (e.sporeN || 0) % 2 !== 1 || Math.random() > dt * 9) continue;
+      spark(e.x + (Math.random() - 0.5) * 10, e.y - 12, Math.random() < 0.5 ? '#ead4aa' : '#f6757a', 1, 14);
+    }
+  }
+
+  // ---------------------------------------------------------------- 두꺼비 대왕
+  // 연못(home)에 숨어서 시작한다. plan = 다음에 떨어질 자리 (연못 속 차례에 그림자로 보인다)
+  function toadHome(b) {
+    let home = run.ponds.slice().sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];
+    if (!home || Math.hypot(home.x - b.x, home.y - b.y) > home.r + 20) { home = { x: b.x, y: b.y, r: 15 }; run.ponds.push(home); }
+    b.home = home; b.x = home.x; b.y = home.y; b.under = true; b.landN = 0;
+    toadPlan(b);
+  }
+  // 떨어질 자리: 연못·개울·바위를 비키고 농부와는 떨어지게, 농부 쪽 줄이면서 몬스터 곁(쿵에 밀려나게)을 좋아한다
+  function toadPlan(b) {
+    const f = run.farmer, others = alive().filter(o => o !== b && !o.under);
+    let best = null, bs = -1e9;
+    for (let x = C.L + 16; x <= C.R - 16; x += 8) for (let y = 70; y <= 150; y += 8) {
+      if (run.ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + 14) || streamAt(x, y, -15)) continue;
+      if ([...run.rocks.filter(o => !o.gone), ...run.animals.filter(a => !a.broken)].some(o => Math.hypot(o.x - x, o.y - y) < o.r + 13)) continue;
+      if (Math.hypot(f.x - x, f.y - y) < 40 || others.some(o => Math.hypot(o.x - x, o.y - y) < o.r + 12)) continue;
+      const near = others.filter(o => Math.hypot(o.x - x, o.y - y) < C.TOAD_LAND_R + o.r).length;
+      const sc = near * 10 - Math.abs(x - f.x) * 0.3 - Math.abs(y - 110) * 0.1 + run.rng.range(0, 4);
+      if (sc > bs) { bs = sc; best = { x, y }; }
+    }
+    b.plan = best || { x: 72, y: 110 };
+    b.tx = b.plan.x; b.ty = b.plan.y;   // (땅속 두더지처럼 '다음에 나올 자리' — 테스트 봇이 노릴 곳)
+  }
+  // 몬스터 차례 시작: 연못 속이면 그림자 자리로 뛰어오르고, 땅 위 TOAD_UP 차례가 지났으면 연못으로 돌아간다
+  function toadMove(b) {
+    b.jumpOut = b.jumpHome = false;
+    if (b.under && b.plan) { b.ax1 = b.plan.x; b.ay1 = b.plan.y; b.jumpOut = true; S.whiff(); }
+    else if (!b.under && b.landN >= C.TOAD_UP) { b.ax1 = b.home.x; b.ay1 = b.home.y; b.jumpHome = true; S.whiff(); }
+    else b.ay1 = b.y;
+  }
+  function toadAfter(b) {
+    if (b.jumpOut) toadLand(b);
+    else if (b.jumpHome) toadSplash(b, false);
+    else if (!b.under) b.landN++;
+    b.jumpOut = b.jumpHome = false;
+  }
+  // 쿵: 둘레 몬스터를 밀어낸다 — 개울·연못으로 밀린 녀석은 풍덩
+  function toadLand(b) {
+    b.under = false; b.landN = 0; b.plan = null; b.tx = b.ty = null;
+    addVfx('Explosions/Shockwave', b.x, b.y + 6);
+    addVfx('Smoke and Dust/Dust Cloud', b.x - 12, b.y + 8, { front: false });
+    addVfx('Smoke and Dust/Dust Cloud', b.x + 12, b.y + 8, { front: false });
+    floater('쿵!', b.x, b.y - 30, 'boom');
+    shake(5); hitstop(0.08); S.heavy();
+    for (const o of alive()) {
+      if (o === b || o.under) continue;
+      const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy), R = C.TOAD_LAND_R + o.r;
+      if (d >= R) continue;
+      const ux = d ? dx / d : 0, uy = d ? dy / d : 1, push = Math.max(C.TOAD_SHOVE, R - d + 2);
+      o.x = Math.max(C.L + o.r, Math.min(C.R - o.r, o.x + ux * push));
+      o.y = Math.max(C.T + o.r, Math.min(C.STEAL_Y - o.r - 2, o.y + uy * push));
+      o.hurtT = Math.max(o.hurtT, 0.15);
+      addVfx('Smoke and Dust/Landing Dust', o.x, o.y + 3, { front: false, alpha: 0.7 });
+      if (!o.def.noDrown && (streamAt(o.x, o.y, 1) || inPond(o))) sinkWalker(o);
+    }
+    const f = run.farmer, fd = Math.hypot(f.x - b.x, f.y - b.y), fR = b.r + f.r + 2;
+    if (fd < fR) {   // 농부는 다치지 않고 비켜 선다
+      const ux = fd ? (f.x - b.x) / fd : 0, uy = fd ? (f.y - b.y) / fd : 1;
+      f.x = Math.max(C.L + f.r, Math.min(C.R - f.r, b.x + ux * fR)); f.y = Math.max(C.T + f.r, Math.min(C.B - f.r, b.y + uy * fR));
+      if (run.streams.length) bankFarmer(f);
+    }
+    resolveOverlaps();
+  }
+  // 연못으로 돌아간다 (제 차례에 뛰어 들어가거나, 연못·개울로 밀려서). 돌아갈 때마다 작은 두꺼비를 부른다
+  function toadSplash(b, pushed) {
+    if (pushed) addVfx('Magic/Water Splash', b.x, b.y - 3);
+    b.x = b.home.x; b.y = b.home.y; b.vx = b.vy = 0;
+    b.under = true; b.landN = 0;
+    addVfx('Magic/Water Splash', b.x, b.y - 2);
+    addVfx('Magic/Water Splash', b.x - 8, b.y, { alpha: 0.8 });
+    addVfx('Magic/Water Splash', b.x + 8, b.y, { alpha: 0.8 });
+    S.wind();
+    toadPlan(b);
+    toadCall(b);
+  }
+  function toadHide(b) {
+    floater('첨벙!', b.x, b.y - 26, 'miss');
+    toadSplash(b, true);
+  }
+  function toadCall(b) {
+    if (alive().filter(e => e.type === 'toadlet').length >= C.TOAD_MINIONS) return;
+    // 연못 가장자리에서 조금 떨어진 판 가운데 쪽 — 연못에 붙어 있으면 작은 두꺼비를 친 농부가 그대로 연못에 빠진다
+    const h = b.home, R = DEFS.toadlet.r, side = h.x < 72 ? 1 : -1;
+    for (const [dx, dy] of [[14, 14], [26, 8], [2, 22], [30, 22], [-12, 20]]) {
+      const x = Math.max(C.L + R + 2, Math.min(C.R - R - 2, h.x + side * dx)), y = h.y + h.r + R + dy;
+      if (run.ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + R + 8)) continue;
+      if (alive().some(o => !o.under && Math.hypot(o.x - x, o.y - y) < o.r + R + 2) || streamAt(x, y, -R - 2)) continue;
+      const t = makeEnemy({ type: 'toadlet', x, y });
+      t.popT = 0; t.turnY = y;
+      run.enemies.push(t);
+      addVfx('Magic/Water Splash', x, y - 2, { alpha: 0.85 });
+      floater('개굴!', b.x, b.y - 22, 'boom');
+      S.newEnemy();
+      return;
+    }
+  }
+  // 연못 속 대왕: 떨어질 자리에 그림자 (커졌다 작아졌다)
+  function drawToadMarks() {
+    for (const b of alive()) {
+      if (!b.def.pond || !b.under || !b.plan || b.introHide || run.phase === 'advance') continue;
+      // 둥근 그림자(가로로 납작한 타원)가 숨 쉬듯 커졌다 작아졌다 + 가장자리 점선 고리
+      const k = 0.8 + 0.2 * Math.sin(time * 5), rx = Math.round(15 * k), ry = Math.max(3, Math.round(6 * k));
+      const cx = Math.round(b.plan.x), cy = Math.round(b.plan.y + 8);
+      ctx.fillStyle = 'rgba(24,20,37,0.3)';
+      for (let dy = -ry; dy <= ry; dy++) {
+        const hw = Math.round(rx * Math.sqrt(1 - (dy / (ry + 0.5)) ** 2));
+        ctx.fillRect(cx - hw, cy + dy, hw * 2 + 1, 1);
+      }
+      ctx.fillStyle = 'rgba(24,20,37,0.45)';
+      for (let a = 0; a < 16; a++) {
+        if ((a + Math.floor(time * 6)) % 2) continue;
+        const t = a / 16 * Math.PI * 2;
+        ctx.fillRect(Math.round(cx + Math.cos(t) * (rx + 2)), Math.round(cy + Math.sin(t) * (ry + 2)), 2, 1);
+      }
+    }
+  }
+  // 두꺼비 대왕: 연못 속(눈·왕관만, 물결) · 뛰는 중(뛰는 그림, 포물선, 땅에 그림자) · 땅 위(앉은 그림)
+  function drawToad(e) {
+    const T = A.monsters.toad, foot = Math.round(e.y + e.r);
+    const jumping = run.phase === 'advance' && (e.jumpOut || e.jumpHome);
+    if (e.under && !jumping && !e.dead) {
+      const im = T.idle.im, show = 10, bob = Math.floor(time * 2 + e.id) % 2;
+      const y0 = Math.round(e.y + 3 - show + bob);
+      ctx.drawImage(im, 0, 0, im.width, show, Math.round(e.x - im.width / 2), y0, im.width, show);
+      ctx.fillStyle = '#b6ecff';
+      ctx.fillRect(Math.round(e.x - im.width / 2) - 2, y0 + show, 6, 1); ctx.fillRect(Math.round(e.x + im.width / 2) - 4, y0 + show, 6, 1);
+      return y0 - 1;
+    }
+    let im = T.idle, w = im.im.width, h = im.im.height, lift = 0, alpha = 1;
+    if (jumping) {
+      const u = Math.min(1, run.advT / C.ADVANCE_TIME);
+      im = T.jump; w = im.im.width; h = im.im.height; lift = Math.round(Math.sin(u * Math.PI) * 26);
+    } else if (e.dead) {
+      const k = Math.min(1, e.deathT / 0.35);
+      h = Math.max(2, Math.round(h * (1 - k * 0.6))); w += Math.round(k * 6); alpha = Math.max(0, 1 - e.deathT / 0.9);
+    } else if (e.hurtT > 0) { w += 4; h -= 3; }
+    else if (Math.floor(e.animT * 1.6) % 2) { w += 2; h -= 1; }
+    if (!e.dead) {
+      ctx.fillStyle = 'rgba(40,25,10,0.3)';
+      const sw = lift > 8 ? 16 : 26;
+      ctx.fillRect(Math.round(e.x - sw / 2), foot - 1, sw, 2);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(e.hurtT > 0.12 && !e.dead ? im.flash : im.im, Math.round(e.x - w / 2), foot - h - lift, w, h);
+    ctx.globalAlpha = 1;
+    return foot - h - lift - 1;
+  }
+
+  // 연못에 밀려 들어간 작은 두꺼비는 헤엄쳐 판 가운데 쪽 물가로 나온다 (연못 한복판에 남아 농부를 꾀지 않게)
+  function swimAshore() {
+    let moved = false;
+    for (const e of alive()) {
+      if (!e.def.hop || e.under) continue;
+      const p = inPond(e, -e.r);
+      if (!p) continue;
+      let dx = 72 - p.x, dy = 150 - p.y;
+      const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+      addVfx('Magic/Water Splash', e.x, e.y - 2, { alpha: 0.8 });
+      e.x = Math.max(C.L + e.r, Math.min(C.R - e.r, p.x + dx * (p.r + e.r + 3)));
+      e.y = Math.max(C.T + e.r, Math.min(C.STEAL_Y - e.r - 2, p.y + dy * (p.r + e.r + 3)));
+      e.popT = 0; moved = true;
+    }
+    if (moved) resolveOverlaps();
+  }
+
+  // ---------------------------------------------------------------- 작은 두꺼비
+  // 쓰러지며 물을 뿜는다: 둘레 몬스터를 다치지 않게 바깥으로 민다 — 개울 쪽이면 떠내려가고, 울타리·바위 쪽이면 벽꿍
+  function squirt(x, y) {
+    addVfx('Magic/Water Splash', x, y - 3);
+    for (const a of [0.5, 2.6, 4.7]) addVfx('Magic/Water Splash', x + Math.cos(a) * 9, y + Math.sin(a) * 6, { alpha: 0.75 });
+    ring(x, y - 1, '#2ce8f5', C.SQUIRT_R);
+    spark(x, y - 2, '#b6ecff', 12, 80);
+    floater('쏴아!', x, y - 14, 'gold');
+    S.wind();
+    if (run.phase !== 'roll') return;   // 밀린 몸은 구르는 동안에만 움직인다
+    for (const o of [...solid(), ...cows()]) {
+      const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy);
+      if (d > C.SQUIRT_R + o.r) continue;
+      const v = Math.min(C.MAX_SPEED, C.SQUIRT_PUSH / o.m * (1 - 0.35 * d / (C.SQUIRT_R + o.r)));
+      o.vx += (d ? dx / d : 0) * v; o.vy += (d ? dy / d : -1) * v;
+    }
+  }
+
   function summon(b) {
     const type = b.def.minion || 'goblin';
     // 두더지 대장은 땅속에 부하가 둘 넘게 있으면 더 부르지 않는다
@@ -2035,10 +2365,12 @@
 
   function afterAdvance() {
     run.turn++;
+    for (const e of alive()) if (e.def.pond) toadAfter(e);
     for (const e of alive()) if (e.def.burrow && !e.frozen && !e.yank) e.under ? molePop(e) : moleDive(e);   // 무에 뽑힌 두더지는 이번엔 못 숨는다
     for (const e of alive()) if (e.y >= C.STEAL_Y) steal(e);
     const bossFrozen = run.boss && run.boss.frozen;
-    for (const e of run.enemies) { e.frozen = false; e.yank = false; e.daze = false; e.turnY = e.y; }
+    for (const e of run.enemies) { e.frozen = false; e.yank = false; e.daze = false; e.turnY = e.y; e.hopping = false; }
+    sporeTurn();
     // 작물 성장 (+ 가끔 새로 심기)
     for (const c of run.crops) {
       if (c.stage < 5) {
@@ -2051,11 +2383,11 @@
         const x = run.rng.range(C.PL + 10, C.PR - 10), y = run.rng.range(60, 205);
         const ok = [...run.crops, ...run.rocks, ...run.ponds.map(p => ({ x: p.x, y: p.y, r: p.r + 4 })), ...alive(), run.farmer, ...run.animals,
                     ...run.tunnels.flatMap(t => [t.a, t.b]).map(o => ({ x: o.x, y: o.y, r: 8 }))]
-          .every(o => Math.hypot(o.x - x, o.y - y) > (o.r || 6) + 10);
+          .every(o => Math.hypot(o.x - x, o.y - y) > (o.r || 6) + 10) && !run.streams.some(st => Math.abs(st.y - y) < st.hw + 8);
         if (ok) { run.crops.push({ x, y, type: run.rng.pick((run.stage && run.stage.cropTypes) || G.cropPool()), stage: 0 }); break; }
       }
     }
-    if (run.boss && !run.boss.dead && !bossFrozen && run.turn % C.BOSS_SUMMON_EVERY === 0) summon(run.boss);
+    if (run.boss && !run.boss.dead && !bossFrozen && !run.boss.def.pond && run.turn % C.BOSS_SUMMON_EVERY === 0) summon(run.boss);
     if (run.goal === 'survive' && run.turn < run.stage.turns && run.turn % run.stage.spawnEvery === 0) spawnRow(run.stage.spawn);
     resolveOverlaps();
     updateHud(true);
@@ -2136,6 +2468,7 @@
     if (run.hitstop > 0) { run.hitstop -= dt; return; }
     updateParts(dt);
     updateKegs(dt);
+    updateSpores(dt);
     // 구르는 중에는 물리·맞는 쿨타임을 늦춘 시간으로 (그림·이펙트는 제 빠르기)
     const pace = run.pace = run.phase === 'roll' ? rollPace() : 1;
     run.farmer.animT += dt;
@@ -2212,7 +2545,7 @@
         for (const e of alive()) {
           e.x = e.ax0 + (e.ax1 - e.ax0) * k;
           e.y = e.ay0 + (e.ay1 - e.ay0) * k;
-          if (!e.def.noDrown && !e.under && inPond(e)) { sinkWalker(e); continue; }
+          if (!e.def.noDrown && !e.under && !(e.hopping && u < 1) && inPond(e)) { sinkWalker(e); continue; }   // 뛰는 두꺼비는 내려앉을 때
           // 땅속으로 파고 가는 두더지 뒤로 흙이 튄다
           if (e.def.burrow && e.under && u < 0.95 && (e.digT -= dt) <= 0) {
             e.digT = 0.08;
@@ -2483,6 +2816,38 @@
     return foot - h - lift - 1;
   }
 
+  // 3장 직접 찍은 몬스터 (독버섯·아기 버섯·작은 두꺼비). 발밑 기준, 맞으면 하얗게 번쩍·납작, 걸을 땐 통통.
+  // 작은 두꺼비는 다음 차례에 뛸 참이면 웅크리고(조금 낮고 넓게 + 들썩), 뛸 때는 뛰는 그림으로 포물선
+  function drawArt(e) {
+    const M = A.monsters, adv = run.phase === 'advance' && !e.frozen && !e.daze, hopNow = e.def.hop && e.hopping && adv;
+    const set = e.def.art === 'mushroom' ? M.mushroom.adult : e.def.art === 'mushroomBaby' ? (e.id % 2 ? M.mushroom.baby : M.mushroom.babyB)
+      : hopNow ? M.toadlet.hop : M.toadlet.idle;
+    const im = set.im, foot = Math.round(e.y + e.r);
+    let w = im.width, h = im.height, lift = 0, alpha = 1;
+    if (e.dead) {
+      const k = Math.min(1, e.deathT / 0.35);
+      h = Math.max(2, Math.round(h * (1 - k * 0.6))); w += Math.round(k * 4); alpha = Math.max(0, 1 - e.deathT / 0.9);
+    } else if (e.hurtT > 0) { w += 3; h -= 2; }
+    else if (e.popT < 0.35) {   // 막 돋았다·막 자랐다: 땅에서 쑥
+      const k = e.popT / 0.35, sp = springBack(k, 0.3);
+      w = Math.max(1, Math.round(w * Math.min(1, k * 1.4) * (2 - sp))); h = Math.max(1, Math.round(h * Math.min(1, k * 1.2) * sp));
+    } else if (adv) {
+      const u = Math.min(1, run.advT / C.ADVANCE_TIME);
+      if (hopNow) lift = Math.round(Math.sin(u * Math.PI) * 16);
+      else if (e.def.steps) { lift = Math.round(Math.abs(Math.sin(u * Math.PI * 2)) * 2); if (lift) { w -= 1; h += 1; } }
+    } else if (e.def.hop && e.hopReady) { w += 2; h -= 2; lift = Math.floor(e.animT * 7 + e.id) % 3 === 0 ? 1 : 0; }
+    else if (Math.floor(e.animT * 2.2 + e.id) % 2) { w += 2; h -= 1; }
+    if (!e.dead) {
+      const sw = Math.max(4, Math.round(im.width * 0.7) - (lift > 4 ? 4 : 0));
+      ctx.fillStyle = 'rgba(40,25,10,0.28)';
+      ctx.fillRect(Math.round(e.x - sw / 2), foot - 1, sw, 2);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(e.hurtT > 0.12 && !e.dead ? set.flash : im, Math.round(e.x - w / 2), foot - h - lift, w, h);
+    ctx.globalAlpha = 1;
+    return foot - h - lift - 1;
+  }
+
   // 흙 알갱이가 톡톡 튀는 자리 (땅속 두더지 옆, 다음에 나올 자리)
   function pebbles(x, y, seed) {
     for (let i = 0; i < 3; i++) {
@@ -2524,12 +2889,32 @@
       ctx.save(); ctx.translate(0, -Math.round(e.introY)); drawEnemyBody(e); ctx.restore();
       return;
     }
+    if (e.float && !e.dead) {   // 떠내려가는 몬스터는 물결에 까딱까딱
+      ctx.save(); ctx.translate(0, Math.round(Math.sin(time * 9 + e.id))); drawEnemyBody(e); ctx.restore();
+      if (Math.random() < 0.25) spark(e.x - e.float.dir * 5, e.y + 3, '#b6ecff', 1, 15);
+      return;
+    }
     drawEnemyBody(e);
   }
+  // 개울에 선(반쯤 잠긴) 몬스터: 발목 위까지 물을 덮어 그린다. 떠내려가는 녀석은 더 깊이, 물결이 출렁
+  function wade(e, foot, half) {
+    const st = streamAt(e.x, e.y);
+    if (!st || e.dead) return;
+    const deep = e.float ? 6 : 4, y0 = Math.max(st.y - st.hw, foot - deep), y1 = Math.min(st.y + st.hw, foot + 2);
+    if (y1 <= y0) return;
+    const x0 = Math.round(e.x - half), w = Math.round(half * 2);
+    ctx.fillStyle = '#4fb5f0'; ctx.fillRect(x0, y0, w, y1 - y0);
+    ctx.fillStyle = '#b6ecff';
+    for (let i = 0; i < w; i += 2) if ((i + Math.floor(time * 6 + e.id)) % 4 < 2) ctx.fillRect(x0 + i, y0, 2, 1);
+    ctx.fillStyle = 'rgba(42,127,192,0.6)'; ctx.fillRect(x0, y1 - 1, w, 1);
+  }
+
   function drawEnemyBody(e) {
     if (e.drowned || e.stolen || e.fled) return;
     if (e.def.art) {
-      const headY = e.def.art === 'mole' ? drawMole(e) : drawSlime(e);
+      const headY = e.def.art === 'mole' ? drawMole(e) : e.def.art === 'toad' ? drawToad(e)
+        : e.def.art === 'slime' || e.def.art === 'slimeS' ? drawSlime(e) : drawArt(e);
+      if (run.streams.length && e.def.art !== 'mole') wade(e, Math.round(e.y + e.r), e.r + 2);
       if (!e.dead) drawEnemyMarks(e, headY);
       return;
     }
@@ -2545,11 +2930,13 @@
     drawChar(im, f, e.x, e.y + 6 * sc, e.facing < 0, e.dead ? Math.max(0, 1 - e.deathT / 0.9) : null,
              [sc * sq, sc * (2 - sq)], !e.dead && e.hurtT > 0.18);
     if (e.dead) return;
+    if (run.streams.length) wade(e, Math.round(e.y + 6 * sc), 6 * sc);
     drawEnemyMarks(e, Math.round(e.y - 13 * sc));
   }
 
   // 머리 위 체력·"!"·방패, 발밑 경고 화살표
   function drawEnemyMarks(e, headY) {
+    if (e.def.pond && e.under) return;
     if (e.def.shield) {
       // 방패 (앞쪽)
       const sx = Math.round(e.x), sy = Math.round(e.y + 1);
@@ -3071,6 +3458,15 @@
           if (s0 > cap) { vx *= cap / s0; vy *= cap / s0; }
         }
       }
+      // streamPush()
+      if (run.streams.length) {
+        const k = slopeK(Math.hypot(vx, vy)), st = k ? streamAt(x, y) : null;
+        if (st) {
+          vx += st.dir * C.STREAM_A * k * H;
+          const s0 = Math.hypot(vx, vy);
+          if (s0 > cap) { vx *= cap / s0; vy *= cap / s0; }
+        }
+      }
       // 몬스터: 다가가며 세게(25 넘게) 닿으면 거기서 끝 (onFarmerHit). 살짝 스치면 맞지 않고 튕겨 지나간다
       if (pierce) { for (const e of es) if (!passed.includes(e) && Math.hypot(e.x - x, e.y - y) < r + e.r) passed.push(e); }
       else {
@@ -3207,6 +3603,10 @@
     if (vn < 25) return null;
     const dmg = 1 + (vn >= C.HEAVY_HIT_SPEED ? 1 : 0) + (cush || 0);
     if (e.hp <= dmg && !e.def.shield) return null;
+    if (!e.def.noDrown && streamAt(e.x, e.y, 2)) {   // 개울에 선 몬스터: 맞으면 그 자리에서 떠내려간다
+      ctx.globalAlpha = 0.6 + 0.4 * blink; pixelRingLine(e.x, e.y, 5, '#9fe2ff'); ctx.globalAlpha = 1;
+      return 'drown';
+    }
     const fm = f.big ? C.BIG_M : 1, ee = e.def.bouncy ? 1.25 : C.E_ENEMY;
     let sp = (1 + ee) * vn / (1 / fm + 1 / e.m) / e.m, ux = nx, uy = ny, x = e.x, y = e.y, dist = 0, slam = false;
     const gf = G.GROUNDS[run.ground].friction, st = 2, r = e.r;
@@ -3223,7 +3623,7 @@
       const dt = st / sp;
       sp = Math.max(0, sp - (C.FRICTION_K * sp + C.FRICTION_C) * gf * C.ENEMY_FRICTION_MULT * dt);
       x += ux * st; y += uy * st; dist += st;
-      if (!e.def.noDrown && run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - 2)) {   // 풍덩
+      if (!e.def.noDrown && (run.ponds.some(pd => Math.hypot(x - pd.x, y - pd.y) < pd.r - 2) || streamAt(x, y, 2))) {   // 풍덩 (개울이면 떠내려감)
         ctx.globalAlpha = 0.6 + 0.4 * blink; pixelRingLine(x, y, 5, '#9fe2ff'); ctx.globalAlpha = 1;
         return 'drown';
       }
@@ -3505,6 +3905,20 @@
     for (const p of pts) { const [px, py] = map(p); ctx.fillRect(Math.round(cx + px), Math.round(cy + py), 1, 1); }
   }
 
+  // 개울 물결: 밝은 물결 줄이 흐르는 쪽으로 천천히 흘러간다 (줄마다 빠르기가 달라 물이 흐르는 게 보인다)
+  function drawStreams() {
+    for (const st of run.streams) {
+      const y0 = st.y - st.hw;
+      ctx.save(); ctx.beginPath(); ctx.rect(C.L, y0, C.R - C.L, st.hw * 2); ctx.clip();
+      [[y0 + 3, 17, 5, 24, 0.6], [st.y, 23, 4, 34, 0.9], [st.y + st.hw - 3, 13, 3, 19, 0.55]].forEach(([ry, gap, len, sp, a], j) => {
+        const off = ((time * sp * st.dir) % gap + gap) % gap;
+        ctx.fillStyle = `rgba(182,236,255,${a})`;
+        for (let gx = C.L - gap + off + j * 7; gx < C.R; gx += gap) ctx.fillRect(Math.round(gx), ry, len, 1);
+      });
+      ctx.restore();
+    }
+  }
+
   // 비 온 뒤 밭: 빗줄기를 직접 그린다 (에셋의 Rain 은 너무 옅어서 바닥 상태가 안 읽힘)
   function drawRain() {
     if (run.ground !== 'slick') return;
@@ -3531,6 +3945,7 @@
       if (waveLayer) ctx.drawImage(waveLayer, -waveLayer.ox, -waveLayer.oy);
       drawTorches();
       drawGroundOverlay();
+      drawStreams();
       drawSlopes();
       drawTunnels();
       drawLives();
@@ -3539,6 +3954,7 @@
       drawPullRings();
       drawCrystals();
       drawMoleMarks();
+      drawToadMarks();
       drawVfx(false);
       const list = [
         ...run.enemies.map(e => ({ y: e.y, draw: () => drawEnemy(e) })),

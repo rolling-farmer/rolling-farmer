@@ -401,7 +401,37 @@
     x.globalAlpha = 1;
   }
 
+  // ---------------------------------------------------------------- 가을 (3장)
+  // 풀빛을 가을 들판 빛으로: 풀 타일 네 색은 판(game.js autumnTiles)과 똑같이, 그 밖의 초록(언덕·길 가장자리·나뭇잎)은 밝기대로
+  const AUTUMN_PAIRS = [['#63c74d', '#dca24a'], ['#5fc14c', '#d69c46'], ['#87cf5e', '#ecbf68'], ['#51ac69', '#b9813f']];
+  const AUTUMN_RAMP = ['#5d2c28', '#8a4836', '#be4a2f', '#b9813f', '#d69c46', '#dca24a', '#ecbf68', '#f5d48a'];
+  const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  function autumn(c) {
+    const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    const pairs = AUTUMN_PAIRS.map(([a, b]) => [hexRgb(a), hexRgb(b)]), ramp = AUTUMN_RAMP.map(hexRgb);
+    for (let i = 0; i < p.length; i += 4) {
+      if (!p[i + 3]) continue;
+      const r = p[i], g = p[i + 1], b = p[i + 2];
+      const ex = pairs.find(([a]) => a[0] === r && a[1] === g && a[2] === b);
+      let o = ex && ex[1];
+      if (!o && g > r + 10 && g > b + 4) {   // 초록 기운이 도는 칸만
+        const l = (r * 0.3 + g * 0.59 + b * 0.11) / 255;
+        o = ramp[Math.max(0, Math.min(ramp.length - 1, Math.round(l * (ramp.length - 1) * 1.08 - 0.6)))];
+      }
+      if (o) { p[i] = o[0]; p[i + 1] = o[1]; p[i + 2] = o[2]; }
+    }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  // 그림 한 장의 가을 판 (나무 등) — A.img[key + '.autumn'] 에 한 번만
+  function autumnImg(key) {
+    const k = key + '.autumn';
+    if (!A.img[k]) { const im = A.img[key], [c, x] = makeCanvas(im.width, im.height); x.drawImage(im, 0, 0); A.img[k] = autumn(c); }
+    return k;
+  }
+
   G.Scene = {
+    autumn, autumnImg,
     makeCanvas, tileFn, disc, hash, sky, hills, grass, grassAt, floorAt,
     spline, along, paintPath, paintPond,
     CAVE_PATH, CAVE_POND, rock, rocks, stoneFloor, torchPost, light,

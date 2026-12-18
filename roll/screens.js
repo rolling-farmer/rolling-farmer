@@ -641,7 +641,7 @@ G.Fade = (function () {
     lastWin = null;
     const ch = G.CHAPTERS[(c || G.STAGES[back].ch) - 1], idx = [...Array(ch.count)].map((_, k) => ch.from + k);
     // 지도 음악은 장마다: 1장은 메인 곡, 2장은 동굴 판 곡과 어울리는 지도 곡 (없으면 메인 곡)
-    G.Music.play(ch.n === 2 ? 'map2' : 'title');
+    G.Music.play(ch.n === 1 ? 'title' : 'map' + ch.n);   // 곡이 없는 장 지도는 FALLBACK 으로 title
     // 장 이름은 머리에 두지 않고 리본으로만: 처음 지도를 열 때와 다른 장으로 넘어올 때 내려왔다 올라간다
     if (shownCh !== ch.n) chapterCard(ch, false);   // 다른 장으로 넘어올 때 어둠에서 밝아지는 건 G.Fade 가 한다
     shownCh = ch.n;
