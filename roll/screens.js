@@ -648,9 +648,10 @@ G.Fade = (function () {
     $('chapterStars').innerHTML = `<i>★</i>${idx.reduce((n, i) => n + Save.stars(i), 0)}/${ch.count * 3}`;
     // 다 지나온 장이면 내 농부는 마지막 칸 앞 (다음 장으로 가는 길목), 아직 안 온 장이면 첫 칸 앞
     const P = G.StageMap.nodes(ch.n), backCh = G.STAGES[back].ch;
+    // 장 끝 문은 다음 장 첫 판이 열려야(= 이 장 12번째 판을 깨야) 열린다. 다음 장이 아직 없으면 늘 잠김 — 모든 장이 같다
     const nx = G.CHAPTERS[ch.n], nxOpen = !!nx && Save.stageOpen(nx.from);
     G.StageMap.show(Save.look(), ch.n, backCh === ch.n ? back - ch.from : backCh > ch.n ? P.length - 1 : 0, ch.count,
-      nx ? (nxOpen ? 'open' : 'locked') : null,
+      nxOpen ? 'open' : 'locked',
       { next: nextOpen >= ch.from && nextOpen < ch.from + ch.count ? nextOpen - ch.from : -1, mood });
     // 칸은 지도 위 길에 얹는 버튼 (다음 할 칸은 금색으로 두근두근, 화살표는 내 농부가 그 칸 앞에 서 있을 때 농부 머리 위에)
     let html = idx.map(i => {
@@ -667,7 +668,7 @@ G.Fade = (function () {
     const ex = G.StageMap.exit(ch.n), en = G.StageMap.entry(ch.n), gt = G.StageMap.gate(ch.n);
     const at = p => `left:calc(var(--u) * ${p[0]});top:calc(var(--u) * ${p[1]})`;
     if (nx && ex && nxOpen) html += `<button class="chgo up" data-c="${nx.n}" style="${at(ex)}"><i></i><span>${nx.n}장</span></button>`;
-    else if (nx && gt) html += `<button class="chlock" style="${at(gt)}" aria-label="${nx.n}장 잠김"></button>`;
+    else if (gt) html += `<button class="chlock" style="${at(gt)}" aria-label="${ch.n + 1}장 잠김"></button>`;
     if (ch.n > 1 && en)
       html += `<button class="chgo down" data-c="${ch.n - 1}" style="${at(en)}"><span>${ch.n - 1}장</span><i></i></button>`;
     $('stageNodes').innerHTML = html;

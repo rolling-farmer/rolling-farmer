@@ -54,6 +54,7 @@
       head: [[30, 318], [34, 290]], tail: [[46, 78], [42, 66]],
       tunnel: 42,                 // 윗 벽 갱도 입구의 가운데 x (길이 여기로 들어간다)
       exit: [42, 50],             // 3장으로 가는 화살표 자리 (갱도 입구)
+      gate: 34,                   // 갱도 입구를 막는 나무 문 (2-12 를 깨기 전엔 잠김)
       entry: [67, 280],
       pond: { x: 124, y: 276, rx: 15, ry: 7 },   // 지하 웅덩이
       plots: [], rocks: [], mushrooms: [],
@@ -192,8 +193,9 @@
     S.paintPath(x, [{ sp, width: 13, fade: 26 }], { seed: m.pathSeed, tuftEvery: 14 });
     // 윗 울타리 (길 지나는 자리는 문)
     for (let tx = 0; tx < W; tx += 16) {
-      if (tx === m.gate) continue;
-      tile(tx === m.gate - 16 ? 42 : tx === m.gate + 16 ? 38 : 39, 2, tx, LAND_Y - 12);
+      const gx = gateX(m);
+      if (tx === gx) continue;
+      tile(tx === gx - 16 ? 42 : tx === gx + 16 ? 38 : 39, 2, tx, LAND_Y - 12);
     }
     if (m.stream) paintStream(x, m, sp);
     for (const [px, py] of m.plots) x.drawImage(A.img.soil, px - 8, py - 6);
@@ -526,13 +528,17 @@
     'kkkkkkk',
   ];
   let gateImg = null, lockImg = null;
+  // 장 끝 문: 그 장 12번째 판을 깨기 전엔(다음 장이 아직 없어도) 닫힌 나무 문 + 자물쇠. 모든 장이 같다 —
+  // 지도에 gate 가 없으면 exit 자리에 둔다 (2026-12-18 사용자: 2장→3장 길이 2-12 전에도 뚫려 있었다)
+  const gateX = m => m.gate != null ? m.gate : m.exit ? m.exit[0] - 8 : null;
   function drawGate() {
-    if (map.gate == null || gateState !== 'locked') return;
+    const gx = gateX(map);
+    if (gx == null || gateState !== 'locked') return;
     gateImg = gateImg || G.pixelArtCanvas(GATE);
     lockImg = lockImg || G.pixelArtCanvas(LOCK);
     const k = rattleT > 0 ? rattleT / 0.35 : 0, dx = Math.round(Math.sin(rattleT * 60) * 1.5 * k);
-    ctx.drawImage(gateImg, map.gate + dx, LAND_Y - 11);
-    ctx.drawImage(lockImg, map.gate + 5 - dx, LAND_Y - 9 - Math.round(Math.abs(Math.sin(rattleT * 40)) * 2 * k));
+    ctx.drawImage(gateImg, gx + dx, LAND_Y - 11);
+    ctx.drawImage(lockImg, gx + 5 - dx, LAND_Y - 9 - Math.round(Math.abs(Math.sin(rattleT * 40)) * 2 * k));
   }
 
   // 3장 지도: 연못에서 두꺼비 대왕이 눈과 왕관만 내밀고 둥실 (가끔 쏙 들어갔다 나온다)
@@ -818,7 +824,7 @@
     hurry,
     nodes: c => MAPS[c].nodes,
     exit: c => MAPS[c].exit || null,     // 다음 장으로 가는 자리 (윗 울타리 문)
-    gate: c => MAPS[c].gate != null ? [MAPS[c].gate + 8, LAND_Y - 4] : null,   // 닫힌 문 가운데 (자물쇠 누르는 자리)
+    gate: c => gateX(MAPS[c]) != null ? [gateX(MAPS[c]) + 8, LAND_Y - 4] : null,   // 닫힌 문 가운데 (자물쇠 누르는 자리)
     rattle: () => { rattleT = 0.35; },
     entry: c => MAPS[c].entry || null,   // 앞 장으로 돌아가는 자리 (아래 길 입구)
     // 테스트용
