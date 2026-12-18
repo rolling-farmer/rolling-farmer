@@ -10,6 +10,8 @@
 | `roll/music/boss.mp3` | 두목이 나올 때 | 있으면 좋음 (없으면 그 장 음악) |
 | `roll/music/myfarm.mp3` | 내 농장 (동물들이 있는 꾸미기 화면) | 있으면 좋음 (없으면 메인 곡) |
 | `roll/music/map2.mp3` | 2장 지도 (동굴 판 곡 Field Scramble 과 같은 악기로, 더 느긋하게) | 있으면 좋음 (없으면 메인 곡) |
+| `roll/music/autumn.mp3` | 3장 개울가 판 | 있으면 좋음 (없으면 farm). 후보는 아래 '3장 곡' |
+| `roll/music/map3.mp3` | 3장 지도 (3장 판 곡과 같은 악기로, 더 느긋하게) | 있으면 좋음 (없으면 메인 곡). 후보는 아래 '3장 곡' |
 
 - 효과음(퍽·팅·코인·클리어 팡파레)은 지금처럼 게임이 직접 만듭니다. SUNO 는 노래 단위로 만드는 도구라 0.2초짜리 효과음에는 맞지 않습니다.
 - 결과 판넬이 뜨면 음악이 작아지고, 설정 창을 열면 줄어듭니다. 설정 창의 '음악'으로 음악만 끌 수 있고, '소리'를 끄면 전부 꺼집니다.
@@ -160,6 +162,30 @@ boss — 두목 `Rolling Farmer - Goblin Chief Romp (Loop)` (단조로 급하지
 - SUNO 에서 곡을 손볼 때 쓸 수 있는 것(곡 ⋯ → Edit): **Extend**(정한 시점부터 이어 만들기 — 마무리 전 시점에서 이으면 곡이 길어진다), **Replace section**(한 구간만 다시 만들기, Pro), Crop·Fade out. 짧은 곡(1분 남짓)은 Extend 로 2분 가까이 늘리면 되풀이가 덜 질린다.
 
 **새로 뽑은 곡 (2026-12-15, v6.1, 길이 Auto):** 텃밭 판 `Hop Skip Harvest (Loop)` [1:02](https://suno.com/song/9b066dac-2359-4e79-b862-8dad753bc30d) · [0:58](https://suno.com/song/64ae7d4e-5b9d-4692-9c20-aa1a8fb6bf5c), 두목 `Goblin Chief Romp (Loop)` [1:10](https://suno.com/song/485104bb-f213-4a90-89b0-e536728785a3) · [1:04](https://suno.com/song/5caea3bb-3321-4555-8305-b2f8f314e241). v6.1 은 길이 Auto 로 1분 남짓이 나온다 — 더 길게 돌리고 싶으면 More Options → Duration → Custom 2:00.
+
+### 3장 곡 (2026-12-18, v6.1, 길이 2:00, Weirdness 35% · Style Influence 70%, 가사 비움)
+
+3장 판 곡은 1장 텃밭 판 곡(Hop Skip Harvest)과 같은 뼈대(둠칫 박자·슬랩 베이스·피치카토·루프 지시)에 가을 개울가 악기(피들·만돌린·틴 휘슬, 물방울 소리)를 앞에 세웠다. 지도 곡은 2장 지도 곡처럼 같은 악기로 느긋하게.
+
+Exclude (두 곡 같이):
+```
+vocals, singing, choir, humming, EDM drop, dubstep, distorted guitar, epic orchestral, cinematic, slow intro, fade out, big ending, tempo change, breakdown, dark metal
+```
+
+autumn — 3장 판 `Rolling Farmer - Maple Creek Romp (Loop)`
+```
+16-bit SNES-era retro game stage music for a cute farm pinball action game, autumn creek chapter, instrumental, 122 BPM, major key with a warm folky twist, bouncy and mischievous, hop-skip groove: punchy kick on 1 and 3, crisp snare and handclap on 2 and 4, swung 16th shaker and woodblock, staccato slap bass bouncing between root and octave, bright fiddle and plucky mandolin riff trading short call-and-response phrases with marimba, pizzicato string stabs on the offbeats, playful tin whistle melody, little water-plop percussion accents, harvest time in a maple-leaf field by a babbling stream, short catchy 4-bar motif, mid-range melody that leaves space for sound effects, loop-based arrangement: one 8-bar groove repeating with small variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
+```
+
+map3 — 3장 지도 `Rolling Farmer - Maple Creek Stroll (Map Loop)`
+```
+16-bit SNES-era retro game world map theme for the autumn creek chapter of a cute farming adventure game, instrumental, 100 BPM, major key, cozy and a little wistful, gentle strolling groove: soft round kick on 1 and 3, brushed snare on 2 and 4, light shaker, round plucked bass walking between root and fifth, warm fiddle and mandolin melody with marimba answering, soft tin whistle countermelody, acoustic guitar strums, babbling brook water plops and a few falling-leaf chimes, golden maple trees and harvest fields at sunset, simple catchy 4-bar motif, mid-range melody that leaves space for sound effects, loop-based arrangement: one 8-bar groove repeating with small variations, same instruments and energy from the first beat to the last, no intro, no outro, no breakdown, no ending, seamless infinite loop, no vocals, instrumental only
+```
+
+후보 (SUNO 보관함):
+- 3장 판: [1:47](https://suno.com/song/7516e18f-f988-4a6b-812f-5794d6bbc382) · [1:54](https://suno.com/song/1518aeea-209b-40ce-913d-7bf3c1164dfb), 그리고 스타일 글에 글자가 몇 개 빠진 채 들어간 첫 시도 [1:45](https://suno.com/song/823bea0f-2b7b-41a4-877d-bc41ac8bb23b) · [1:36](https://suno.com/song/eb820775-99f2-4110-bc05-5191e7e36700) (뜻은 같아서 들어 보고 좋으면 써도 된다)
+- 3장 지도: [2:00](https://suno.com/song/d6d7713a-6772-41d3-a0d9-3aca62951d67) · [1:46](https://suno.com/song/8b80cf54-6f6d-4e96-ae41-ea95c4cb2875)
+- 고른 곡을 Downloads 에 받아 두면 위 '어떻게 맞췄나' 순서대로 되풀이 구간을 잡아 `TRACKS` 에 `autumn` · `map3` 으로 넣는다.
 
 ### 마음에 안 들 때 고치는 말 (Style 끝에 덧붙이기)
 
