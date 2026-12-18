@@ -279,7 +279,8 @@
     const hp = (spec.hp || def.hp) + (spec.hpBonus || 0);
     return { kind: 'enemy', id: ++uid, type: spec.type, def, x: spec.x, y: spec.y, vx: 0, vy: 0, r: def.r, m: def.mass,
              hp, maxHp: hp, hitCD: 0, bumpCD: 0, hurtT: 0, dead: false, deathT: 0, facing: 1, animT: Math.random() * 2,
-             under: !!def.burrow, tx: null, ty: null, popT: 1, wobT: 0, over: false, digT: 0 };   // 두더지는 땅속에서 시작
+             under: !!def.burrow, tx: null, ty: null, popT: 1, wobT: 0, over: false, digT: 0,   // 두더지는 땅속에서 시작
+             turnY: spec.y };   // 내 차례가 시작될 때 서 있던 줄 (어질어질: 이보다 DAZE_DROP 넘게 밀려 내려왔나)
   }
 
   function makeAnimal(a) {
@@ -1784,6 +1785,10 @@
       updateDock();
       return;
     }
+    // 어질어질: 이번 차례에 방어선 쪽으로 밀려 내려와 다음 걸음에 방어선을 넘을 몬스터는 다음 몬스터 차례에 제자리
+    // (쳐서 튕긴 게 곧장 서리하러 오지 않게). 밀려 내려왔어도 아직 멀면 그대로 — 다 멈추게 하면 판이 많이 쉬워졌다
+    for (const e of alive())
+      if (!e.def.burrow && !e.daze && e.turnY != null && e.y - e.turnY > C.DAZE_DROP && e.y + C.STEP * e.def.steps >= C.STEAL_Y) { e.daze = true; e.statusT = 0; }
     // 몬스터 차례: 골탕(불·찌릿·미끌)이 걸린 녀석이 있으면 먼저 그게 듣는 걸 보여 준다
     if (alive().some(hasStatus)) { startTick(); return; }
     startAdvance();
@@ -1818,7 +1823,7 @@
     run.advT = 0;
     for (const e of alive()) {
       e.ax0 = e.ax1 = e.x; e.ay0 = e.y;
-      if (e.frozen) e.ay1 = e.y;                                      // 찌릿: 이번엔 못 움직인다
+      if (e.frozen || e.daze) e.ay1 = e.y;                            // 찌릿·어질어질: 이번엔 못 움직인다
       else if (e.def.burrow && e.under) { e.ax1 = e.tx; e.ay1 = e.ty; }   // 땅속: 정해 둔 자리로 파고 간다
       else e.ay1 = e.y + C.STEP * e.def.steps;                       // 나와 있는 두더지는 제자리에서 숨는다 (steps 0)
       e.facing = f.x >= e.x ? 1 : -1;
@@ -2033,7 +2038,7 @@
     for (const e of alive()) if (e.def.burrow && !e.frozen && !e.yank) e.under ? molePop(e) : moleDive(e);   // 무에 뽑힌 두더지는 이번엔 못 숨는다
     for (const e of alive()) if (e.y >= C.STEAL_Y) steal(e);
     const bossFrozen = run.boss && run.boss.frozen;
-    for (const e of run.enemies) { e.frozen = false; e.yank = false; }
+    for (const e of run.enemies) { e.frozen = false; e.yank = false; e.daze = false; e.turnY = e.y; }
     // 작물 성장 (+ 가끔 새로 심기)
     for (const c of run.crops) {
       if (c.stage < 5) {
@@ -2589,8 +2594,10 @@
     }
   }
 
-  // 몬스터 골탕 표시 (머리 위 작은 그림): 불붙음 · 찌릿 · 뽑힘(빨간 무 — 이번 차례엔 못 숨는 두더지)
+  // 몬스터 골탕 표시 (머리 위 작은 그림): 불붙음 · 찌릿 · 뽑힘(빨간 무 — 이번 차례엔 못 숨는 두더지) · 어질어질(밀려 내려와 제자리)
   const STATUS_ART = {
+    daze:  [['.kkkkk.', 'kYYYYYk', 'kkkkkYk', 'kYYYkYk', 'kYkkkYk', 'kYYYYYk', '.kkkkk.'],
+            ['.kkkkk.', 'kYYYYYk', 'kYkkkYk', 'kYkYYYk', 'kYkkkkk', 'kYYYYYk', '.kkkkk.']],
     yank:  [['.k.k.', 'kvkvk', '.kVk.', 'kphhk', 'khhHk', '.kHk.', '..k..'],
             ['k.k..', 'kvkvk', '.kVk.', 'kphhk', 'khhHk', '.kHk.', '..k..']],
     burn:  [['..k..', '.kyk.', '.kYyk', 'kyYok', 'koYok', 'kxook', '.kkk.'],
@@ -2608,7 +2615,7 @@
     ctx.drawImage(im, Math.round(cx - w / 2), Math.round(bottom - h), w, h);
   }
   function drawStatus(e, headY) {
-    const ks = ['burn', 'stun', 'yank'].filter(k => k === 'yank' ? e.yank : e[k] > 0 || (k === 'stun' && e.frozen));
+    const ks = ['burn', 'stun', 'yank', 'daze'].filter(k => k === 'yank' || k === 'daze' ? e[k] : e[k] > 0 || (k === 'stun' && e.frozen));
     if (!ks.length) return;
     const top = e.def.boss ? headY - 2 : headY - 4;
     ks.forEach((k, i) => drawStatusIcon(k, e.x + (i - (ks.length - 1) / 2) * 6, top, e.statusT || 1));

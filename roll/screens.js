@@ -172,7 +172,7 @@ G.Fade = (function () {
     fctx.clearRect(0, 0, farmCv.width, farmCv.height);
     fctx.drawImage(G.Lobby.canvas, 0, FARM_TOP, w, h, 0, 0, w, h);
     fctx.setTransform(1, 0, 0, 1, fo.ox, fo.oy);
-    for (const k of ['well', 'bush', 'flower']) if (!closet.farm[k]) hammerSign(G.Lobby.spot(k));
+    for (const k of ['well', 'bush', 'flower', 'poop']) if (!closet.farm[k]) hammerSign(G.Lobby.spot(k));
     const t = closet.ftry;
     if (t) {
       const p = t.spot === 'animal' ? Object.assign({ h: 22 }, G.Lobby.animalAt(t.id)) : G.Lobby.spot(t.spot);
@@ -203,7 +203,7 @@ G.Fade = (function () {
     const r = farmCv.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width * farmCv.width - fo.ox, y = (e.clientY - r.top) / r.height * farmCv.height - fo.oy + FARM_TOP;
     if (y > 296) return;
-    for (const k of ['hut', 'well', 'bush', 'flower']) {
+    for (const k of ['hut', 'well', 'bush', 'flower', 'poop']) {
       const sp = G.Lobby.spot(k), h = Math.max(sp.h, 26);
       if (Math.abs(x - sp.x) < 13 && y < sp.y + 4 && y > sp.y - h) { S.init(); S.ting(); showSec(k); return; }
     }
@@ -370,6 +370,8 @@ G.Fade = (function () {
       const [c1, x1] = G.Scene.makeCanvas(r - l + 1, b - t + 1);
       x1.drawImage(c0, l, t, r - l + 1, b - t + 1, 0, 0, r - l + 1, b - t + 1);
       c = c1;
+    } else if (G.farmItem(spot, id).art) {
+      c = G.pixelArtCanvas(G.farmItem(spot, id).art);   // 똥처럼 직접 찍은 그림
     } else {
       const sp = G.farmItem(spot, id).spr, [c1, x1] = G.Scene.makeCanvas(sp[2], sp[3]);
       x1.drawImage(A.img.tiles, sp[0], sp[1], sp[2], sp[3], 0, 0, sp[2], sp[3]);
@@ -396,6 +398,7 @@ G.Fade = (function () {
     return sec('집', 'hut') + `<div class="cchips">${huts}</div>` +
       sec('우물', 'well') + grid(G.FARM.well.items.map(one('well'))) +
       sec('덤불·꽃', 'bush') + grid([...G.FARM.bush.items.map(one('bush')), ...G.FARM.flower.items.map(one('flower'))]) +
+      sec('똥', 'poop') + grid(G.FARM.poop.items.map(one('poop'))) +
       sec('동물', 'animal') + grid(G.FARM.animal.items.map(o => card('animal', o, f.animals.includes(o.id), Save.ownsFarm('animal', o.id)))) +
       sec('같이 가는 친구', 'buddy') + grid(pals.map(o => card('buddy', o, f.buddy === o.id, true)));
   }

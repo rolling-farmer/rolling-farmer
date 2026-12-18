@@ -123,7 +123,7 @@ G.Save = (function () {
     // 내 농장: 안 가진 건 빼고 준다
     farm() {
       const f = Object.assign({}, G.DEFAULT_FARM, d.farm);
-      for (const k of ['hut', 'well', 'bush', 'flower']) if (f[k] && !ownsFarm(k, f[k])) f[k] = G.DEFAULT_FARM[k];
+      for (const k of ['hut', 'well', 'bush', 'flower', 'poop']) if (f[k] && !ownsFarm(k, f[k])) f[k] = G.DEFAULT_FARM[k];
       f.animals = G.FARM.animal.items.map(o => o.id).filter(a => (d.farm.animals || []).includes(a) && ownsFarm('animal', a));
       if (f.buddy && !f.animals.includes(f.buddy)) f.buddy = null;
       return f;

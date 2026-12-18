@@ -85,6 +85,10 @@ G.CFG = {
   BASKET: 2,             // 바구니 칸. 꽉 차면 다 익은 작물을 밟아도 못 담는다
   BURN_TURNS: 2,         // 불붙음: 몬스터 차례마다 1 데미지, 이만큼
   STUN_TURNS: 1,         // 찌릿: 이만큼 몬스터 차례에 못 움직인다
+  // 어질어질: 내 차례 동안 방어선 쪽(아래)으로 이만큼 넘게 밀려 내려와 다음 걸음에 방어선을 넘을 몬스터는
+  // 다음 몬스터 차례에 제자리 (두더지 빼고). 쳐서 튕긴 몬스터가 곧바로 밭을 서리하러 오는 게 억울했다(2026-12-17 사용자).
+  // 밀려 내려온 몬스터를 다 멈추게 하면 찌르기 봇 승률이 2-8 55→80%, 2-10 75→85% 로 올라서 방어선 앞만
+  DAZE_DROP: 6,
   ZAP_TARGETS: 3,        // 찌릿: 처음 맞은 몬스터 + 곁으로 옮아가며 둘까지
   ZAP_R: 22,             // 찌릿이 옮아가는 거리 (앞 몬스터 가운데 → 다음 몬스터 가장자리). 나란히 선 이웃(18 떨어짐)·대각선까지, 한 칸 건너는 못 간다
   BOOM_R: 30,
@@ -208,8 +212,21 @@ G.LOOK_PARTS = {
 };
 G.LOOK_ORDER = ['hair', 'hairColor', 'skin', 'shirt', 'pants', 'trail'];
 G.DEFAULT_LOOK = { name: '', hair: 'shorthair', hairColor: 'brown', skin: 'base', shirt: 'red', pants: 'navy', trail: 'dust' };
+// 똥 (내 농장 꾸미기): 한 글자 = 한 픽셀 (G.PIXEL_PAL). 세 겹 똬리, 끝이 오른쪽으로 말린다. 황금 똥은 같은 모양에 금빛
+const POOP_ROWS = [
+  '....kk.....',
+  '...krBk....',
+  '...kBBbk...',
+  '..krrBBBk..',
+  '.krBBBBBbk.',
+  '.kbbbbbbbk.',
+  'krrrBBBBBbk',
+  'kBBBBBBBbbk',
+  '.kkkkkkkkk.',
+];
+const GOLD_POOP_ROWS = POOP_ROWS.map((row, i) => (i === 1 ? '...kwyk....' : row.replace(/[rBb]/g, m => ({ r: 'Y', B: 'y', b: 'x' })[m])));
 // 내 농장 꾸미기: 로비 마당 = 내 농장. 자리(spot)마다 하나씩 고른다 (자리 위치는 lobby.js).
-// spr = 타일셋(16px) 안의 [x, y, w, h]. 동물은 산 만큼 마당에 나오고(닭은 두 마리), 친구는 가진 동물 중 하나가 판에 따라간다.
+// spr = 타일셋(16px) 안의 [x, y, w, h], art = 직접 찍은 그림 줄. 동물은 산 만큼 마당에 나오고(닭은 두 마리), 친구는 가진 동물 중 하나가 판에 따라간다.
 G.FARM = {
   hut: { label: '집', chips: true, items: [
     { id: 'red',    name: '빨간 지붕', price: 0,   spr: [520, 552, 32, 56], ramp: ['#9e2835', '#e43b44', '#f6757a'] },
@@ -232,6 +249,11 @@ G.FARM = {
     { id: 'blue',  name: '파란 꽃', price: 60, spr: [523, 17, 37, 12] },
     { id: 'wild',  name: '들꽃',    price: 60, spr: [523, 49, 51, 14] },
   ] },
+  // 똥: 2026-12-18 사용자 "로비에서 구매하여 배치 가능한 물건으로 똥도". 보통 똥엔 파리가 붙어 날고, 황금 똥은 반짝인다
+  poop: { label: '똥', items: [
+    { id: 'plain', name: '똥',      price: 30,  art: POOP_ROWS, flies: true },
+    { id: 'gold',  name: '황금 똥', price: 400, art: GOLD_POOP_ROWS, shine: true },
+  ] },
   animal: { label: '동물', multi: true, items: [
     { id: 'chicken', name: '닭',   price: 0 },
     { id: 'sheep',   name: '양',   price: 0 },
@@ -239,8 +261,8 @@ G.FARM = {
     { id: 'cow',     name: '소',   price: 600 },
   ] },
 };
-G.FARM_ORDER = ['hut', 'well', 'bush', 'flower', 'animal'];
-G.DEFAULT_FARM = { hut: 'red', well: null, bush: null, flower: null, animals: ['chicken', 'sheep'], buddy: 'chicken' };
+G.FARM_ORDER = ['hut', 'well', 'bush', 'flower', 'poop', 'animal'];
+G.DEFAULT_FARM = { hut: 'red', well: null, bush: null, flower: null, poop: null, animals: ['chicken', 'sheep'], buddy: 'chicken' };
 G.farmItem = (spot, id) => G.FARM[spot].items.find(o => o.id === id) || null;
 
 G.lookItem = (part, id) => G.LOOK_PARTS[part].items.find(o => o.id === id) || G.LOOK_PARTS[part].items[0];

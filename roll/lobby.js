@@ -110,6 +110,7 @@
     well: { x: 20, y: YARD_Y + 38 },
     bush: { x: 33, y: YARD_Y + 16 },
     flower: { x: 44, y: YARD_Y + 33 },
+    poop: { x: 80, y: YARD_Y + 40 },   // 길과 밭 사이 풀밭, 닭이 노는 자리 바로 위
   };
   const FLOWER2 = { x: 92, y: YARD_Y + 64 };
   // 동물이 어슬렁거리는 곳 [x, y, x0, x1] (닭은 두 마리)
@@ -124,11 +125,38 @@
   function drawSpr(r, cx, by) {
     ctx.drawImage(A.img.tiles, r[0], r[1], r[2], r[3], Math.round(cx - r[2] / 2), Math.round(by - r[3]), r[2], r[3]);
   }
+  const artCache = new Map();
+  const artOf = o => { if (!artCache.has(o)) artCache.set(o, G.pixelArtCanvas(o.art)); return artCache.get(o); };
   function buildDecor() {
     decor = [];
     for (const k of ['hut', 'well', 'bush']) {
       const r = sprOf(k, farm[k]);
       if (r) decor.push({ k, r, x: SPOTS[k].x, y: SPOTS[k].y });
+    }
+    const pp = farm.poop && G.farmItem('poop', farm.poop);
+    if (pp) decor.push({ k: 'poop', it: pp, img: artOf(pp), x: SPOTS.poop.x, y: SPOTS.poop.y });
+  }
+  // 똥: 누르면 꾹 눌렸다가 돌아오고 파리가 놀라 크게 돈다. 보통 똥엔 파리 두 마리, 황금 똥은 한 점씩 반짝
+  let poopHit = -9;
+  const SHINE = [[-2, 7], [2, 4], [-3, 3], [3, 8], [0, 6]];
+  function drawPoop(o) {
+    const im = o.img, u = (t - poopHit) / 0.35, sq = u >= 0 && u < 1 ? Math.sin(u * Math.PI) : 0;
+    const w = Math.round(im.width * (1 + sq * 0.25)), h = Math.round(im.height * (1 - sq * 0.3));
+    S.shadow(ctx, o.x, o.y - 1, im.width - 3);
+    ctx.drawImage(im, Math.round(o.x - w / 2), Math.round(o.y - h), w, h);
+    if (o.it.flies) {
+      const fast = t - poopHit < 1.2;
+      for (let i = 0; i < 2; i++) {
+        const a = t * (fast ? 11 : 4.5) + i * Math.PI, r = fast ? 9 : 5;
+        const fx = Math.round(o.x + Math.cos(a) * r), fy = Math.round(o.y - im.height - 3 + Math.sin(a * 1.7 + i) * 2 - (fast ? 3 : 0));
+        if (Math.floor(t * 24 + i) % 2) { ctx.fillStyle = '#c0cbdc'; ctx.fillRect(fx, fy - 1, 1, 1); }   // 날개
+        ctx.fillStyle = '#181425'; ctx.fillRect(fx, fy, 1, 1);
+      }
+    }
+    if (o.it.shine && (t * 0.8) % 1 < 0.22) {
+      const [dx, dy] = SHINE[Math.floor(t * 0.8) % SHINE.length], sx = Math.round(o.x + dx), sy = Math.round(o.y - dy);
+      ctx.fillStyle = '#fee761'; ctx.fillRect(sx - 1, sy, 3, 1); ctx.fillRect(sx, sy - 1, 1, 3);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, sy, 1, 1);
     }
   }
   function buildAnimals() {
@@ -489,7 +517,7 @@
     drawVfx(true);
     const things = [
       ...crops.map(c => ({ y: c.y, d: () => drawCrop(c) })),
-      ...decor.map(o => ({ y: o.y, d: () => { S.shadow(ctx, o.x, o.y - 1, o.r[2] - 6); drawSpr(o.r, o.x, o.y); } })),
+      ...decor.map(o => ({ y: o.y, d: o.img ? () => drawPoop(o) : () => { S.shadow(ctx, o.x, o.y - 1, o.r[2] - 6); drawSpr(o.r, o.x, o.y); } })),
       ...animals.map(a => ({ y: a.y, d: () => S.drawAnimal(ctx, a) })),
       { y: farmer.y + 4, d: drawFarmer },
     ];
@@ -512,6 +540,9 @@
     if (S.poke(animals, hearts, x, y)) return;
     // 풍차: 빙글빙글
     if (Math.hypot(x - HUB[0], y - HUB[1]) < 20) { millSpin = 2.5; return; }
+    // 똥: 꾹
+    const pp = decor.find(o => o.k === 'poop');
+    if (pp && Math.abs(x - pp.x) < 8 && y < pp.y + 3 && y > pp.y - 13) { poopHit = t; if (G.Sound) G.Sound.dig(0); return; }
     // 마당: 농부가 굴러간다
     if (y > YARD_Y && !['chase', 'alert'].includes(farmer.state)) {
       farmer.task = null;
@@ -548,8 +579,8 @@
   // 내 농장 화면이 쓰는 것: 자리 위치(빈 자리 망치·화살표), 놓을 때 반짝, 동물 깡충
   function spotInfo(k) {
     if (k === 'animal') return null;
-    const s = SPOTS[k], r = sprOf(k, farm[k]);
-    return { x: s.x, y: s.y, h: r ? r[3] : 0 };
+    const s = SPOTS[k], o = farm[k] && G.farmItem(k, farm[k]);
+    return { x: s.x, y: s.y, h: o ? (o.spr ? o.spr[3] : o.art.length) : 0 };
   }
   function burst(k, type) {
     if (k === 'animal' || k === 'buddy') {
